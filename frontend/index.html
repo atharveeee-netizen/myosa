@@ -1,0 +1,1400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WANTWO qCRT — Telemetry &amp; Bench Suite</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#000000',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1B1B1E',
+        'light-on-primary-container': '#858387',
+        'light-secondary': '#5F5E5F',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E5E1E3',
+        'light-on-secondary-container': '#656465',
+        'light-tertiary': '#000000',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#1D1B16',
+        'light-on-tertiary-container': '#88837C',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FDF8F8',
+        'light-on-background': '#1C1B1C',
+        'light-surface': '#FDF8F8',
+        'light-surface-dim': '#DDD9D9',
+        'light-surface-bright': '#FDF8F8',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F7F3F2',
+        'light-surface-container': '#F1EDED',
+        'light-surface-container-high': '#EBE7E7',
+        'light-surface-container-highest': '#E5E2E1',
+        'light-on-surface': '#1C1B1C',
+        'light-surface-variant': '#E4E1E7',
+        'light-on-surface-variant': '#47464B',
+        'light-outline': '#77767B',
+        'light-outline-variant': '#C8C5CB',
+        'light-inverse-surface': '#313030',
+        'light-inverse-on-surface': '#F4F0EF',
+        'light-inverse-primary': '#C8C5CA',
+        'dark-primary': '#C8C5CA',
+        'dark-on-primary': '#303033',
+        'dark-primary-container': '#18181B',
+        'dark-on-primary-container': '#828184',
+        'dark-secondary': '#C9C6C7',
+        'dark-on-secondary': '#313031',
+        'dark-secondary-container': '#474648',
+        'dark-on-secondary-container': '#B7B4B6',
+        'dark-tertiary': '#CBC6BD',
+        'dark-on-tertiary': '#33302A',
+        'dark-tertiary-container': '#1A1813',
+        'dark-on-tertiary-container': '#85817A',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#141313',
+        'dark-on-background': '#E5E2E1',
+        'dark-surface': '#141313',
+        'dark-surface-dim': '#141313',
+        'dark-surface-bright': '#3A3939',
+        'dark-surface-container-lowest': '#0E0E0E',
+        'dark-surface-container-low': '#1C1B1C',
+        'dark-surface-container': '#201F20',
+        'dark-surface-container-high': '#2B2A2A',
+        'dark-surface-container-highest': '#353435',
+        'dark-on-surface': '#E5E2E1',
+        'dark-surface-variant': '#47464B',
+        'dark-on-surface-variant': '#C8C5CB',
+        'dark-outline': '#919095',
+        'dark-outline-variant': '#47464B',
+        'dark-inverse-surface': '#E5E2E1',
+        'dark-inverse-on-surface': '#313030',
+        'dark-inverse-primary': '#5F5E61',
+      },
+      borderRadius: {
+        'sm': '2px',
+        'DEFAULT': '4px',
+        'md': '6px',
+        'lg': '8px',
+        'xl': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '20px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Archivo"', 'sans-serif'],
+        'headline': ['"Archivo"', 'sans-serif'],
+        'title': ['"Archivo"', 'sans-serif'],
+        'body': ['"Recursive"', 'sans-serif'],
+        'label': ['"Recursive"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '48px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '15px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '140ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&amp;family=Recursive:wght@400;500;600&amp;family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col lg:flex-row">
+
+    <!-- Left Navigation Rail -->
+    <aside class="w-full lg:w-56 shrink-0 bg-light-surface-container-low border-b lg:border-b-0 lg:border-r border-light-outline-variant flex flex-col justify-between">
+      <div class="flex flex-col gap-6 p-4">
+        <div class="flex items-center justify-between gap-2 pb-4 border-b border-light-outline-variant">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" aria-hidden="true">
+                <path d="M3 12h4l3-7 4 14 3-7h4"></path>
+              </svg>
+            </div>
+            <div class="flex flex-col">
+              <span class="font-headline text-title-md text-light-on-surface leading-none">WANTWO</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant">qCRT · v1.0</span>
+            </div>
+          </div>
+        </div>
+
+        <nav aria-label="Primary" class="flex flex-row lg:flex-col gap-1 overflow-x-auto">
+          <button type="button" data-view="runner" aria-current="page" class="nav-btn text-left flex items-center gap-2.5 px-3 py-2 rounded bg-light-primary text-light-on-primary transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">sensors</span>
+            <span class="font-label text-label-lg">Live Runner</span>
+          </button>
+          <button type="button" data-view="history" class="nav-btn text-left flex items-center gap-2.5 px-3 py-2 rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">history</span>
+            <span class="font-label text-label-lg">Trial History</span>
+          </button>
+          <button type="button" data-view="analysis" class="nav-btn text-left flex items-center gap-2.5 px-3 py-2 rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">analytics</span>
+            <span class="font-label text-label-lg">Analysis</span>
+          </button>
+          <button type="button" data-view="calibration" class="nav-btn text-left flex items-center gap-2.5 px-3 py-2 rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span>
+            <span class="font-label text-label-lg">Calibration</span>
+          </button>
+          <button type="button" data-view="how-it-works" class="nav-btn text-left flex items-center gap-2.5 px-3 py-2 rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">menu_book</span>
+            <span class="font-label text-label-lg">How It Works</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Gateway & Hardware Status Footer -->
+      <div class="hidden lg:flex flex-col gap-2.5 p-4 border-t border-light-outline-variant bg-light-surface-container">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span id="gateway-status-dot" data-component-id="badge-dot" role="status" aria-label="Gateway status" class="inline-block w-2 h-2 rounded-full bg-light-outline"></span>
+            <span id="gateway-status-label" class="font-label text-label-sm text-light-on-surface">Connecting...</span>
+          </div>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">36 Hz</span>
+        </div>
+        <div class="flex flex-col gap-0.5">
+          <span id="device-mode-label" class="font-mono text-mono-sm text-light-on-surface-variant">MYOSA Mini · ESP32</span>
+          <span id="hardware-cfg-label" class="font-mono text-mono-sm text-light-on-surface-variant">cfg: 0x-------- · WHITE</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 flex flex-col min-w-0">
+
+      <!-- Top Action Bar -->
+      <header class="bg-light-surface-container-lowest border-b border-light-outline-variant px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <h1 id="page-title" class="font-headline text-headline-md text-light-on-surface">Live Trial &amp; Bench Runner</h1>
+          <span data-component-id="badge-numeric" role="status" class="inline-flex items-center justify-center px-2.5 py-0.5 rounded bg-light-surface-container-high text-light-on-surface border border-light-outline-variant">
+            <span id="header-badge-text" class="font-mono text-mono-sm tabular-nums">READY · MST-04</span>
+          </span>
+        </div>
+
+        <!-- View-specific top bar actions -->
+        <div id="topbar-runner" class="flex flex-wrap items-center gap-3">
+          <div class="inline-flex rounded border border-light-outline-variant bg-light-surface-container-low p-0.5" role="group" aria-label="Device mode">
+            <button type="button" data-mode="simulated" class="mode-btn px-2.5 py-1 rounded-sm bg-light-primary text-light-on-primary font-label text-label-sm transition-colors duration-state-change">Simulator</button>
+            <button type="button" data-mode="ble" class="mode-btn px-2.5 py-1 rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm transition-colors duration-state-change">BLE Device</button>
+            <button type="button" data-mode="file_replay" class="mode-btn px-2.5 py-1 rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm transition-colors duration-state-change">Replay</button>
+          </div>
+
+          <label for="scenario-select" class="sr-only">Trial scenario preset</label>
+          <select id="scenario-select" class="rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md py-1.5 pl-3 pr-8 focus:border-light-primary focus:ring-0">
+            <option value="nominal">Scenario: Good Trial (Nominal)</option>
+            <option value="fault-g1">Inject Fault: Loose Press (G1)</option>
+            <option value="fault-g4">Inject Fault: Table Tap (G4)</option>
+            <option value="green-525nm">Ablation: Green 525 nm LED</option>
+          </select>
+
+          <button id="run-trial-btn" data-component-id="button-with-icon" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">play_arrow</span>
+            <span id="run-trial-label" class="font-label text-label-lg">Start Trial</span>
+          </button>
+        </div>
+
+        <div id="topbar-history" hidden class="flex flex-wrap items-center gap-3">
+          <button id="export-parquet-btn" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container transition-colors duration-state-change">
+            <span class="font-label text-label-lg">Export Parquet</span>
+          </button>
+          <button id="export-history-csv-btn" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+            <span class="font-label text-label-lg">Export CSV</span>
+          </button>
+        </div>
+
+        <div id="topbar-analysis" hidden class="flex flex-wrap items-center gap-3">
+          <button id="run-bench-btn" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container transition-colors duration-state-change">
+            <span id="run-bench-label" class="font-label text-label-lg">Run 500-Trial Bench</span>
+          </button>
+        </div>
+
+        <div id="topbar-calibration" hidden class="flex flex-wrap items-center gap-3">
+          <button id="save-cal-json-btn" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
+            <span class="font-label text-label-lg">Save Calibration JSON</span>
+          </button>
+        </div>
+
+        <div id="topbar-how-it-works" hidden class="flex flex-wrap items-center gap-3">
+          <button id="open-runner-btn" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">play_arrow</span>
+            <span class="font-label text-label-lg">Open Live Runner</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Mandatory Non-Diagnostic Notice -->
+      <div class="bg-light-surface-container-low border-b border-light-outline-variant px-6 py-2 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-[16px] text-light-on-surface-variant" aria-hidden="true">info</span>
+          <p id="mandatory-disclaimer-banner" class="font-body text-body-md text-light-on-surface-variant">
+            Non-diagnostic perfusion indicator. Not a diagnosis of sepsis or shock. Does not replace clinical judgment.
+          </p>
+        </div>
+        <span id="sub-banner-tag" class="hidden md:inline font-mono text-mono-sm text-light-on-surface-variant tabular-nums">CRC-16 READY · OPENAPI v1.0</span>
+      </div>
+
+      <!-- Status Banner -->
+      <div id="status-banner" hidden class="mx-6 mt-4 rounded-lg border border-light-outline-variant bg-light-surface-container-low px-4 py-2.5 font-mono text-mono-sm text-light-on-surface"></div>
+
+      <!-- ================================================================ -->
+      <!-- VIEW 1: LIVE RUNNER                                              -->
+      <!-- ================================================================ -->
+      <main id="view-runner" class="flex-1 p-6 flex flex-col gap-5 max-w-[1440px] w-full mx-auto">
+
+        <!-- 8-State FSM Stepper -->
+        <section aria-label="Trial state machine" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-3.5">
+          <div class="flex items-center justify-between gap-2 mb-2.5">
+            <span class="font-label text-label-sm text-light-on-surface-variant uppercase tracking-wider">8-State Firmware FSM</span>
+            <span id="fsm-elapsed" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">Awaiting trial execution</span>
+          </div>
+          <ol id="fsm-steps" class="grid grid-cols-4 md:grid-cols-8 gap-2">
+            <li class="fsm-step flex items-center justify-between px-2.5 py-1.5 rounded bg-light-surface-container-low border border-light-outline-variant"><span class="font-mono text-mono-sm text-light-on-surface">IDLE</span><span class="material-symbols-outlined text-[14px]" aria-hidden="true">check</span></li>
+            <li class="fsm-step flex items-center justify-between px-2.5 py-1.5 rounded bg-light-surface-container-low border border-light-outline-variant"><span class="font-mono text-mono-sm text-light-on-surface">BASELINE</span><span class="material-symbols-outlined text-[14px]" aria-hidden="true">check</span></li>
+            <li class="fsm-step flex items-center justify-between px-2.5 py-1.5 rounded bg-light-surface-container-low border border-light-outline-variant"><span class="font-mono text-mono-sm text-light-on-surface">PRESS</span><span class="material-symbols-outlined text-[14px]" aria-hidden="true">check</span></li>
+            <li class="fsm-step flex items-center justify-between px-2.5 py-1.5 rounded bg-light-surface-container-low border border-light-outline-variant"><span class="font-mono text-mono-sm text-light-on-surface">HOLD</span><span class="material-symbols-outlined text-[14px]" aria-hidden="true">check</span></li>
+            <li class="fsm-step flex items-center justify-between px-2.5 py-1.5 rounded bg-light-surface-container-low border border-light-outline-variant"><span class="font-mono text-mono-sm text-light-on-surface">RELEASE</span><span class="material-symbols-outlined text-[14px]" aria-hidden="true">check</span></li>
+            <li class="fsm-step flex items-center justify-between px-2.5 py-1.5 rounded bg-light-surface-container-low border border-light-outline-variant"><span class="font-mono text-mono-sm text-light-on-surface">RECORD</span><span class="material-symbols-outlined text-[14px]" aria-hidden="true">check</span></li>
+            <li class="fsm-step flex items-center justify-between px-2.5 py-1.5 rounded bg-light-surface-container-low border border-light-outline-variant"><span class="font-mono text-mono-sm text-light-on-surface">ANALYSE</span><span class="material-symbols-outlined text-[14px]" aria-hidden="true">check</span></li>
+            <li id="fsm-final-step" class="fsm-step flex items-center justify-between px-2.5 py-1.5 rounded bg-light-primary text-light-on-primary border border-light-primary">
+              <span id="fsm-final-label" class="font-mono text-mono-sm">RESULT</span>
+              <span id="fsm-final-icon" class="material-symbols-outlined text-[14px]" aria-hidden="true">verified</span>
+            </li>
+          </ol>
+        </section>
+
+        <!-- Primary Telemetry Row -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <article class="lg:col-span-5 h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-5 flex flex-col justify-between gap-5">
+            <div class="flex flex-col gap-4">
+              <header class="flex items-center justify-between gap-2">
+                <div class="flex flex-col">
+                  <span class="font-label text-label-sm text-light-on-surface-variant">PRIMARY OPTICAL RECOVERY</span>
+                  <h2 class="font-title text-title-md text-light-on-surface">t90_optical</h2>
+                </div>
+                <span id="verdict-badge" role="status" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-light-primary text-light-on-primary">
+                  <span id="verdict-text" class="font-mono text-mono-sm">READY</span>
+                </span>
+              </header>
+              <div class="flex flex-col gap-1.5 py-2">
+                <div class="flex items-baseline gap-3">
+                  <span id="headline-t90" class="font-display text-display-lg text-light-on-surface tabular-nums">-- s</span>
+                  <span id="headline-ci" class="font-mono text-mono-md text-light-on-surface-variant tabular-nums">95% fit CI [--, --] s</span>
+                </div>
+                <p id="headline-meta" class="font-body text-body-md text-light-on-surface-variant tabular-nums">
+                  Click Start Trial to execute C++17 core via /api/v1/trials/run
+                </p>
+              </div>
+            </div>
+
+            <div class="pt-4 border-t border-light-outline-variant flex flex-col gap-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-label text-label-sm text-light-on-surface-variant">CHAMBER PRESSURE (BMP180)</span>
+                <span id="pressure-readout" class="font-mono text-mono-md text-light-on-surface tabular-nums">-- hPa (-- N)</span>
+              </div>
+              <div class="relative h-3 w-full rounded-sm bg-light-surface-container-high overflow-hidden border border-light-outline-variant" aria-label="Chamber pressure band 42 to 70 hPa">
+                <div class="absolute inset-y-0 left-[46.6%] w-[31.1%] bg-light-surface-container border-x border-light-outline"></div>
+                <div id="pressure-bar-fill" class="absolute inset-y-0 left-0 bg-light-primary transition-all duration-state-change" style="width: 0%;"></div>
+              </div>
+              <div class="flex items-center justify-between font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+                <span>0 hPa</span>
+                <span>Target: 42–70 hPa (3–5 N)</span>
+                <span>Valve: 80 hPa</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="lg:col-span-7 h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-5 flex flex-col justify-between gap-4">
+            <header class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-col">
+                <span class="font-label text-label-sm text-light-on-surface-variant">APDS9960 CROSS-POLARIZED REFLECTANCE</span>
+                <h2 class="font-title text-title-md text-light-on-surface">Normalized Recovery n_k(t) · 0–10 s</h2>
+              </div>
+              <div id="waveform-legend" class="flex flex-wrap items-center gap-4 font-mono text-mono-sm text-light-on-surface">
+                <span class="inline-flex items-center gap-1.5"><span class="inline-block w-4 h-0.5 bg-light-primary"></span><span id="legend-primary">C (Primary)</span></span>
+                <span class="inline-flex items-center gap-1.5 text-light-on-surface-variant"><span class="inline-block w-4 border-t border-light-on-surface-variant"></span><span>R</span></span>
+                <span class="inline-flex items-center gap-1.5 text-light-on-surface-variant"><span class="inline-block w-4 border-t border-dashed border-light-on-surface-variant"></span><span>G</span></span>
+                <span class="inline-flex items-center gap-1.5 text-light-on-surface-variant"><span class="inline-block w-4 border-t border-dotted border-light-on-surface-variant"></span><span>B</span></span>
+              </div>
+            </header>
+            <div class="w-full overflow-hidden">
+              <svg id="recovery-svg" viewBox="0 0 680 220" class="w-full h-52" role="img" aria-label="Normalized optical recovery curve across R, G, B, C channels">
+                <g stroke="#E5E2E1" stroke-width="1">
+                  <line x1="48" y1="20" x2="660" y2="20"></line>
+                  <line x1="48" y1="62" x2="660" y2="62"></line>
+                  <line x1="48" y1="105" x2="660" y2="105"></line>
+                  <line x1="48" y1="148" x2="660" y2="148"></line>
+                  <line x1="48" y1="190" x2="660" y2="190"></line>
+                </g>
+                <g fill="#47464B" font-family="Source Code Pro, monospace" font-size="11" text-anchor="end">
+                  <text x="40" y="24">1.0</text><text x="40" y="109">0.5</text><text x="40" y="177">0.1</text><text x="40" y="194">0.0</text>
+                </g>
+                <g fill="#47464B" font-family="Source Code Pro, monospace" font-size="11" text-anchor="middle">
+                  <text x="48" y="210">0s (t0)</text><text x="170" y="210">2s</text><text x="292" y="210">4s</text>
+                  <text x="415" y="210">6s</text><text x="537" y="210">8s</text><text x="660" y="210">10s</text>
+                </g>
+                <line x1="48" y1="173" x2="660" y2="173" stroke="#919095" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line id="t90-marker-line" x1="179" y1="20" x2="179" y2="190" stroke="#000000" stroke-width="1" stroke-dasharray="4 3" style="display:none;"></line>
+                <text id="t90-marker-text" x="185" y="34" fill="#000000" font-family="Source Code Pro, monospace" font-size="11" font-weight="600"></text>
+                <path id="curve-r" d="" fill="none" stroke="#5F5E5F" stroke-width="1.3"></path>
+                <path id="curve-g" d="" fill="none" stroke="#77767B" stroke-width="1.5" stroke-dasharray="5 3"></path>
+                <path id="curve-b" d="" fill="none" stroke="#919095" stroke-width="1.3" stroke-dasharray="2 2"></path>
+                <path id="curve-c" d="" fill="none" stroke="#000000" stroke-width="2.4"></path>
+              </svg>
+            </div>
+          </article>
+        </div>
+
+        <!-- Secondary Row: 9-Gate Matrix + 4-Channel Table -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <section class="lg:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-5 flex flex-col gap-4">
+            <header class="flex items-center justify-between gap-2">
+              <div class="flex flex-col">
+                <span class="font-label text-label-sm text-light-on-surface-variant">AUTOMATED QUALITY CONTROL</span>
+                <h2 class="font-title text-title-md text-light-on-surface">Nine Quality Gates (G1–G9)</h2>
+              </div>
+              <span class="font-body text-body-md text-light-on-surface-variant">Select a gate to inspect thresholds</span>
+            </header>
+            <div id="gates-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+          </section>
+
+          <section class="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-5 flex flex-col gap-4">
+            <header class="flex items-center justify-between gap-2">
+              <div class="flex flex-col">
+                <span class="font-label text-label-sm text-light-on-surface-variant">MULTI-CHANNEL FIT (EQ. 5–8)</span>
+                <h2 class="font-title text-title-md text-light-on-surface">Per-Channel Optical Results</h2>
+              </div>
+            </header>
+            <div class="w-full border border-light-outline-variant rounded bg-light-surface-container-lowest overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+                  <tr>
+                    <th scope="col" class="px-3 py-2"><span class="font-label text-label-sm text-light-on-surface-variant">Ch</span></th>
+                    <th scope="col" class="px-3 py-2"><span class="font-label text-label-sm text-light-on-surface-variant">t90_opt</span></th>
+                    <th scope="col" class="px-3 py-2"><span class="font-label text-label-sm text-light-on-surface-variant">95% Fit CI</span></th>
+                    <th scope="col" class="px-3 py-2"><span class="font-label text-label-sm text-light-on-surface-variant">R²</span></th>
+                  </tr>
+                </thead>
+                <tbody id="channel-table-body" class="divide-y divide-light-outline-variant"></tbody>
+              </table>
+            </div>
+            <footer class="flex items-center justify-between gap-3 pt-2">
+              <span class="font-mono text-mono-sm text-light-on-surface-variant">★ Primary = max contrast passing G6–G8</span>
+              <button id="export-csv-btn" type="button" class="inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container transition-colors duration-state-change">
+                <span class="font-label text-label-lg">Export CSV</span>
+              </button>
+            </footer>
+          </section>
+        </div>
+      </main>
+
+      <!-- ================================================================ -->
+      <!-- VIEW 2: TRIAL HISTORY & EXPORTS                                  -->
+      <!-- ================================================================ -->
+      <main id="view-history" hidden class="flex-1 p-6 flex flex-col gap-5 max-w-[1440px] w-full mx-auto">
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch" aria-label="Session summary">
+          <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-4 flex flex-col gap-1">
+            <span class="font-label text-label-sm text-light-on-surface-variant">PERSISTED TRIALS</span>
+            <span id="hist-total-count" class="font-headline text-headline-lg text-light-on-surface tabular-nums">0</span>
+            <span id="hist-source-breakdown" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">0 Sim · 0 BLE/Bench</span>
+          </article>
+          <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-4 flex flex-col gap-1">
+            <span class="font-label text-label-sm text-light-on-surface-variant">GATE PASS RATE</span>
+            <span id="hist-pass-rate" class="font-headline text-headline-lg text-light-on-surface tabular-nums">--%</span>
+            <span id="hist-pass-breakdown" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">0 Passed · 0 Rejected</span>
+          </article>
+          <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-4 flex flex-col gap-1">
+            <span class="font-label text-label-sm text-light-on-surface-variant">FRAME INTEGRITY</span>
+            <span id="hist-crc-rate" class="font-headline text-headline-lg text-light-on-surface tabular-nums">100%</span>
+            <span id="hist-crc-sub" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">0 dropped · CRC-16 OK</span>
+          </article>
+          <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-4 flex flex-col gap-1">
+            <span class="font-label text-label-sm text-light-on-surface-variant">CONSENT &amp; PRIVACY</span>
+            <span class="font-headline text-headline-lg text-light-on-surface tabular-nums">Gated</span>
+            <span class="font-mono text-mono-sm text-light-on-surface-variant">Pseudonymised IDs only</span>
+          </article>
+        </section>
+
+        <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-4 flex flex-wrap items-center justify-between gap-4">
+          <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Filter trials">
+            <button type="button" data-filter="all" class="filter-btn px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-sm transition-colors duration-state-change">All (0)</button>
+            <button type="button" data-filter="pass" class="filter-btn px-3 py-1.5 rounded bg-light-surface-container-low text-light-on-surface-variant border border-light-outline-variant hover:text-light-on-surface font-label text-label-sm transition-colors duration-state-change">Passed</button>
+            <button type="button" data-filter="fail" class="filter-btn px-3 py-1.5 rounded bg-light-surface-container-low text-light-on-surface-variant border border-light-outline-variant hover:text-light-on-surface font-label text-label-sm transition-colors duration-state-change">Rejected</button>
+            <button type="button" data-filter="ble" class="filter-btn px-3 py-1.5 rounded bg-light-surface-container-low text-light-on-surface-variant border border-light-outline-variant hover:text-light-on-surface font-label text-label-sm transition-colors duration-state-change">BLE Only</button>
+          </div>
+          <div class="flex items-center gap-2">
+            <label for="trial-search" class="sr-only">Search trial ID or subject code</label>
+            <input id="trial-search" type="search" placeholder="Search trial or MST code..." class="rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md py-1.5 px-3 w-64 focus:border-light-primary focus:ring-0">
+          </div>
+        </section>
+
+        <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg overflow-hidden">
+          <div class="w-full overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+                <tr>
+                  <th scope="col" class="px-4 py-3"><span class="font-label text-label-sm text-light-on-surface-variant">Trial</span></th>
+                  <th scope="col" class="px-4 py-3"><span class="font-label text-label-sm text-light-on-surface-variant">Subject (Sim/MST)</span></th>
+                  <th scope="col" class="px-4 py-3"><span class="font-label text-label-sm text-light-on-surface-variant">Source</span></th>
+                  <th scope="col" class="px-4 py-3"><span class="font-label text-label-sm text-light-on-surface-variant">Primary Ch</span></th>
+                  <th scope="col" class="px-4 py-3"><span class="font-label text-label-sm text-light-on-surface-variant">t90_optical</span></th>
+                  <th scope="col" class="px-4 py-3"><span class="font-label text-label-sm text-light-on-surface-variant">95% Fit CI</span></th>
+                  <th scope="col" class="px-4 py-3"><span class="font-label text-label-sm text-light-on-surface-variant">Verdict</span></th>
+                  <th scope="col" class="px-4 py-3"><span class="font-label text-label-sm text-light-on-surface-variant">CRC / Config</span></th>
+                </tr>
+              </thead>
+              <tbody id="history-tbody" class="divide-y divide-light-outline-variant"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <!-- ================================================================ -->
+      <!-- VIEW 3: ANALYSIS & ABLATIONS                                     -->
+      <!-- ================================================================ -->
+      <main id="view-analysis" hidden class="flex-1 p-6 flex flex-col gap-5 max-w-[1440px] w-full mx-auto">
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch" aria-label="Reliability metrics">
+          <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-4 flex flex-col gap-1">
+            <span class="font-label text-label-sm text-light-on-surface-variant">RELATIVE τ ERROR (NFR-01)</span>
+            <span id="ana-tau-err" class="font-headline text-headline-lg text-light-on-surface tabular-nums">--%</span>
+            <span id="ana-tau-sub" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">Target &lt; 5.0% · τ ∈ [1, 6] s</span>
+          </article>
+          <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-4 flex flex-col gap-1">
+            <span class="font-label text-label-sm text-light-on-surface-variant">95% CI COVERAGE (NFR-02)</span>
+            <span id="ana-ci-cov" class="font-headline text-headline-lg text-light-on-surface tabular-nums">--%</span>
+            <span id="ana-ci-sub" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">Block: --% · Resid: --%</span>
+          </article>
+          <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-4 flex flex-col gap-1">
+            <span class="font-label text-label-sm text-light-on-surface-variant">RELIABILITY ICC(2,1) / (3,1)</span>
+            <span id="ana-icc" class="font-headline text-headline-lg text-light-on-surface tabular-nums">--</span>
+            <span id="ana-icc-sub" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">ICC(3,1): -- · Multi-ch</span>
+          </article>
+          <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-4 flex flex-col gap-1">
+            <span class="font-label text-label-sm text-light-on-surface-variant">BLAND–ALTMAN LoA</span>
+            <span id="ana-ba-bias" class="font-headline text-headline-lg text-light-on-surface tabular-nums">-- s</span>
+            <span id="ana-ba-loa" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">95% LoA [--, --] s</span>
+          </article>
+        </section>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+          <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-5 flex flex-col gap-4">
+            <header class="flex items-center justify-between gap-2">
+              <div class="flex flex-col">
+                <span class="font-label text-label-sm text-light-on-surface-variant">PAIRED AGREEMENT (EQ. 9)</span>
+                <h2 class="font-title text-title-md text-light-on-surface">Bland–Altman Difference Plot</h2>
+              </div>
+              <span id="ba-header-bias" class="font-mono text-mono-sm text-light-on-surface-variant">d̄ = -- s</span>
+            </header>
+            <svg id="ba-svg" viewBox="0 0 540 210" class="w-full h-48" role="img" aria-label="Bland Altman difference plot">
+              <line x1="45" y1="105" x2="520" y2="105" stroke="#000000" stroke-width="1.5"></line>
+              <line x1="45" y1="45" x2="520" y2="45" stroke="#5F5E5F" stroke-width="1.2" stroke-dasharray="5 3"></line>
+              <line x1="45" y1="165" x2="520" y2="165" stroke="#5F5E5F" stroke-width="1.2" stroke-dasharray="5 3"></line>
+              <text id="ba-upper-txt" x="515" y="38" fill="#47464B" font-family="Source Code Pro, monospace" font-size="10" text-anchor="end">+1.96 SD</text>
+              <text id="ba-bias-txt" x="515" y="99" fill="#000000" font-family="Source Code Pro, monospace" font-size="10" text-anchor="end">Bias</text>
+              <text id="ba-lower-txt" x="515" y="180" fill="#47464B" font-family="Source Code Pro, monospace" font-size="10" text-anchor="end">-1.96 SD</text>
+              <g id="ba-points" fill="#1C1B1C"></g>
+            </svg>
+          </article>
+
+          <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-5 flex flex-col gap-4">
+            <header class="flex items-center justify-between gap-2">
+              <div class="flex flex-col">
+                <span class="font-label text-label-sm text-light-on-surface-variant">SIMULATOR ACCURACY (NFR-01)</span>
+                <h2 class="font-title text-title-md text-light-on-surface">Relative τ Error Across τ_true (1–6 s)</h2>
+              </div>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant">Limit: &lt; 5.0%</span>
+            </header>
+            <svg id="tau-err-svg" viewBox="0 0 540 210" class="w-full h-48" role="img" aria-label="Relative tau error across true tau 1 to 6 seconds">
+              <line x1="45" y1="180" x2="520" y2="180" stroke="#C8C5CB" stroke-width="1"></line>
+              <line x1="45" y1="50" x2="520" y2="50" stroke="#000000" stroke-width="1.2" stroke-dasharray="4 3"></line>
+              <text x="515" y="42" fill="#000000" font-family="Source Code Pro, monospace" font-size="10" text-anchor="end">5.0% NFR-01 Ceiling</text>
+              <g fill="#47464B" font-family="Source Code Pro, monospace" font-size="10" text-anchor="middle">
+                <text x="80" y="198">1.0s</text><text x="165" y="198">2.0s</text><text x="250" y="198">3.0s</text>
+                <text x="335" y="198">4.0s</text><text x="420" y="198">5.0s</text><text x="500" y="198">6.0s</text>
+              </g>
+              <polyline id="tau-err-polyline" points="" fill="none" stroke="#000000" stroke-width="2.2"></polyline>
+              <g id="tau-err-dots" fill="#000000"></g>
+            </svg>
+          </article>
+        </div>
+
+        <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-5 flex flex-col gap-4">
+          <header class="flex items-center justify-between gap-2">
+            <div class="flex flex-col">
+              <span class="font-label text-label-sm text-light-on-surface-variant">FINDING F2 &amp; F3 · SKIN-TONE HYPOTHESIS</span>
+              <h2 class="font-title text-title-md text-light-on-surface">Channel &amp; Crossed-Polarizer Ablation Across MST 1–10</h2>
+            </div>
+          </header>
+          <div class="w-full border border-light-outline-variant rounded overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+                <tr>
+                  <th scope="col" class="px-4 py-2.5"><span class="font-label text-label-sm text-light-on-surface-variant">Configuration</span></th>
+                  <th scope="col" class="px-4 py-2.5"><span class="font-label text-label-sm text-light-on-surface-variant">MST Cohort</span></th>
+                  <th scope="col" class="px-4 py-2.5"><span class="font-label text-label-sm text-light-on-surface-variant">Primary Ch</span></th>
+                  <th scope="col" class="px-4 py-2.5"><span class="font-label text-label-sm text-light-on-surface-variant">Mean ΔI</span></th>
+                  <th scope="col" class="px-4 py-2.5"><span class="font-label text-label-sm text-light-on-surface-variant">Mean R²</span></th>
+                  <th scope="col" class="px-4 py-2.5"><span class="font-label text-label-sm text-light-on-surface-variant">Relative τ Error</span></th>
+                </tr>
+              </thead>
+              <tbody id="ablation-tbody" class="divide-y divide-light-outline-variant"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <!-- ================================================================ -->
+      <!-- VIEW 4: DEVICE & CALIBRATION CONSOLE                             -->
+      <!-- ================================================================ -->
+      <main id="view-calibration" hidden class="flex-1 p-6 flex flex-col gap-5 max-w-[1440px] w-full mx-auto">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <article class="lg:col-span-7 h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-5 flex flex-col justify-between gap-4">
+            <header class="flex items-center justify-between gap-2">
+              <div class="flex flex-col">
+                <span class="font-label text-label-sm text-light-on-surface-variant">PNEUMATIC BENCH CALIBRATION (EQ. 1)</span>
+                <h2 class="font-title text-title-md text-light-on-surface">HX711 Load Cell Force vs. BMP180 Chamber ΔP</h2>
+              </div>
+              <span id="cal-header-stats" class="font-mono text-mono-sm text-light-on-surface tabular-nums">A_p = -- cm² · R² = --</span>
+            </header>
+
+            <svg id="cal-svg" viewBox="0 0 600 200" class="w-full h-44" role="img" aria-label="HX711 force versus BMP180 pressure calibration curve">
+              <line x1="48" y1="175" x2="570" y2="175" stroke="#C8C5CB" stroke-width="1"></line>
+              <line x1="48" y1="25" x2="570" y2="25" stroke="#000000" stroke-width="1" stroke-dasharray="4 3"></line>
+              <text x="565" y="19" fill="#000000" font-family="Source Code Pro, monospace" font-size="10" text-anchor="end">Relief Valve Clamp (+80.0 hPa)</text>
+              <g fill="#47464B" font-family="Source Code Pro, monospace" font-size="10" text-anchor="middle">
+                <text x="48" y="192">0 N</text><text x="135" y="192">1 N</text><text x="222" y="192">2 N</text>
+                <text x="309" y="192">3 N</text><text x="396" y="192">4 N</text><text x="483" y="192">5 N</text><text x="570" y="192">6 N</text>
+              </g>
+              <polyline id="cal-line" points="48,175 135,148 222,122 309,95 396,69 483,42 540,25 570,25" fill="none" stroke="#000000" stroke-width="2.2"></polyline>
+              <g id="cal-dots" fill="#000000">
+                <circle cx="135" cy="148" r="3.5"></circle><circle cx="222" cy="122" r="3.5"></circle><circle cx="309" cy="95" r="3.5"></circle>
+                <circle cx="396" cy="69" r="3.5"></circle><circle cx="483" cy="42" r="3.5"></circle>
+              </g>
+            </svg>
+
+            <div class="grid grid-cols-3 gap-3 pt-3 border-t border-light-outline-variant font-mono text-mono-sm tabular-nums">
+              <div class="flex flex-col">
+                <span class="text-light-on-surface-variant">Effective Piston Area</span>
+                <span id="cal-area-val" class="text-light-on-surface font-semibold">-- cm²</span>
+              </div>
+              <div class="flex flex-col">
+                <span class="text-light-on-surface-variant">Thermal Drift (TMP117)</span>
+                <span id="cal-drift-val" class="text-light-on-surface font-semibold">-- hPa / K</span>
+              </div>
+              <div class="flex flex-col">
+                <span class="text-light-on-surface-variant">Valve Margin</span>
+                <span id="cal-margin-val" class="text-light-on-surface font-semibold">-- hPa</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="lg:col-span-5 h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-5 flex flex-col justify-between gap-4">
+            <header class="flex items-center justify-between gap-2">
+              <div class="flex flex-col">
+                <span class="font-label text-label-sm text-light-on-surface-variant">FIRMWARE PARAMETERS (FR-12)</span>
+                <h2 class="font-title text-title-md text-light-on-surface">Active Trial Configuration</h2>
+              </div>
+              <span id="cfg-hash-label" class="font-mono text-mono-sm text-light-on-surface">0x--------</span>
+            </header>
+
+            <div class="flex flex-col divide-y divide-light-outline-variant">
+              <div class="py-2 flex items-center justify-between gap-4">
+                <label for="cfg-hold-s" class="font-body text-body-md text-light-on-surface-variant">Hold Duration (5–10 s)</label>
+                <input id="cfg-hold-s" type="number" min="5" max="10" step="0.5" value="5.0" class="w-28 rounded border border-light-outline-variant font-mono text-mono-sm py-1 px-2">
+              </div>
+              <div class="py-2 flex items-center justify-between gap-4">
+                <span class="font-body text-body-md text-light-on-surface-variant">G1 Press Band</span>
+                <span class="font-mono text-mono-md text-light-on-surface tabular-nums">42–70 hPa (3.0–5.0 N)</span>
+              </div>
+              <div class="py-2 flex items-center justify-between gap-4">
+                <label for="cfg-led-mode" class="font-body text-body-md text-light-on-surface-variant">LED Mode (Finding F3)</label>
+                <select id="cfg-led-mode" class="w-44 rounded border border-light-outline-variant font-mono text-mono-sm py-1 px-2">
+                  <option value="WHITE">WHITE (Default)</option>
+                  <option value="GREEN_525NM">GREEN_525NM</option>
+                </select>
+              </div>
+              <div class="py-2 flex items-center justify-between gap-4">
+                <label for="cfg-ci-method" class="font-body text-body-md text-light-on-surface-variant">95% CI Method (F5)</label>
+                <select id="cfg-ci-method" class="w-44 rounded border border-light-outline-variant font-mono text-mono-sm py-1 px-2">
+                  <option value="moving_block">moving_block (200)</option>
+                  <option value="residual">residual (200)</option>
+                </select>
+              </div>
+              <div class="py-2 flex items-center justify-between gap-4">
+                <label for="cfg-g9" class="font-body text-body-md text-light-on-surface-variant">G9 Cold-Hands (SI7021)</label>
+                <select id="cfg-g9" class="w-44 rounded border border-light-outline-variant font-mono text-mono-sm py-1 px-2">
+                  <option value="false">OFF (Mini Kit)</option>
+                  <option value="true">ON (Legacy Kit)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-3 pt-2">
+              <button id="save-cfg-btn" type="button" class="px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-sm">Apply Config</button>
+              <button id="run-cal-btn" type="button" class="px-4 py-2 rounded border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container">Recalibrate Bench</button>
+            </div>
+          </article>
+        </div>
+
+        <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-5 flex flex-col gap-4">
+          <header class="flex items-center justify-between gap-2">
+            <div class="flex flex-col">
+              <span class="font-label text-label-sm text-light-on-surface-variant">MYOSA MINI KIT HARDWARE ABSTRACTION</span>
+              <h2 class="font-title text-title-md text-light-on-surface">400 kHz I²C Bus &amp; Sensor Timing Budget</h2>
+            </div>
+            <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">Read Budget: 2.8 ms / 27.8 ms</span>
+          </header>
+          <div class="w-full border border-light-outline-variant rounded overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+                <tr>
+                  <th scope="col" class="px-4 py-2.5"><span class="font-label text-label-sm text-light-on-surface-variant">Module</span></th>
+                  <th scope="col" class="px-4 py-2.5"><span class="font-label text-label-sm text-light-on-surface-variant">I²C Addr</span></th>
+                  <th scope="col" class="px-4 py-2.5"><span class="font-label text-label-sm text-light-on-surface-variant">Rate / Mode</span></th>
+                  <th scope="col" class="px-4 py-2.5"><span class="font-label text-label-sm text-light-on-surface-variant">Role &amp; Gates</span></th>
+                  <th scope="col" class="px-4 py-2.5"><span class="font-label text-label-sm text-light-on-surface-variant">Status</span></th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-light-outline-variant">
+                <tr>
+                  <td class="px-4 py-2.5 font-mono text-mono-md text-light-on-surface font-semibold">APDS9960 (RGBC)</td>
+                  <td class="px-4 py-2.5 font-mono text-mono-md tabular-nums">0x39</td>
+                  <td class="px-4 py-2.5 font-mono text-mono-md tabular-nums">36 Hz · 9 cycles</td>
+                  <td class="px-4 py-2.5 font-body text-body-md text-light-on-surface-variant">Cross-polarized recovery (G5, G6, G7, G8)</td>
+                  <td class="px-4 py-2.5 font-mono text-mono-sm i2c-status">SIMULATED</td>
+                </tr>
+                <tr>
+                  <td class="px-4 py-2.5 font-mono text-mono-md text-light-on-surface font-semibold">BMP180 (Pressure)</td>
+                  <td class="px-4 py-2.5 font-mono text-mono-md tabular-nums">0x77</td>
+                  <td class="px-4 py-2.5 font-mono text-mono-md tabular-nums">25–50 Hz · OSS 1–2</td>
+                  <td class="px-4 py-2.5 font-body text-body-md text-light-on-surface-variant">Sealed chamber pressure &amp; release t0 (G1, G2, G3)</td>
+                  <td class="px-4 py-2.5 font-mono text-mono-sm i2c-status">SIMULATED</td>
+                </tr>
+                <tr>
+                  <td class="px-4 py-2.5 font-mono text-mono-md text-light-on-surface font-semibold">MPU6050 (IMU)</td>
+                  <td class="px-4 py-2.5 font-mono text-mono-md tabular-nums">0x68</td>
+                  <td class="px-4 py-2.5 font-mono text-mono-md tabular-nums">50 Hz · Rigid mount</td>
+                  <td class="px-4 py-2.5 font-body text-body-md text-light-on-surface-variant">Motion &amp; table-tap veto (G4)</td>
+                  <td class="px-4 py-2.5 font-mono text-mono-sm i2c-status">SIMULATED</td>
+                </tr>
+                <tr>
+                  <td class="px-4 py-2.5 font-mono text-mono-md text-light-on-surface font-semibold">SSD1306 (OLED)</td>
+                  <td class="px-4 py-2.5 font-mono text-mono-md tabular-nums">0x3C</td>
+                  <td class="px-4 py-2.5 font-mono text-mono-md">Page-wise (5–10 Hz)</td>
+                  <td class="px-4 py-2.5 font-body text-body-md text-light-on-surface-variant">Prompts, live bar, result; silent during RECORD</td>
+                  <td class="px-4 py-2.5 font-mono text-mono-sm i2c-status">SIMULATED</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <!-- ================================================================ -->
+      <!-- VIEW 5: HOW IT WORKS                                             -->
+      <!-- ================================================================ -->
+      <main id="view-how-it-works" hidden class="flex-1 p-6 flex flex-col gap-5 max-w-[1440px] w-full mx-auto">
+        <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-5 flex flex-col gap-4">
+          <header class="flex flex-col gap-1">
+            <span class="font-label text-label-sm text-light-on-surface-variant">END-TO-END SIGNAL FLOW (STAGES 1–6)</span>
+            <h2 class="font-title text-title-md text-light-on-surface">From Fingertip Compression to Gated t90_optical</h2>
+          </header>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
+            <article class="h-full bg-light-surface-container-low border border-light-outline-variant rounded-lg p-4 flex flex-col gap-2">
+              <span class="font-mono text-mono-sm text-light-on-surface-variant">STAGE 1 · FINGERTIP</span>
+              <h3 class="font-title text-title-md text-light-on-surface">Controlled Indenter</h3>
+              <p class="font-body text-body-md text-light-on-surface-variant text-pretty">A rigid 1 cm² indenter applies ~5 N target force (50 kPa skin pressure), sitting squarely inside the 3–7 N blanching optimum.</p>
+            </article>
+            <article class="h-full bg-light-surface-container-low border border-light-outline-variant rounded-lg p-4 flex flex-col gap-2">
+              <span class="font-mono text-mono-sm text-light-on-surface-variant">STAGE 2 · CONDITIONING</span>
+              <h3 class="font-title text-title-md text-light-on-surface">Pneumatics &amp; Crossed Optics</h3>
+              <p class="font-body text-body-md text-light-on-surface-variant text-pretty">A 7.1 cm² rolling-diaphragm piston converts force to ~70 hPa gauge with an +80 hPa relief valve. Orthogonal 0°/90° polarizers reject surface glare.</p>
+            </article>
+            <article class="h-full bg-light-surface-container-low border border-light-outline-variant rounded-lg p-4 flex flex-col gap-2">
+              <span class="font-mono text-mono-sm text-light-on-surface-variant">STAGE 3 · MYOSA BLOCKS</span>
+              <h3 class="font-title text-title-md text-light-on-surface">400 kHz Shared I²C Bus</h3>
+              <p class="font-body text-body-md text-light-on-surface-variant text-pretty">BMP180 (pressure), APDS9960 (36 Hz R/G/B/C), MPU6050 (IMU motion veto), and SSD1306 (OLED) plug in solderlessly without modifying MYOSA boards.</p>
+            </article>
+            <article class="h-full bg-light-surface-container-low border border-light-outline-variant rounded-lg p-4 flex flex-col gap-2">
+              <span class="font-mono text-mono-sm text-light-on-surface-variant">STAGE 4 · ESP32 CORE</span>
+              <h3 class="font-title text-title-md text-light-on-surface">8-State FSM &amp; 9 Gates</h3>
+              <p class="font-body text-body-md text-light-on-surface-variant text-pretty">Stepping through IDLE → RESULT, the core checks G1–G9, fits n_k(t) = A_k e^(-t/τ_k) + c_k via Gauss–Newton, and runs 200 bootstrap refits.</p>
+            </article>
+            <article class="h-full bg-light-surface-container-low border border-light-outline-variant rounded-lg p-4 flex flex-col gap-2">
+              <span class="font-mono text-mono-sm text-light-on-surface-variant">STAGE 5 · BLE &amp; GATEWAY</span>
+              <h3 class="font-title text-title-md text-light-on-surface">CRC-16 &amp; OpenAPI Contract</h3>
+              <p class="font-body text-body-md text-light-on-surface-variant text-pretty">Telemetry streams over NimBLE to the local Python FastAPI gateway (/api/v1), supporting BLE, Simulator, and File Replay modes behind one contract.</p>
+            </article>
+            <article class="h-full bg-light-surface-container-low border border-light-outline-variant rounded-lg p-4 flex flex-col gap-2">
+              <span class="font-mono text-mono-sm text-light-on-surface-variant">STAGE 6 · WORKBENCH</span>
+              <h3 class="font-title text-title-md text-light-on-surface">Monochrome Telemetry UI</h3>
+              <p class="font-body text-body-md text-light-on-surface-variant text-pretty">Reports t90_optical with 95% fit CI, names any failed gate immediately, and logs pseudonymised trials for CSV/Parquet export.</p>
+            </article>
+          </div>
+        </section>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <article class="lg:col-span-6 h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-5 flex flex-col gap-4">
+            <header class="flex flex-col">
+              <span class="font-label text-label-sm text-light-on-surface-variant">MATHEMATICAL MODEL</span>
+              <h2 class="font-title text-title-md text-light-on-surface">Core Signal Processing Equations</h2>
+            </header>
+            <div class="flex flex-col divide-y divide-light-outline-variant font-mono text-mono-sm">
+              <div class="py-2.5 flex flex-col gap-0.5"><span class="text-light-on-surface-variant">Eq. (1) Pneumatic Coupling</span><span class="text-light-on-surface">ΔP = F / A_p ≈ 5 N / 7.1 cm² ≈ 70 hPa  |  p_s ≈ 50 kPa</span></div>
+              <div class="py-2.5 flex flex-col gap-0.5"><span class="text-light-on-surface-variant">Eq. (2) Release Instant (Gate G3)</span><span class="text-light-on-surface">t0 = min{ t : ΔP(t) &lt; 0.5 ΔP_hold },  |t0 − t_rel| ≤ 0.3 s</span></div>
+              <div class="py-2.5 flex flex-col gap-0.5"><span class="text-light-on-surface-variant">Eq. (4–6) Normalized Recovery &amp; t90_optical</span><span class="text-light-on-surface">n_k(t) = A_k exp(−t / τ_k) + c_k  →  t90 = τ_k ln 10</span></div>
+              <div class="py-2.5 flex flex-col gap-0.5"><span class="text-light-on-surface-variant">Eq. (7–8) Fit Acceptance (Gate G8) &amp; 95% Fit CI</span><span class="text-light-on-surface">R² ≥ 0.90 &amp; |t90_par − t90_int| / t90_int ≤ 0.25  |  200-iter bootstrap</span></div>
+            </div>
+          </article>
+
+          <article class="lg:col-span-6 h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-5 flex flex-col gap-4">
+            <header class="flex flex-col">
+              <span class="font-label text-label-sm text-light-on-surface-variant">APSCON 2027 · 2-MINUTE TABLETOP RUN</span>
+              <h2 class="font-title text-title-md text-light-on-surface">Live Demonstration Script</h2>
+            </header>
+            <ol class="flex flex-col gap-3 font-body text-body-md text-light-on-surface">
+              <li class="flex items-start gap-3"><span class="font-mono text-mono-sm px-2 py-0.5 rounded bg-light-surface-container-high border border-light-outline-variant shrink-0">01</span><span class="text-pretty">Press button to start; SSD1306 steps through IDLE and BASELINE with LED-off dark frames (G5).</span></li>
+              <li class="flex items-start gap-3"><span class="font-mono text-mono-sm px-2 py-0.5 rounded bg-light-surface-container-high border border-light-outline-variant shrink-0">02</span><span class="text-pretty">Press into the 42–70 hPa live pressure band, hold 5 s (G1, G2), and release cleanly (G3); OLED stays silent during 10 s RECORD.</span></li>
+              <li class="flex items-start gap-3"><span class="font-mono text-mono-sm px-2 py-0.5 rounded bg-light-surface-container-high border border-light-outline-variant shrink-0">03</span><span class="text-pretty">ANALYSE completes on-device in ≤ 3 s and displays t90_optical ± 95% fit CI as a non-diagnostic indicator.</span></li>
+              <li class="flex items-start gap-3"><span class="font-mono text-mono-sm px-2 py-0.5 rounded bg-light-surface-container-high border border-light-outline-variant shrink-0">04</span><span class="text-pretty">Trigger a deliberately loose press (G1) or table tap (G4) to demonstrate automated rejection with the failed gate named.</span></li>
+            </ol>
+          </article>
+        </div>
+      </main>
+    </div>
+
+    <!-- Gate Inspector Drawer -->
+    <aside id="inspector-drawer" hidden aria-label="Gate detail inspector" class="fixed inset-y-0 right-0 w-full max-w-sm bg-light-surface-container-lowest border-l border-light-outline-variant p-6 z-40 flex flex-col justify-between gap-6">
+      <div class="flex flex-col gap-5">
+        <div class="flex items-center justify-between gap-2 pb-4 border-b border-light-outline-variant">
+          <div class="flex flex-col">
+            <span class="font-label text-label-sm text-light-on-surface-variant">GATE INSPECTOR</span>
+            <h3 id="drawer-title" class="font-headline text-headline-md text-light-on-surface">G1 · Press Band</h3>
+          </div>
+          <button id="close-drawer-btn" type="button" aria-label="Close inspector" class="inline-flex items-center justify-center w-9 h-9 rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+        <div class="flex flex-col gap-3">
+          <div class="flex items-center justify-between py-2 border-b border-light-outline-variant"><span class="font-body text-body-md text-light-on-surface-variant">Verdict</span><span id="drawer-status" class="font-mono text-mono-md text-light-on-surface font-semibold">PASS</span></div>
+          <div class="flex items-center justify-between py-2 border-b border-light-outline-variant"><span class="font-body text-body-md text-light-on-surface-variant">Measured Value</span><span id="drawer-measured" class="font-mono text-mono-md text-light-on-surface tabular-nums">--</span></div>
+          <div class="flex items-center justify-between py-2 border-b border-light-outline-variant"><span class="font-body text-body-md text-light-on-surface-variant">Configured Threshold</span><span id="drawer-threshold" class="font-mono text-mono-md text-light-on-surface tabular-nums">--</span></div>
+          <div class="pt-2 flex flex-col gap-1.5"><span class="font-label text-label-sm text-light-on-surface-variant">ENGINEERING RATIONALE</span><p id="drawer-rationale" class="font-body text-body-md text-light-on-surface text-pretty"></p></div>
+        </div>
+      </div>
+      <div class="pt-4 border-t border-light-outline-variant"><p class="font-mono text-mono-sm text-light-on-surface-variant">FR-08 · Bitmask index updated per trial</p></div>
+    </aside>
+
+  </div>
+
+  <script>
+    const GATE_META = [
+      { bit: 0x001, id: 'G1', name: 'Press Band', threshold: '42–70 hPa (3.0–5.0 N)', rationale: 'Validates baseline preload <= 7 hPa and hold force inside 3.0–5.0 N with margin below 80 hPa relief valve.' },
+      { bit: 0x002, id: 'G2', name: 'Hold Complete', threshold: '>= 5.0 s & >= 85% in-band', rationale: 'Confirms continuous blanching hold without premature pressure drop.' },
+      { bit: 0x004, id: 'G3', name: 'Release t0', threshold: '|t0 - t_rel| <= 0.30 s', rationale: 'Identifies crisp release instant from 50% pressure drop and verifies post-release contact.' },
+      { bit: 0x008, id: 'G4', name: 'Motion Veto', threshold: 'Accel <= 0.08g, Gyro <= 15 dps', rationale: 'Rejects hand tremor, tilt > 25 deg, or table taps that corrupt optical recovery.' },
+      { bit: 0x010, id: 'G5', name: 'Dark Frames', threshold: '<= 5% of 9,225 counts', rationale: 'Brackets baseline and recording with LED-off dark frames to subtract ambient light.' },
+      { bit: 0x020, id: 'G6', name: 'No Clipping', threshold: '< 80% of 9,225 counts', rationale: 'Prevents APDS9960 saturation at 9 integration cycles (1025 x 9 full scale).' },
+      { bit: 0x040, id: 'G7', name: 'Contrast dI', threshold: '>= 120 counts', rationale: 'Verifies sufficient blanching contrast above baseline intensity.' },
+      { bit: 0x080, id: 'G8', name: 'Fit Quality', threshold: 'R2 >= 0.90 & |par-int| <= 25%', rationale: 'Checks exponential fit goodness and agreement with model-free interpolated t90.' },
+      { bit: 0x100, id: 'G9', name: 'Cold Hands', threshold: 'Optional >= 28.0 C', rationale: 'Optional SI7021 cold-hands temperature flag; disabled by default on MYOSA Mini Kit.' }
+    ];
+
+    const VIEW_META = {
+      'runner': { title: 'Live Trial & Bench Runner', badge: 'READY · MST-04', tag: 'CRC-16 READY · OPENAPI v1.0' },
+      'history': { title: 'Trial History & Exports', badge: 'SQLITE SESSION', tag: 'PSEUDONYMISED EXPORT (FR-24)' },
+      'analysis': { title: 'Analysis & Ablations', badge: 'NFR-01 · NFR-02 · FR-32', tag: 'SIMULATOR GROUND TRUTH' },
+      'calibration': { title: 'Device & Calibration Console', badge: 'M2 · BREAKOUT BENCH', tag: 'VALVE MARGIN TRACKED (FR-33)' },
+      'how-it-works': { title: 'How WANTWO qCRT Works', badge: 'CLOSED-LOOP ARCHITECTURE', tag: 'SOLDERLESS CLAMP-ON ADD-ON' }
+    };
+
+    const state = {
+      sessionId: null,
+      trialSeq: 0,
+      allTrials: [],
+      historyFilter: 'all',
+      currentTrial: null,
+      currentFrames: [],
+      deviceInfo: null,
+      g9Enabled: false,
+      lastCalibration: null,
+      benchLoaded: false
+    };
+
+    const gatesGrid = document.getElementById('gates-grid');
+    const drawer = document.getElementById('inspector-drawer');
+
+    function showBanner(msg) {
+      const el = document.getElementById('status-banner');
+      if (!msg) { el.hidden = true; return; }
+      el.textContent = msg;
+      el.hidden = false;
+    }
+
+    async function apiJson(url, opts = {}) {
+      const res = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+      return res.json();
+    }
+
+    async function initGateway() {
+      try {
+        const [health, info, sessions] = await Promise.all([
+          apiJson('/api/v1/health'),
+          apiJson('/api/v1/device/info'),
+          apiJson('/api/v1/sessions')
+        ]);
+        document.getElementById('mandatory-disclaimer-banner').textContent = health.mandatory_disclaimer;
+        document.getElementById('gateway-status-dot').className = 'inline-block w-2 h-2 rounded-full bg-light-primary';
+        document.getElementById('gateway-status-label').textContent = 'Gateway Connected';
+        updateDeviceFooter(info);
+        if (sessions.length > 0) state.sessionId = sessions[sessions.length - 1].session_id;
+        connectWebSocket();
+      } catch (e) {
+        document.getElementById('gateway-status-dot').className = 'inline-block w-2 h-2 rounded-full bg-light-error';
+        document.getElementById('gateway-status-label').textContent = 'Gateway Offline';
+        showBanner('Start gateway with `qcrt serve` to run live C++17 trials and benchmarks.');
+      }
+    }
+
+    function connectWebSocket() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      try {
+        const ws = new WebSocket(`${proto}//${location.host}/api/v1/ws`);
+        ws.onmessage = (ev) => {
+          const msg = JSON.parse(ev.data);
+          if (msg.event === 'trial_completed' && msg.trial) {
+            document.getElementById('sub-banner-tag').textContent = `CRC-16 VERIFIED · TRIAL #${msg.trial.trial_id}`;
+          }
+        };
+      } catch (_) {}
+    }
+
+    function updateDeviceFooter(info) {
+      state.deviceInfo = info;
+      const ledMode = document.getElementById('cfg-led-mode').value;
+      document.getElementById('device-mode-label').textContent = `Mode: ${info.mode} · fw ${info.firmware_version}`;
+      document.getElementById('hardware-cfg-label').textContent = `cfg: ${info.config_hash} · ${ledMode}`;
+      document.getElementById('cfg-hash-label').textContent = info.config_hash;
+      const statusLabel = info.mode === 'ble' ? 'BLE HARDWARE' : (info.mode === 'file_replay' ? 'FILE REPLAY' : 'SIMULATED');
+      document.querySelectorAll('.i2c-status').forEach((el) => { el.textContent = statusLabel; });
+    }
+
+    async function ensureSession() {
+      if (state.sessionId !== null) return state.sessionId;
+      const sess = await apiJson('/api/v1/sessions', {
+        method: 'POST',
+        body: JSON.stringify({
+          subject_code: 'STITCH_RUNNER_01',
+          source_type: 'simulated',
+          consent_verified: false,
+          mst_tone: 4,
+          notes: 'Live Stitch Runner session'
+        })
+      });
+      state.sessionId = sess.session_id;
+      return state.sessionId;
+    }
+
+    function buildCurvePath(points) {
+      if (!points || points.length === 0) return '';
+      return points.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt[0].toFixed(1)} ${pt[1].toFixed(1)}`).join(' ');
+    }
+
+    function renderWaveformFromFrames(trial, frames) {
+      if (!frames || frames.length === 0) return;
+      const tOrigin = frames[0].timestamp_us;
+      const t0 = trial.t0_s || 0;
+      const darkFrames = frames.filter((f) => (f.flags & 0x01) === 0);
+      const darkMean = { r: 0, g: 0, b: 0, c: 0 };
+      if (darkFrames.length > 0) {
+        for (const ch of ['r', 'g', 'b', 'c']) darkMean[ch] = darkFrames.reduce((a, f) => a + f[ch], 0) / darkFrames.length;
+      }
+      const baseFrames = frames.filter((f) => (f.flags & 0x01) !== 0 && ((f.timestamp_us - tOrigin) * 1e-6) < 2.0);
+      const recFrames = frames.filter((f) => (f.flags & 0x01) !== 0 && ((f.timestamp_us - tOrigin) * 1e-6) >= t0);
+      if (baseFrames.length === 0 || recFrames.length < 4) return;
+
+      for (const ch of ['r', 'g', 'b', 'c']) {
+        const iBase = baseFrames.reduce((a, f) => a + (f[ch] - darkMean[ch]), 0) / baseFrames.length;
+        const iRel = recFrames.slice(0, 2).reduce((a, f) => a + (f[ch] - darkMean[ch]), 0) / Math.min(2, recFrames.length);
+        const denom = Math.abs(iRel - iBase) > 1 ? (iRel - iBase) : 1;
+        const pts = [];
+        for (let i = 0; i < recFrames.length; i += 3) {
+          const dt = ((recFrames[i].timestamp_us - tOrigin) * 1e-6) - t0;
+          if (dt < 0 || dt > 10.0) continue;
+          const nVal = ((recFrames[i][ch] - darkMean[ch]) - iBase) / denom;
+          pts.push([48 + (dt / 10.0) * 612, 190 - Math.max(-0.08, Math.min(1.12, nVal)) * 170]);
+        }
+        document.getElementById(`curve-${ch}`).setAttribute('d', buildCurvePath(pts));
+      }
+
+      const lineEl = document.getElementById('t90-marker-line');
+      const txtEl = document.getElementById('t90-marker-text');
+      if (trial.passed && trial.t90_optical_s != null) {
+        const xMark = Math.min(656, Math.max(50, 48 + (trial.t90_optical_s / 10.0) * 612));
+        lineEl.setAttribute('x1', xMark.toFixed(1));
+        lineEl.setAttribute('x2', xMark.toFixed(1));
+        lineEl.style.display = '';
+        txtEl.setAttribute('x', Math.min(580, xMark + 6).toFixed(1));
+        txtEl.textContent = `t90 = ${trial.t90_optical_s.toFixed(2)} s`;
+      } else {
+        lineEl.style.display = 'none';
+        txtEl.textContent = '';
+      }
+    }
+
+    function renderGates(trial) {
+      const mask = trial ? trial.failed_gate_mask : 0;
+      gatesGrid.innerHTML = '';
+      GATE_META.forEach((meta) => {
+        let status = 'PASS';
+        if (meta.id === 'G9' && !state.g9Enabled) status = 'OFF';
+        else if (trial && (mask & meta.bit) !== 0) status = 'FAIL';
+        else if (!trial) status = 'READY';
+        const summary = trial ? (status === 'FAIL' ? 'Threshold violated' : status === 'OFF' ? 'SI7021 disabled' : 'Within gate spec') : 'Awaiting trial';
+        const isFail = status === 'FAIL';
+        const isOff = status === 'OFF' || status === 'READY';
+
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `text-left rounded-lg p-3.5 flex flex-col gap-1 border transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary ${
+          isFail
+            ? 'bg-light-error-container border-light-error text-light-on-error-container'
+            : isOff
+            ? 'bg-light-surface-container-low border-light-outline-variant text-light-on-surface-variant'
+            : 'bg-light-surface-container-lowest border-light-outline-variant hover:bg-light-surface-container-low text-light-on-surface'
+        }`;
+        card.innerHTML = `<div class="flex items-center justify-between w-full gap-2"><span class="font-mono text-mono-md font-semibold">${meta.id} · ${meta.name}</span><span class="font-mono text-mono-sm font-semibold">${status}</span></div><span class="font-mono text-mono-sm tabular-nums opacity-90">${summary}</span>`;
+        card.addEventListener('click', () => {
+          document.getElementById('drawer-title').textContent = `${meta.id} · ${meta.name}`;
+          document.getElementById('drawer-status').textContent = status;
+          document.getElementById('drawer-measured').textContent = summary;
+          document.getElementById('drawer-threshold').textContent = meta.threshold;
+          document.getElementById('drawer-rationale').textContent = meta.rationale;
+          drawer.hidden = false;
+        });
+        gatesGrid.appendChild(card);
+      });
+    }
+
+    function renderTrial(trial, frames) {
+      state.currentTrial = trial;
+      state.currentFrames = frames || [];
+      document.getElementById('header-badge-text').textContent = `TRIAL #${String(trial.trial_id).padStart(3, '0')} · ${trial.config_hash}`;
+      document.getElementById('sub-banner-tag').textContent = `CRC-16 VERIFIED · ${state.currentFrames.length} FRAMES`;
+
+      const t90El = document.getElementById('headline-t90');
+      const ciEl = document.getElementById('headline-ci');
+      const metaEl = document.getElementById('headline-meta');
+      const verdictBadge = document.getElementById('verdict-badge');
+      const verdictText = document.getElementById('verdict-text');
+      const fsmFinal = document.getElementById('fsm-final-step');
+      const fsmLabel = document.getElementById('fsm-final-label');
+      const fsmIcon = document.getElementById('fsm-final-icon');
+
+      if (trial.passed && trial.t90_optical_s != null) {
+        const pk = trial.primary_channel;
+        const ch = trial.channels[pk];
+        t90El.textContent = `${trial.t90_optical_s.toFixed(2)} s`;
+        ciEl.textContent = `95% ${trial.ci_label} [${trial.fit_ci_low_s.toFixed(2)}, ${trial.fit_ci_high_s.toFixed(2)}] s`;
+        metaEl.textContent = `Primary channel: ${pk} · R² = ${ch.r2.toFixed(3)} · 200-iter ${trial.ci_method}`;
+        verdictBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-light-primary text-light-on-primary';
+        verdictText.textContent = 'PASS · 9/9';
+        fsmFinal.className = 'fsm-step flex items-center justify-between px-2.5 py-1.5 rounded bg-light-primary text-light-on-primary border border-light-primary';
+        fsmLabel.textContent = 'RESULT';
+        fsmIcon.textContent = 'verified';
+        document.getElementById('legend-primary').textContent = `${pk} (Primary)`;
+      } else {
+        t90El.textContent = 'NO t90';
+        ciEl.textContent = `Trial rejected by Gate ${trial.primary_failed_gate}`;
+        metaEl.textContent = `Failed gate: ${trial.primary_failed_gate} · Headline t90 withheld per FR-08`;
+        verdictBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-light-error-container text-light-on-error-container';
+        verdictText.textContent = `FAIL · ${trial.primary_failed_gate}`;
+        fsmFinal.className = 'fsm-step flex items-center justify-between px-2.5 py-1.5 rounded bg-light-error text-light-on-error border border-light-error';
+        fsmLabel.textContent = 'REJECT';
+        fsmIcon.textContent = 'error';
+      }
+
+      if (frames && frames.length > 0) {
+        const t0Origin = frames[0].timestamp_us;
+        const darkP = frames.slice(0, 4).reduce((a, f) => a + f.pressure_hpa, 0) / Math.min(4, frames.length);
+        const holdFrames = frames.filter((f) => { const t = (f.timestamp_us - t0Origin) * 1e-6; return t >= 2.2 && t <= 7.0; });
+        const meanGauge = holdFrames.length > 0 ? holdFrames.reduce((a, f) => a + (f.pressure_hpa - darkP), 0) / holdFrames.length : 0.0;
+        const forceN = meanGauge * 0.071;
+        document.getElementById('pressure-readout').textContent = `${meanGauge.toFixed(1)} hPa (${forceN.toFixed(2)} N)`;
+        document.getElementById('pressure-bar-fill').style.width = `${Math.max(0, Math.min(100, (meanGauge / 90.0) * 100.0)).toFixed(1)}%`;
+        const totalDur = (frames[frames.length - 1].timestamp_us - t0Origin) * 1e-6;
+        document.getElementById('fsm-elapsed').textContent = `Duration: ${totalDur.toFixed(1)} s · t0: ${trial.t0_s.toFixed(2)} s · Missed: ${trial.missed_samples}`;
+        renderWaveformFromFrames(trial, frames);
+      }
+
+      const tbody = document.getElementById('channel-table-body');
+      tbody.innerHTML = '';
+      ['C', 'G', 'R', 'B'].forEach((chName) => {
+        const ch = trial.channels[chName];
+        if (!ch) return;
+        const isPrimary = trial.primary_channel === chName && trial.passed;
+        const ciLo = trial.ci_method === 'residual' ? ch.ci_residual_low_s : ch.ci_block_low_s;
+        const ciHi = trial.ci_method === 'residual' ? ch.ci_residual_high_s : ch.ci_block_high_s;
+        const tr = document.createElement('tr');
+        if (isPrimary) tr.className = 'bg-light-surface-container-low';
+        tr.innerHTML = `<td class="px-3 py-2.5"><span class="font-mono text-mono-md text-light-on-surface ${isPrimary ? 'font-semibold' : ''}">${chName}${isPrimary ? ' ★' : ''}</span></td><td class="px-3 py-2.5 tabular-nums"><span class="font-mono text-mono-md">${ch.t90_optical_s.toFixed(2)} s</span></td><td class="px-3 py-2.5 tabular-nums"><span class="font-mono text-mono-sm text-light-on-surface-variant">[${ciLo.toFixed(2)}, ${ciHi.toFixed(2)}]</span></td><td class="px-3 py-2.5 tabular-nums"><span class="font-mono text-mono-md">${ch.r2.toFixed(3)}</span></td>`;
+        tbody.appendChild(tr);
+      });
+      renderGates(trial);
+    }
+
+    async function runTrialFromUi() {
+      const btn = document.getElementById('run-trial-btn');
+      const label = document.getElementById('run-trial-label');
+      btn.disabled = true;
+      label.textContent = 'Running...';
+      showBanner('');
+      try {
+        const sid = await ensureSession();
+        const preset = document.getElementById('scenario-select').value;
+        const ledMode = preset === 'green-525nm' ? 'GREEN_525NM' : document.getElementById('cfg-led-mode').value;
+        await apiJson('/api/v1/device/config', {
+          method: 'PUT',
+          body: JSON.stringify({
+            hold_duration_s: parseFloat(document.getElementById('cfg-hold-s').value || '5.0'),
+            record_duration_s: 10.0,
+            led_mode: ledMode,
+            ci_method: document.getElementById('cfg-ci-method').value,
+            enable_g9_cold_hands: document.getElementById('cfg-g9').value === 'true'
+          })
+        });
+        let fault = null;
+        if (preset === 'fault-g1') fault = 'G1';
+        if (preset === 'fault-g4') fault = 'G4';
+        state.trialSeq += 1;
+        const trial = await apiJson('/api/v1/trials/run', {
+          method: 'POST',
+          body: JSON.stringify({ session_id: sid, scenario: preset, true_tau_s: 1.5, fault, seed: 400 + state.trialSeq })
+        });
+        const frames = await apiJson(`/api/v1/trials/${trial.trial_id}/frames`);
+        renderTrial(trial, frames);
+      } catch (e) {
+        showBanner(`Trial failed: ${e.message}`);
+      } finally {
+        btn.disabled = false;
+        label.textContent = 'Start Trial';
+      }
+    }
+
+    function renderHistoryRows() {
+      const q = document.getElementById('trial-search').value.trim().toLowerCase();
+      const tbody = document.getElementById('history-tbody');
+      tbody.innerHTML = '';
+      state.allTrials.filter((t) => {
+        if (state.historyFilter === 'pass' && !t.passed) return false;
+        if (state.historyFilter === 'fail' && t.passed) return false;
+        if (state.historyFilter === 'ble' && t.source_type !== 'ble') return false;
+        if (q && !(`${t.trial_id} ${t.subject_code} ${t.primary_failed_gate || ''} ${t.config_hash}`.toLowerCase().includes(q))) return false;
+        return true;
+      }).forEach((t) => {
+        const isFail = !t.passed;
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-light-surface-container-low cursor-pointer transition-colors duration-state-change';
+        tr.innerHTML = `
+          <td class="px-4 py-3 font-mono text-mono-md text-light-on-surface tabular-nums">#${String(t.trial_id).padStart(3, '0')}</td>
+          <td class="px-4 py-3 font-mono text-mono-md text-light-on-surface">${t.subject_code}${t.mst_tone ? ` (MST-${String(t.mst_tone).padStart(2, '0')})` : ''}</td>
+          <td class="px-4 py-3 font-body text-body-md text-light-on-surface-variant">${t.source_type}</td>
+          <td class="px-4 py-3 font-mono text-mono-md text-light-on-surface">${t.primary_channel || '—'}</td>
+          <td class="px-4 py-3 font-mono text-mono-md text-light-on-surface tabular-nums font-semibold">${t.t90_optical_s != null ? t.t90_optical_s.toFixed(2) + ' s' : 'NO t90'}</td>
+          <td class="px-4 py-3 font-mono text-mono-sm text-light-on-surface-variant tabular-nums">${t.fit_ci_low_s != null ? `[${t.fit_ci_low_s.toFixed(2)}, ${t.fit_ci_high_s.toFixed(2)}] s` : 'Rejected'}</td>
+          <td class="px-4 py-3"><span class="inline-flex items-center px-2 py-0.5 rounded font-mono text-mono-sm ${isFail ? 'bg-light-error-container text-light-on-error-container' : 'bg-light-surface-container-high text-light-on-surface border border-light-outline-variant'}">${isFail ? `FAIL ${t.primary_failed_gate}` : '9/9'}</span></td>
+          <td class="px-4 py-3 font-mono text-mono-sm text-light-on-surface-variant tabular-nums">${t.crc_verified ? 'OK' : 'ERR'} · ${t.config_hash}</td>
+        `;
+        tr.addEventListener('click', async () => {
+          const frames = await apiJson(`/api/v1/trials/${t.trial_id}/frames`);
+          renderTrial(t, frames);
+          switchView('runner');
+        });
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function loadHistory() {
+      try {
+        const trials = await apiJson('/api/v1/trials');
+        state.allTrials = trials;
+        const total = trials.length;
+        const passed = trials.filter((t) => t.passed).length;
+        const failed = total - passed;
+        const simCnt = trials.filter((t) => t.source_type === 'simulated').length;
+        const bleCnt = total - simCnt;
+        const crcCnt = trials.filter((t) => t.crc_verified).length;
+        document.getElementById('hist-total-count').textContent = String(total);
+        document.getElementById('hist-source-breakdown').textContent = `${simCnt} Sim · ${bleCnt} BLE/Bench`;
+        document.getElementById('hist-pass-rate').textContent = total > 0 ? `${((passed / total) * 100).toFixed(1)}%` : '--%';
+        document.getElementById('hist-pass-breakdown').textContent = `${passed} Passed · ${failed} Rejected`;
+        document.getElementById('hist-crc-rate').textContent = total > 0 ? `${((crcCnt / total) * 100).toFixed(0)}%` : '100%';
+        const allBtn = document.querySelector('.filter-btn[data-filter="all"]');
+        if (allBtn) allBtn.textContent = `All (${total})`;
+        renderHistoryRows();
+      } catch (e) {
+        showBanner(e.message);
+      }
+    }
+
+    async function runBenchmark(nTrials) {
+      const btn = document.getElementById('run-bench-btn');
+      const lbl = document.getElementById('run-bench-label');
+      btn.disabled = true;
+      lbl.textContent = `Running ${nTrials} trials...`;
+      try {
+        const rep = await apiJson('/api/v1/tools/bench', {
+          method: 'POST',
+          body: JSON.stringify({ trials: nTrials })
+        });
+        state.benchLoaded = true;
+        document.getElementById('ana-tau-err').textContent = `${rep.mean_rel_tau_error_pct.toFixed(2)}%`;
+        document.getElementById('ana-tau-sub').textContent = `p95: ${rep.p95_rel_tau_error_pct.toFixed(2)}% (< 5.0%) · N=${rep.passed_trials}`;
+        document.getElementById('ana-ci-cov').textContent = `${rep.ci_block_coverage_pct.toFixed(1)}%`;
+        document.getElementById('ana-ci-sub').textContent = `Block: ${rep.ci_block_coverage_pct.toFixed(1)}% · Resid: ${rep.ci_residual_coverage_pct.toFixed(1)}%`;
+        if (rep.icc) {
+          document.getElementById('ana-icc').textContent = rep.icc.icc_2_1.toFixed(3);
+          document.getElementById('ana-icc-sub').textContent = `ICC(3,1): ${rep.icc.icc_3_1.toFixed(3)} · 4-ch`;
+        }
+        if (rep.bland_altman) {
+          const ba = rep.bland_altman;
+          const sign = ba.bias_d_bar >= 0 ? '+' : '';
+          document.getElementById('ana-ba-bias').textContent = `${sign}${ba.bias_d_bar.toFixed(2)} s`;
+          document.getElementById('ana-ba-loa').textContent = `95% LoA [${ba.loa_lower.toFixed(2)}, ${ba.loa_upper.toFixed(2)}] s`;
+          document.getElementById('ba-header-bias').textContent = `d̄ = ${sign}${ba.bias_d_bar.toFixed(3)} s`;
+          document.getElementById('ba-upper-txt').textContent = `+1.96 SD (${ba.loa_upper.toFixed(2)} s)`;
+          document.getElementById('ba-bias-txt').textContent = `Bias (${sign}${ba.bias_d_bar.toFixed(2)} s)`;
+          document.getElementById('ba-lower-txt').textContent = `-1.96 SD (${ba.loa_lower.toFixed(2)} s)`;
+
+          const span = Math.max(0.25, Math.max(Math.abs(ba.loa_upper - ba.bias_d_bar), Math.abs(ba.bias_d_bar - ba.loa_lower)) * 1.35);
+          const ptsG = document.getElementById('ba-points');
+          ptsG.innerHTML = rep.bland_altman_points.map((p) => {
+            const cx = 55 + Math.max(0, Math.min(1, (p.mean - 2.0) / 12.0)) * 455;
+            const cy = 105 - Math.max(-1, Math.min(1, (p.diff - ba.bias_d_bar) / span)) * 75;
+            return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3"></circle>`;
+          }).join('');
+        }
+
+        const xs = [80, 165, 250, 335, 420, 500];
+        const pts = rep.tau_error_curve.map((pt, i) => {
+          const y = 180 - Math.min(1.0, pt.mean_rel_err_pct / 6.5) * 155;
+          return [xs[i], y];
+        });
+        document.getElementById('tau-err-polyline').setAttribute('points', pts.map((p) => `${p[0]},${p[1].toFixed(1)}`).join(' '));
+        document.getElementById('tau-err-dots').innerHTML = pts.map((p) => `<circle cx="${p[0]}" cy="${p[1].toFixed(1)}" r="4"></circle>`).join('');
+
+        const abBody = document.getElementById('ablation-tbody');
+        abBody.innerHTML = rep.ablation_rows.map((r, idx) => `
+          <tr class="${idx === 0 ? 'bg-light-surface-container-low' : ''}">
+            <td class="px-4 py-2.5 font-mono text-mono-md text-light-on-surface font-semibold">${r.configuration}</td>
+            <td class="px-4 py-2.5 font-mono text-mono-md">${r.mst_cohort}</td>
+            <td class="px-4 py-2.5 font-mono text-mono-md">${r.primary_channel}</td>
+            <td class="px-4 py-2.5 font-mono text-mono-md tabular-nums">${Math.round(r.contrast_counts)}</td>
+            <td class="px-4 py-2.5 font-mono text-mono-md tabular-nums">${r.r2.toFixed(3)}</td>
+            <td class="px-4 py-2.5 font-mono text-mono-md tabular-nums">${r.rel_tau_err_pct.toFixed(2)}%</td>
+          </tr>
+        `).join('');
+      } catch (e) {
+        showBanner(`Benchmark failed: ${e.message}`);
+      } finally {
+        btn.disabled = false;
+        lbl.textContent = 'Run 500-Trial Bench';
+      }
+    }
+
+    async function runBenchCalibration() {
+      try {
+        const rep = await apiJson('/api/v1/tools/calibrate', {
+          method: 'POST',
+          body: JSON.stringify({
+            force_pressure_rows: [
+              { hx711_force_n: 1.0, bmp180_gauge_hpa: 14.1 },
+              { hx711_force_n: 2.0, bmp180_gauge_hpa: 28.2 },
+              { hx711_force_n: 3.0, bmp180_gauge_hpa: 42.3 },
+              { hx711_force_n: 4.0, bmp180_gauge_hpa: 56.4 },
+              { hx711_force_n: 5.0, bmp180_gauge_hpa: 70.5 }
+            ],
+            thermal_rows: [
+              { tmp117_temp_c: 25.0, bmp180_gauge_hpa: 0.0 },
+              { tmp117_temp_c: 27.0, bmp180_gauge_hpa: 6.8 },
+              { tmp117_temp_c: 29.0, bmp180_gauge_hpa: 13.6 }
+            ]
+          })
+        });
+        state.lastCalibration = rep;
+        document.getElementById('cal-header-stats').textContent = `A_p = ${rep.effective_piston_area_cm2.toFixed(2)} cm² · R² = ${rep.linearity_r2.toFixed(4)}`;
+        document.getElementById('cal-area-val').textContent = `${rep.effective_piston_area_cm2.toFixed(2)} cm² (Nom 7.1)`;
+        document.getElementById('cal-drift-val').textContent = `${rep.thermal_drift_hpa_per_k.toFixed(2)} hPa / K (Zeroed)`;
+        document.getElementById('cal-margin-val').textContent = `+${rep.valve_margin_hpa.toFixed(1)} hPa above G1`;
+      } catch (e) {
+        showBanner(`Calibration failed: ${e.message}`);
+      }
+    }
+
+    function switchView(viewName) {
+      const target = VIEW_META[viewName] ? viewName : 'runner';
+      Object.keys(VIEW_META).forEach((v) => {
+        document.getElementById(`view-${v}`).hidden = (v !== target);
+        document.getElementById(`topbar-${v}`).hidden = (v !== target);
+      });
+      document.getElementById('page-title').textContent = VIEW_META[target].title;
+      document.getElementById('header-badge-text').textContent = VIEW_META[target].badge;
+      document.getElementById('sub-banner-tag').textContent = VIEW_META[target].tag;
+      document.querySelectorAll('.nav-btn').forEach((b) => {
+        const active = b.dataset.view === target;
+        b.setAttribute('aria-current', active ? 'page' : 'false');
+        b.className = active
+          ? 'nav-btn text-left flex items-center gap-2.5 px-3 py-2 rounded bg-light-primary text-light-on-primary transition-colors duration-state-change'
+          : 'nav-btn text-left flex items-center gap-2.5 px-3 py-2 rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change';
+      });
+      if (target === 'history') loadHistory();
+      if (target === 'analysis' && !state.benchLoaded) runBenchmark(30);
+      if (target === 'calibration' && !state.lastCalibration) runBenchCalibration();
+    }
+
+    document.querySelectorAll('.nav-btn').forEach((btn) => btn.addEventListener('click', () => switchView(btn.dataset.view)));
+    document.getElementById('open-runner-btn').addEventListener('click', () => switchView('runner'));
+    document.getElementById('close-drawer-btn').addEventListener('click', () => { drawer.hidden = true; });
+    document.getElementById('run-trial-btn').addEventListener('click', runTrialFromUi);
+    document.getElementById('run-bench-btn').addEventListener('click', () => runBenchmark(500));
+    document.getElementById('run-cal-btn').addEventListener('click', runBenchCalibration);
+
+    document.getElementById('save-cal-json-btn').addEventListener('click', async () => {
+      if (!state.lastCalibration) await runBenchCalibration();
+      const blob = new Blob([JSON.stringify(state.lastCalibration, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'wantwo_qcrt_calibration.json';
+      a.click();
+    });
+
+    async function exportActiveSession(fmt) {
+      try {
+        const sid = await ensureSession();
+        window.open(`/api/v1/exports/${sid}/download?fmt=${fmt}`, '_blank');
+      } catch (e) {
+        showBanner(`Export failed: ${e.message}`);
+      }
+    }
+    document.getElementById('export-csv-btn').addEventListener('click', () => exportActiveSession('csv'));
+    document.getElementById('export-history-csv-btn').addEventListener('click', () => exportActiveSession('csv'));
+    document.getElementById('export-parquet-btn').addEventListener('click', () => exportActiveSession('parquet'));
+
+    document.querySelectorAll('.filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.historyFilter = btn.dataset.filter;
+        document.querySelectorAll('.filter-btn').forEach((b) => {
+          b.className = 'filter-btn px-3 py-1.5 rounded bg-light-surface-container-low text-light-on-surface-variant border border-light-outline-variant hover:text-light-on-surface font-label text-label-sm transition-colors duration-state-change';
+        });
+        btn.className = 'filter-btn px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-sm transition-colors duration-state-change';
+        renderHistoryRows();
+      });
+    });
+    document.getElementById('trial-search').addEventListener('input', renderHistoryRows);
+
+    document.querySelectorAll('.mode-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        document.querySelectorAll('.mode-btn').forEach((b) => {
+          b.className = 'mode-btn px-2.5 py-1 rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm transition-colors duration-state-change';
+        });
+        btn.className = 'mode-btn px-2.5 py-1 rounded-sm bg-light-primary text-light-on-primary font-label text-label-sm transition-colors duration-state-change';
+        const mode = btn.dataset.mode;
+        let addr = null;
+        if (mode === 'ble') addr = prompt('Enter MYOSA BLE MAC address:', 'AA:BB:CC:DD:EE:FF');
+        if (mode === 'file_replay') addr = prompt('Enter replay JSON path:', 'capture.json');
+        if (mode !== 'simulated' && !addr) return;
+        try {
+          const info = await apiJson('/api/v1/device/connect', {
+            method: 'POST',
+            body: JSON.stringify({ mode, address_or_path: addr, seed: 42 })
+          });
+          updateDeviceFooter(info);
+          showBanner(`Connected device mode: ${info.mode}`);
+        } catch (e) {
+          showBanner(`Device connect failed: ${e.message}`);
+        }
+      });
+    });
+
+    document.getElementById('save-cfg-btn').addEventListener('click', async () => {
+      try {
+        state.g9Enabled = document.getElementById('cfg-g9').value === 'true';
+        const ack = await apiJson('/api/v1/device/config', {
+          method: 'PUT',
+          body: JSON.stringify({
+            hold_duration_s: parseFloat(document.getElementById('cfg-hold-s').value || '5.0'),
+            record_duration_s: 10.0,
+            led_mode: document.getElementById('cfg-led-mode').value,
+            ci_method: document.getElementById('cfg-ci-method').value,
+            enable_g9_cold_hands: state.g9Enabled
+          })
+        });
+        if (state.deviceInfo) updateDeviceFooter({ ...state.deviceInfo, config_hash: ack.config_hash });
+        showBanner(`Configuration updated (${ack.config_hash})`);
+      } catch (e) {
+        showBanner(`Config error: ${e.message}`);
+      }
+    });
+
+    renderGates(null);
+    initGateway();
+
+    const p = location.pathname.toLowerCase();
+    if (p.includes('trialhistory')) switchView('history');
+    else if (p.includes('analysisablations')) switchView('analysis');
+    else if (p.includes('devicecalibration')) switchView('calibration');
+    else if (p.includes('howitworks')) switchView('how-it-works');
+  </script>
+</body>
+</html>

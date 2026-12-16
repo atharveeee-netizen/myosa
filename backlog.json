@@ -14,7 +14,7 @@
       "depends_on": [],
       "verify_cmd": "syzygy_docs",
       "status": "done",
-      "last_verified_at": "2026-12-16T18:32:05.717429+00:00"
+      "last_verified_at": "2026-12-16T18:41:27.856518+00:00"
     },
     {
       "id": "T-02",
@@ -40,7 +40,7 @@
       ],
       "verify_cmd": "cpp_core",
       "status": "done",
-      "last_verified_at": "2026-12-16T18:32:12.736653+00:00"
+      "last_verified_at": "2026-12-16T18:41:32.413843+00:00"
     },
     {
       "id": "T-03",
@@ -55,7 +55,7 @@
       ],
       "verify_cmd": "firmware_check",
       "status": "done",
-      "last_verified_at": "2026-12-16T18:32:17.717775+00:00"
+      "last_verified_at": "2026-12-16T18:41:36.809061+00:00"
     },
     {
       "id": "T-04",
@@ -72,7 +72,7 @@
       ],
       "verify_cmd": "python_sim",
       "status": "done",
-      "last_verified_at": "2026-12-16T18:32:24.614887+00:00"
+      "last_verified_at": "2026-12-16T18:41:39.186242+00:00"
     },
     {
       "id": "T-05",
@@ -92,7 +92,7 @@
       ],
       "verify_cmd": "python_gateway",
       "status": "done",
-      "last_verified_at": "2026-12-16T18:32:28.183804+00:00"
+      "last_verified_at": "2026-12-16T18:41:42.069140+00:00"
     },
     {
       "id": "T-06",
@@ -107,7 +107,7 @@
       ],
       "verify_cmd": "python_analysis",
       "status": "done",
-      "last_verified_at": "2026-12-16T18:32:31.333035+00:00"
+      "last_verified_at": "2026-12-16T18:41:43.320667+00:00"
     },
     {
       "id": "T-07",
@@ -128,7 +128,7 @@
       ],
       "verify_cmd": "full_suite",
       "status": "done",
-      "last_verified_at": "2026-12-16T18:33:34.754764+00:00"
+      "last_verified_at": "2026-12-16T18:42:36.141248+00:00"
     }
   ]
 }

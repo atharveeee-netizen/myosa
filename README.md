@@ -16,6 +16,7 @@ An open-source software platform for the **MYOSA Event 7.0 (IEEE APSCON 2027)** 
   - `reference_dsp.py`: Independent NumPy/SciPy reference DSP for golden vector parity (`FR-31`).
   - `gateway/`: FastAPI `/api/v1` REST + WebSocket server matching frozen `contracts/openapi.yaml` v1.0, SQLite persistence, CRC-verified BLE dump recovery, and CSV/Parquet export with consent checks.
   - `calibration.py` & `analysis.py`: HX711/TMP117 bench calibration CLI and Bland-Altman, `ICC(2,1)`, `ICC(3,1)`, linear mixed-effects, and channel/polarizer ablation tools.
+- **`frontend/`**: Google Stitch live dashboard (`frontend/index.html`) served at `/` by the FastAPI gateway and wired to `/api/v1` REST + `/api/v1/ws` WebSocket endpoints.
 - **`.spec/` & `docs/`**: SYZYGY 8-file SDD suite, `PRD.md`, `TRD.md`, `LOOP.md`, ADRs, and M3 hardware bring-up checklist.
 
 ---
@@ -36,6 +37,9 @@ python scripts/run_bench.py --trials 500
 
 # 4. Run the deterministic SYZYGY backlog loop
 python scripts/syzygy_loop.py
+
+# 5. Launch the FastAPI gateway + Google Stitch UI at http://127.0.0.1:8000/
+PYTHONPATH=python python -m qcrt.cli serve
 ```
 
 ---
