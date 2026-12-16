@@ -4,17 +4,18 @@
 
 namespace qcrt::hw {
 
-// I2C Addresses on shared 3.3V bus (verified at M3 @ 400 kHz)
-inline constexpr uint8_t I2C_ADDR_APDS9960 = 0x39;
-inline constexpr uint8_t I2C_ADDR_BMP180   = 0x77;
-inline constexpr uint8_t I2C_ADDR_MPU6050  = 0x68;
-inline constexpr uint8_t I2C_ADDR_SSD1306  = 0x3C;
-inline constexpr uint8_t I2C_ADDR_SI7021   = 0x40;  // Optional Legacy kit only
+// I2C Addresses on shared 3.3V bus (verified at M3 @ 400 kHz; MYOSA MPU6050 ties AD0 high -> 0x69)
+inline constexpr uint8_t I2C_ADDR_APDS9960    = 0x39;
+inline constexpr uint8_t I2C_ADDR_BMP180      = 0x77;
+inline constexpr uint8_t I2C_ADDR_MPU6050     = 0x69;  // MYOSA AccelAndGyro board default (AD0 high)
+inline constexpr uint8_t I2C_ADDR_MPU6050_ALT = 0x68;  // Generic GY-521 fallback (AD0 low)
+inline constexpr uint8_t I2C_ADDR_SSD1306     = 0x3C;
+inline constexpr uint8_t I2C_ADDR_SI7021      = 0x40;  // Optional Legacy kit only
 
-// MYOSA ESP32-WROOM-32E GPIO placeholders (confirm against kit header at M3)
+// MYOSA ESP32-WROOM-32E GPIO map (onboard LED=GPIO2, buzzer/MTDI=GPIO12; confirm OLED_RESET/GPIO4 at M3)
 inline constexpr int PIN_I2C_SDA = 21;
 inline constexpr int PIN_I2C_SCL = 22;
-inline constexpr int PIN_BTN     = 4;   // Push button to GND (internal pull-up)
+inline constexpr int PIN_BTN     = 4;   // Push button to GND (internal pull-up; verify not wired to OLED_RESET)
 inline constexpr int PIN_LED_EN  = 16;  // AO3400 gate via Rg=100 ohm, Rpd=10 kohm
 
 // BLE GATT Service & Characteristics UUIDs (FR-11)

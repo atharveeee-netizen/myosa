@@ -11,14 +11,14 @@
 ## 2. Pin Assignment (`firmware/include/pins.hpp`)
 - [ ] Map `PIN_I2C_SDA` and `PIN_I2C_SCL` to the MYOSA Motherboard I2C header.
 - [ ] Assign `PIN_LED_EN` (output capable, safe boot state LOW).
-- [ ] Assign `PIN_BTN` (interrupt-capable input with pull-up).
+- [ ] Assign `PIN_BTN` (interrupt-capable input with pull-up; avoid onboard `GPIO 2` LED and `GPIO 12` buzzer/MTDI, and verify `GPIO 4` is not wired to `OLED_RESET`).
 - [ ] Leave `PIN_SI7021_EN` disabled (`ENABLE_G9_COLD_HANDS = false`) for Mini Kit builds.
 
 ## 3. I2C Bus Scan & 400 kHz Verification
 - [ ] Scan at `100 kHz` first and confirm ACKs at:
-  - `0x39` (APDS9960 RGBC)
-  - `0x77` (BMP180 Barometer)
-  - `0x68` (MPU6050 IMU)
+  - `0x39` (APDS9960 RGBC; IDs `0xAB`, `0x9C`, `0xA8`, or `0x9E`)
+  - `0x77` (BMP180 Barometer; chip ID `0x55`)
+  - `0x69` (MPU6050 IMU on MYOSA `AccelAndGyro`, or `0x68` fallback)
   - `0x3C` (SSD1306 OLED)
 - [ ] Switch bus to `400 kHz` (`Wire.setClock(400000)`), run 1,000 back-to-back multi-sensor reads, and verify `0` NACKs.
 - [ ] Measure total I2C transaction time per 36 Hz frame and confirm `<= 3.0 ms`.

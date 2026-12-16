@@ -3,7 +3,7 @@
 ```mermaid
 flowchart TD
     PROBE["Fingertip + Pneumatic Piston + Crossed Polarizers"] --> HAL["qcrt::Hal Interface"]
-    HAL -->|Real Hardware| MYOSA["MYOSA Mini Kit: BMP180 0x77, APDS9960 0x39, MPU6050 0x68, SSD1306 0x3C"]
+    HAL -->|Real Hardware| MYOSA["MYOSA Mini Kit: BMP180 0x77, APDS9960 0x39, MPU6050 0x69, SSD1306 0x3C"]
     HAL -->|Host / Sim| SIM["Python Ground-Truth Simulator & SimHAL"]
     MYOSA --> CORE["C++17 Core: FSM, 9 Gates, Gauss-Newton DSP, 200x Bootstrap CI, CRC-16"]
     SIM --> CORE

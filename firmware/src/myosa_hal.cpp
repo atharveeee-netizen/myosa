@@ -13,21 +13,27 @@ namespace qcrt {
 
 namespace {
 // APDS9960 Raw Registers (Proposal 3b: 9 cycles x 2.78 ms, AVALID polling)
-constexpr uint8_t APDS_REG_ENABLE = 0x80;
-constexpr uint8_t APDS_REG_ATIME  = 0x81;
+constexpr uint8_t APDS_REG_ENABLE  = 0x80;
+constexpr uint8_t APDS_REG_ATIME   = 0x81;
 constexpr uint8_t APDS_REG_CONTROL = 0x8F;
-constexpr uint8_t APDS_REG_STATUS = 0x93;
-constexpr uint8_t APDS_REG_CDATAL = 0x94;
+constexpr uint8_t APDS_REG_ID      = 0x92;
+constexpr uint8_t APDS_REG_STATUS  = 0x93;
+constexpr uint8_t APDS_REG_CDATAL  = 0x94;
+constexpr uint8_t APDS_REG_CICLEAR = 0xE6;
 
 // BMP180 Registers
 constexpr uint8_t BMP_REG_CAL_START = 0xAA;
+constexpr uint8_t BMP_REG_CHIP_ID   = 0xD0;
+constexpr uint8_t BMP_CHIP_ID       = 0x55;
 constexpr uint8_t BMP_REG_CTRL      = 0xF4;
 constexpr uint8_t BMP_REG_DATA      = 0xF6;
 constexpr uint8_t BMP_OSS           = 1;  // 7.5 ms conversion -> fits async 25-50 Hz
 
 // MPU6050 Registers
-constexpr uint8_t MPU_REG_PWR_MGMT_1 = 0x6B;
-constexpr uint8_t MPU_REG_ACCEL_OUT  = 0x3B;
+constexpr uint8_t MPU_REG_GYRO_CONFIG  = 0x1B;
+constexpr uint8_t MPU_REG_ACCEL_CONFIG = 0x1C;
+constexpr uint8_t MPU_REG_PWR_MGMT_1   = 0x6B;
+constexpr uint8_t MPU_REG_ACCEL_OUT    = 0x3B;
 
 Adafruit_SSD1306 g_oled(128, 64, &Wire, -1);
 bool g_oled_ready = false;
@@ -42,29 +48,45 @@ NimBLECharacteristic* g_char_devinfo = nullptr;
 int16_t ac1 = 408, ac2 = -72, ac3 = -14383, b1 = 6190, b2 = 4, mb = -32768, mc = -8711, md = 2868;
 uint16_t ac4 = 32741, ac5 = 32757, ac6 = 23153;
 
-void i2c_write8(uint8_t addr, uint8_t reg, uint8_t val) {
+bool i2c_probe(uint8_t addr) {
+    Wire.beginTransmission(addr);
+    return Wire.endTransmission(true) == 0;
+}
+
+bool i2c_cmd(uint8_t addr, uint8_t reg) {
+    Wire.beginTransmission(addr);
+    Wire.write(reg);
+    return Wire.endTransmission(true) == 0;
+}
+
+bool i2c_write8(uint8_t addr, uint8_t reg, uint8_t val) {
     Wire.beginTransmission(addr);
     Wire.write(reg);
     Wire.write(val);
-    Wire.endTransmission();
+    return Wire.endTransmission(true) == 0;
 }
 
-uint8_t i2c_read8(uint8_t addr, uint8_t reg) {
+bool i2c_read8(uint8_t addr, uint8_t reg, uint8_t& out) {
     Wire.beginTransmission(addr);
     Wire.write(reg);
-    Wire.endTransmission(false);
-    Wire.requestFrom(addr, static_cast<uint8_t>(1));
-    return Wire.available() ? Wire.read() : 0;
+    if (Wire.endTransmission(true) != 0) return false;
+    if (Wire.requestFrom(addr, static_cast<uint8_t>(1)) != 1) return false;
+    out = Wire.read();
+    return true;
 }
 
 bool i2c_read_bytes(uint8_t addr, uint8_t reg, uint8_t* out, size_t n) {
     Wire.beginTransmission(addr);
     Wire.write(reg);
-    if (Wire.endTransmission(false) != 0) return false;
+    if (Wire.endTransmission(true) != 0) return false;
     const size_t got = Wire.requestFrom(addr, static_cast<uint8_t>(n));
     if (got < n) return false;
     for (size_t i = 0; i < n; ++i) out[i] = Wire.read();
     return true;
+}
+
+bool is_valid_apds_id(uint8_t id) {
+    return id == 0xABu || id == 0x9Cu || id == 0xA8u || id == 0x9Eu;
 }
 }  // namespace
 
@@ -76,23 +98,40 @@ bool MyosaHal::begin(const Config& cfg) {
     Wire.begin(hw::PIN_I2C_SDA, hw::PIN_I2C_SCL);
     Wire.setClock(400000);
 
-    // APDS9960 raw init: ATIME = 256 - Nc (Nc=9 => 0xF7), AGAIN=16x (0x02), PON+AEN=0x03
-    i2c_write8(hw::I2C_ADDR_APDS9960, APDS_REG_ENABLE, 0x00);
-    i2c_write8(hw::I2C_ADDR_APDS9960, APDS_REG_ATIME, static_cast<uint8_t>(256u - cfg.integration_cycles));
-    i2c_write8(hw::I2C_ADDR_APDS9960, APDS_REG_CONTROL, 0x02);
-    i2c_write8(hw::I2C_ADDR_APDS9960, APDS_REG_ENABLE, 0x03);
+    // APDS9960 raw init: verify ID (0xAB/0x9C/0xA8/0x9E), ATIME = 256 - Nc (Nc=9 => 0xF7), AGAIN=16x (0x02), PON+AEN=0x03
+    uint8_t apds_id = 0;
+    apds_ready_ = i2c_read8(hw::I2C_ADDR_APDS9960, APDS_REG_ID, apds_id) && is_valid_apds_id(apds_id);
+    if (apds_ready_) {
+        apds_ready_ =
+            i2c_write8(hw::I2C_ADDR_APDS9960, APDS_REG_ENABLE, 0x00) &&
+            i2c_write8(hw::I2C_ADDR_APDS9960, APDS_REG_ATIME, static_cast<uint8_t>(256u - cfg.integration_cycles)) &&
+            i2c_write8(hw::I2C_ADDR_APDS9960, APDS_REG_CONTROL, 0x02) &&
+            i2c_write8(hw::I2C_ADDR_APDS9960, APDS_REG_ENABLE, 0x03);
+    }
 
-    // BMP180 calibration read
+    // BMP180 chip ID and calibration EEPROM read
+    bmp_ready_ = false;
+    uint8_t bmp_id = 0;
     uint8_t cal[22] = {0};
-    if (i2c_read_bytes(hw::I2C_ADDR_BMP180, BMP_REG_CAL_START, cal, sizeof(cal))) {
+    if (i2c_read8(hw::I2C_ADDR_BMP180, BMP_REG_CHIP_ID, bmp_id) && bmp_id == BMP_CHIP_ID &&
+        i2c_read_bytes(hw::I2C_ADDR_BMP180, BMP_REG_CAL_START, cal, sizeof(cal))) {
         auto s16 = [&](int idx) { return static_cast<int16_t>((cal[idx] << 8) | cal[idx + 1]); };
         auto u16 = [&](int idx) { return static_cast<uint16_t>((cal[idx] << 8) | cal[idx + 1]); };
         ac1 = s16(0); ac2 = s16(2); ac3 = s16(4); ac4 = u16(6); ac5 = u16(8); ac6 = u16(10);
         b1 = s16(12); b2 = s16(14); mb = s16(16); mc = s16(18); md = s16(20);
+        bmp_ready_ = (ac4 != 0u && ac4 != 0xFFFFu && ac5 != 0u && ac5 != 0xFFFFu);
     }
 
-    // MPU6050 wake
-    i2c_write8(hw::I2C_ADDR_MPU6050, MPU_REG_PWR_MGMT_1, 0x00);
+    // MPU6050 probe (MYOSA AccelAndGyro uses 0x69; fallback to 0x68), wake, and lock +/-2g & +/-250 dps
+    if (i2c_probe(hw::I2C_ADDR_MPU6050)) {
+        mpu_addr_ = hw::I2C_ADDR_MPU6050;
+    } else if (i2c_probe(hw::I2C_ADDR_MPU6050_ALT)) {
+        mpu_addr_ = hw::I2C_ADDR_MPU6050_ALT;
+    }
+    mpu_ready_ =
+        i2c_write8(mpu_addr_, MPU_REG_PWR_MGMT_1, 0x01) &&
+        i2c_write8(mpu_addr_, MPU_REG_GYRO_CONFIG, 0x00) &&
+        i2c_write8(mpu_addr_, MPU_REG_ACCEL_CONFIG, 0x00);
 
     // SSD1306 OLED
     g_oled_ready = g_oled.begin(SSD1306_SWITCHCAPVCC, hw::I2C_ADDR_SSD1306);
@@ -119,7 +158,7 @@ bool MyosaHal::begin(const Config& cfg) {
     svc->start();
     NimBLEDevice::getAdvertising()->addServiceUUID(hw::BLE_SVC_UUID);
     NimBLEDevice::getAdvertising()->start();
-    return true;
+    return apds_ready_ && bmp_ready_ && mpu_ready_;
 }
 
 uint64_t MyosaHal::clock_us() {
@@ -128,8 +167,13 @@ uint64_t MyosaHal::clock_us() {
 
 bool MyosaHal::read_optical_rgbc(uint16_t out_rgbc[NUM_CHANNELS], bool& out_valid) {
     out_valid = false;
-    const uint8_t st = i2c_read8(hw::I2C_ADDR_APDS9960, APDS_REG_STATUS);
+    uint8_t st = 0;
+    if (!i2c_read8(hw::I2C_ADDR_APDS9960, APDS_REG_STATUS, st)) return false;
     if ((st & 0x01u) == 0u) return true;  // AVALID not ready yet
+    if ((st & 0x80u) != 0u) {
+        // Clear ALS saturation latch while still reading counts so Gate G6 observes clipping
+        i2c_cmd(hw::I2C_ADDR_APDS9960, APDS_REG_CICLEAR);
+    }
     uint8_t raw[8] = {0};
     if (!i2c_read_bytes(hw::I2C_ADDR_APDS9960, APDS_REG_CDATAL, raw, sizeof(raw))) return false;
     const uint16_t c = static_cast<uint16_t>(raw[0] | (raw[1] << 8));
@@ -145,45 +189,61 @@ bool MyosaHal::read_pressure_temp(float& out_pressure_hpa, float& out_temp_c, bo
     out_fresh = false;
     const uint64_t now = clock_us();
     if (bmp_stage_ == BmpStage::IDLE) {
-        i2c_write8(hw::I2C_ADDR_BMP180, BMP_REG_CTRL, 0x2E);
-        bmp_stage_ = BmpStage::WAIT_TEMP;
-        bmp_ready_us_ = now + 5000ull;
+        if (i2c_write8(hw::I2C_ADDR_BMP180, BMP_REG_CTRL, 0x2E)) {
+            bmp_stage_ = BmpStage::WAIT_TEMP;
+            bmp_ready_us_ = now + 5000ull;
+        }
     } else if (bmp_stage_ == BmpStage::WAIT_TEMP && now >= bmp_ready_us_) {
         uint8_t d[2] = {0};
         if (i2c_read_bytes(hw::I2C_ADDR_BMP180, BMP_REG_DATA, d, 2)) {
             bmp_ut_ = static_cast<int32_t>((d[0] << 8) | d[1]);
-            const int32_t x1 = ((bmp_ut_ - static_cast<int32_t>(ac6)) * static_cast<int32_t>(ac5)) >> 15;
-            const int32_t x2 = (static_cast<int32_t>(mc) << 11) / (x1 + md);
-            const int32_t b5 = x1 + x2;
-            last_temp_c_ = static_cast<float>((b5 + 8) >> 4) * 0.1f;
+            const int32_t x1 = static_cast<int32_t>(((static_cast<int64_t>(bmp_ut_) - ac6) * ac5) >> 15);
+            const int32_t div = x1 + md;
+            if (div != 0) {
+                const int32_t x2 = (static_cast<int32_t>(mc) << 11) / div;
+                const int32_t b5 = x1 + x2;
+                last_temp_c_ = static_cast<float>((b5 + 8) >> 4) * 0.1f;
+            }
         }
-        i2c_write8(hw::I2C_ADDR_BMP180, BMP_REG_CTRL, static_cast<uint8_t>(0x34u + (BMP_OSS << 6)));
-        bmp_stage_ = BmpStage::WAIT_PRESS;
-        bmp_ready_us_ = now + 8000ull;
+        if (i2c_write8(hw::I2C_ADDR_BMP180, BMP_REG_CTRL, static_cast<uint8_t>(0x34u + (BMP_OSS << 6)))) {
+            bmp_stage_ = BmpStage::WAIT_PRESS;
+            bmp_ready_us_ = now + 8000ull;
+        } else {
+            bmp_stage_ = BmpStage::IDLE;
+        }
     } else if (bmp_stage_ == BmpStage::WAIT_PRESS && now >= bmp_ready_us_) {
         uint8_t d[3] = {0};
         if (i2c_read_bytes(hw::I2C_ADDR_BMP180, BMP_REG_DATA, d, 3)) {
             const int32_t up = ((static_cast<int32_t>(d[0]) << 16) | (static_cast<int32_t>(d[1]) << 8) | d[2]) >> (8 - BMP_OSS);
-            const int32_t x1t = ((bmp_ut_ - static_cast<int32_t>(ac6)) * static_cast<int32_t>(ac5)) >> 15;
-            const int32_t x2t = (static_cast<int32_t>(mc) << 11) / (x1t + md);
-            const int32_t b5 = x1t + x2t;
-            const int32_t b6 = b5 - 4000;
-            int32_t x1 = (b2 * ((b6 * b6) >> 12)) >> 11;
-            int32_t x2 = (ac2 * b6) >> 11;
-            int32_t x3 = x1 + x2;
-            const int32_t b3 = (((static_cast<int32_t>(ac1) * 4 + x3) << BMP_OSS) + 2) / 4;
-            x1 = (ac3 * b6) >> 13;
-            x2 = (b1 * ((b6 * b6) >> 12)) >> 16;
-            x3 = ((x1 + x2) + 2) >> 2;
-            const uint32_t b4 = (ac4 * static_cast<uint32_t>(x3 + 32768)) >> 15;
-            const uint32_t b7 = (static_cast<uint32_t>(up) - b3) * (50000u >> BMP_OSS);
-            int32_t p = (b7 < 0x80000000u) ? static_cast<int32_t>((b7 * 2u) / b4) : static_cast<int32_t>((b7 / b4) * 2u);
-            x1 = (p >> 8) * (p >> 8);
-            x1 = (x1 * 3038) >> 16;
-            x2 = (-7357 * p) >> 16;
-            p = p + ((x1 + x2 + 3791) >> 4);
-            last_pressure_hpa_ = static_cast<float>(p) * 0.01f;
-            out_fresh = true;
+            const int32_t x1t = static_cast<int32_t>(((static_cast<int64_t>(bmp_ut_) - ac6) * ac5) >> 15);
+            const int32_t div = x1t + md;
+            if (div != 0) {
+                const int32_t x2t = (static_cast<int32_t>(mc) << 11) / div;
+                const int32_t b5 = x1t + x2t;
+                const int32_t b6 = b5 - 4000;
+                int32_t x1 = static_cast<int32_t>((static_cast<int64_t>(b2) * ((static_cast<int64_t>(b6) * b6) >> 12)) >> 11);
+                int32_t x2 = (static_cast<int32_t>(ac2) * b6) >> 11;
+                int32_t x3 = x1 + x2;
+                const int32_t b3 = static_cast<int32_t>((((static_cast<int64_t>(ac1) * 4 + x3) << BMP_OSS) + 2) / 4);
+                x1 = (static_cast<int32_t>(ac3) * b6) >> 13;
+                x2 = static_cast<int32_t>((static_cast<int64_t>(b1) * ((static_cast<int64_t>(b6) * b6) >> 12)) >> 16);
+                x3 = ((x1 + x2) + 2) >> 2;
+                if (x3 >= -32768) {
+                    const uint32_t b4 = static_cast<uint32_t>((static_cast<uint64_t>(ac4) * static_cast<uint32_t>(x3 + 32768)) >> 15);
+                    if (b4 != 0u && up >= b3) {
+                        const uint64_t b7 = static_cast<uint64_t>(up - b3) * (50000u >> BMP_OSS);
+                        int32_t p = (b7 < 0x80000000ull)
+                            ? static_cast<int32_t>((b7 * 2u) / b4)
+                            : static_cast<int32_t>((b7 / b4) * 2u);
+                        x1 = (p >> 8) * (p >> 8);
+                        x1 = static_cast<int32_t>((static_cast<int64_t>(x1) * 3038) >> 16);
+                        x2 = static_cast<int32_t>((-7357ll * p) >> 16);
+                        p = p + ((x1 + x2 + 3791) >> 4);
+                        last_pressure_hpa_ = static_cast<float>(p) * 0.01f;
+                        out_fresh = true;
+                    }
+                }
+            }
         }
         bmp_stage_ = BmpStage::IDLE;
     }
@@ -194,7 +254,7 @@ bool MyosaHal::read_pressure_temp(float& out_pressure_hpa, float& out_temp_c, bo
 
 bool MyosaHal::read_imu(float out_accel_g[3], float out_gyro_dps[3]) {
     uint8_t raw[14] = {0};
-    if (!i2c_read_bytes(hw::I2C_ADDR_MPU6050, MPU_REG_ACCEL_OUT, raw, sizeof(raw))) return false;
+    if (!i2c_read_bytes(mpu_addr_, MPU_REG_ACCEL_OUT, raw, sizeof(raw))) return false;
     auto s16 = [&](int i) { return static_cast<int16_t>((raw[i] << 8) | raw[i + 1]); };
     out_accel_g[0] = static_cast<float>(s16(0)) / 16384.0f;
     out_accel_g[1] = static_cast<float>(s16(2)) / 16384.0f;

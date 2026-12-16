@@ -35,6 +35,10 @@ private:
     int32_t bmp_ut_ = 0;
     float last_pressure_hpa_ = 1013.25f;
     float last_temp_c_ = 25.0f;
+    uint8_t mpu_addr_ = 0x69;
+    bool apds_ready_ = false;
+    bool bmp_ready_ = false;
+    bool mpu_ready_ = false;
     bool last_btn_state_ = true;
     uint64_t last_btn_edge_us_ = 0;
 };
