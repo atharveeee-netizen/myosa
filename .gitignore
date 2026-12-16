@@ -1,0 +1,13 @@
+build/
+.pio/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+*.sqlite3
+exports/
+.venv/
+.DS_Store
+Thumbs.db

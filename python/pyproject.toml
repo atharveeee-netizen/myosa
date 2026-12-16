@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qcrt"
+version = "0.1.0"
+description = "WANTWO MYOSA Event 7.0 qCRT Platform: Simulator, C++ Core Bridge, Gateway, Calibration, Analysis"
+readme = "../README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "pyarrow>=14.0",
+    "fastapi>=0.110",
+    "uvicorn>=0.27",
+    "pydantic>=2.6",
+    "pyyaml>=6.0",
+    "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+ble = ["bleak>=0.21"]
+dev = ["pytest>=7.4", "mypy>=1.10"]
+
+[project.scripts]
+qcrt = "qcrt.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]

@@ -1,0 +1,121 @@
+"""Pydantic schemas synchronized with contracts/openapi.yaml v1.0."""
+
+from __future__ import annotations
+
+from typing import Dict, List, Literal, Optional
+from pydantic import BaseModel, Field
+
+
+class HealthResponse(BaseModel):
+    status: str
+    api_version: str
+    openapi_version: str
+    mandatory_disclaimer: str
+
+
+class DeviceConnectRequest(BaseModel):
+    mode: Literal["simulated", "file_replay", "ble"]
+    address_or_path: Optional[str] = None
+    seed: int = 42
+
+
+class DeviceConfigModel(BaseModel):
+    hold_duration_s: float = Field(default=5.0, ge=5.0, le=10.0)
+    record_duration_s: float = Field(default=10.0, ge=5.0, le=15.0)
+    led_mode: Literal["WHITE", "GREEN_525NM", "OFF"] = "WHITE"
+    ci_method: Literal["residual", "moving_block"] = "moving_block"
+    force_min_n: float = 3.0
+    force_max_n: float = 5.0
+    enable_g9_cold_hands: bool = False
+    bootstrap_seed: int = 1337
+
+
+class ConfigAckResponse(BaseModel):
+    config_hash: str
+    config: DeviceConfigModel
+    mandatory_disclaimer: str
+
+
+class DeviceInfoResponse(BaseModel):
+    mode: str
+    firmware_version: str
+    protocol_version: int
+    config_hash: str
+    mandatory_disclaimer: str
+
+
+class CreateSessionRequest(BaseModel):
+    subject_code: str = Field(..., pattern=r"^[A-Za-z0-9_-]{2,32}$")
+    source_type: Literal["simulated", "bench", "ble"]
+    consent_verified: bool = False
+    mst_tone: Optional[int] = Field(default=None, ge=1, le=10)
+    notes: Optional[str] = None
+
+
+class SessionSummary(BaseModel):
+    session_id: int
+    subject_code: str
+    source_type: str
+    consent_verified: bool
+    mst_tone: Optional[int] = None
+    created_at: str
+    mandatory_disclaimer: str
+
+
+class RunTrialRequest(BaseModel):
+    session_id: int
+    scenario: str = "nominal"
+    true_tau_s: float = 1.5
+    fault: Optional[str] = None
+    seed: int = 42
+
+
+class ChannelMetricsModel(BaseModel):
+    channel: Literal["R", "G", "B", "C"]
+    tau_s: float
+    t90_optical_s: float
+    t90_interp_s: float
+    r2: float
+    amplitude: float
+    offset: float
+    contrast_counts: float
+    ci_residual_low_s: float
+    ci_residual_high_s: float
+    ci_block_low_s: float
+    ci_block_high_s: float
+    passed: bool
+
+
+class TrialResultResponse(BaseModel):
+    trial_id: int
+    session_id: int
+    passed: bool
+    failed_gate_mask: int
+    primary_failed_gate: Optional[str] = None
+    primary_channel: Optional[str] = None
+    t90_optical_s: Optional[float] = None
+    fit_ci_low_s: Optional[float] = None
+    fit_ci_high_s: Optional[float] = None
+    ci_method: str
+    ci_label: str
+    t0_s: float
+    missed_samples: int
+    channels: Dict[str, ChannelMetricsModel]
+    config_hash: str
+    firmware_version: str
+    protocol_version: int
+    crc_verified: bool
+    dropped_frames_recovered: int
+    mandatory_disclaimer: str
+
+
+class ExportRequest(BaseModel):
+    format: Literal["csv", "parquet"]
+    output_dir: Optional[str] = None
+
+
+class ExportResponse(BaseModel):
+    data_path: str
+    datasheet_path: str
+    row_count: int
+    mandatory_disclaimer: str

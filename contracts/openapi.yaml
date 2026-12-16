@@ -1,0 +1,472 @@
+openapi: 3.0.3
+info:
+  title: WANTWO qCRT Gateway API
+  version: "1.0.0"
+  description: |
+    Frozen OpenAPI v1.0 contract for the MYOSA qCRT Python Gateway.
+    Non-diagnostic perfusion indicator. Not a diagnosis of sepsis or shock. Does not replace clinical judgment.
+  license:
+    name: Apache-2.0
+servers:
+  - url: http://127.0.0.1:8000
+    description: Local Gateway Server
+paths:
+  /api/v1/health:
+    get:
+      summary: Gateway health and frozen contract metadata
+      operationId: getHealth
+      responses:
+        "200":
+          description: Healthy status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/v1/device/info:
+    get:
+      summary: Read connected device metadata and mandatory disclaimer
+      operationId: getDeviceInfo
+      responses:
+        "200":
+          description: Device info
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceInfoResponse"
+  /api/v1/device/connect:
+    post:
+      summary: Connect device backend (simulated, file_replay, or ble)
+      operationId: connectDevice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceConnectRequest"
+      responses:
+        "200":
+          description: Connected device status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceInfoResponse"
+  /api/v1/device/config:
+    put:
+      summary: Update trial configuration on active device
+      operationId: updateDeviceConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceConfig"
+      responses:
+        "200":
+          description: Updated configuration with config_hash
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigAckResponse"
+  /api/v1/sessions:
+    get:
+      summary: List recorded sessions
+      operationId: listSessions
+      responses:
+        "200":
+          description: Session list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SessionSummary"
+    post:
+      summary: Create a pseudonymized measurement session
+      operationId: createSession
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSessionRequest"
+      responses:
+        "201":
+          description: Session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionSummary"
+  /api/v1/trials/run:
+    post:
+      summary: Execute or capture a single trial on the connected device
+      operationId: runTrial
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunTrialRequest"
+      responses:
+        "201":
+          description: Completed trial result with mandatory disclaimer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrialResultResponse"
+  /api/v1/trials/{trial_id}:
+    get:
+      summary: Retrieve stored trial result and per-channel metrics
+      operationId: getTrial
+      parameters:
+        - name: trial_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Trial details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrialResultResponse"
+        "404":
+          description: Trial not found
+  /api/v1/trials/{trial_id}/frames:
+    get:
+      summary: Retrieve raw timestamped frames for a trial
+      operationId: getTrialFrames
+      parameters:
+        - name: trial_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Frame array
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SensorFrame"
+  /api/v1/exports/{session_id}:
+    post:
+      summary: Export session trials to CSV or Parquet with datasheet
+      operationId: exportSession
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportRequest"
+      responses:
+        "200":
+          description: Export artifact metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportResponse"
+        "403":
+          description: Consent flag missing for non-simulated data
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status, api_version, openapi_version, mandatory_disclaimer]
+      properties:
+        status:
+          type: string
+        api_version:
+          type: string
+        openapi_version:
+          type: string
+        mandatory_disclaimer:
+          type: string
+    DeviceConnectRequest:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [simulated, file_replay, ble]
+        address_or_path:
+          type: string
+          nullable: true
+        seed:
+          type: integer
+          default: 42
+    DeviceConfig:
+      type: object
+      properties:
+        hold_duration_s:
+          type: number
+          minimum: 5.0
+          maximum: 10.0
+          default: 5.0
+        record_duration_s:
+          type: number
+          minimum: 5.0
+          maximum: 15.0
+          default: 10.0
+        led_mode:
+          type: string
+          enum: [WHITE, GREEN_525NM, OFF]
+          default: WHITE
+        ci_method:
+          type: string
+          enum: [residual, moving_block]
+          default: moving_block
+        force_min_n:
+          type: number
+          default: 3.0
+        force_max_n:
+          type: number
+          default: 5.0
+        enable_g9_cold_hands:
+          type: boolean
+          default: false
+        bootstrap_seed:
+          type: integer
+          default: 1337
+    ConfigAckResponse:
+      type: object
+      required: [config_hash, config, mandatory_disclaimer]
+      properties:
+        config_hash:
+          type: string
+        config:
+          $ref: "#/components/schemas/DeviceConfig"
+        mandatory_disclaimer:
+          type: string
+    DeviceInfoResponse:
+      type: object
+      required: [mode, firmware_version, protocol_version, config_hash, mandatory_disclaimer]
+      properties:
+        mode:
+          type: string
+        firmware_version:
+          type: string
+        protocol_version:
+          type: integer
+        config_hash:
+          type: string
+        mandatory_disclaimer:
+          type: string
+    CreateSessionRequest:
+      type: object
+      required: [subject_code, source_type]
+      properties:
+        subject_code:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{2,32}$"
+        source_type:
+          type: string
+          enum: [simulated, bench, ble]
+        consent_verified:
+          type: boolean
+          default: false
+        mst_tone:
+          type: integer
+          minimum: 1
+          maximum: 10
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+    SessionSummary:
+      type: object
+      required: [session_id, subject_code, source_type, consent_verified, created_at, mandatory_disclaimer]
+      properties:
+        session_id:
+          type: integer
+        subject_code:
+          type: string
+        source_type:
+          type: string
+        consent_verified:
+          type: boolean
+        mst_tone:
+          type: integer
+          nullable: true
+        created_at:
+          type: string
+        mandatory_disclaimer:
+          type: string
+    RunTrialRequest:
+      type: object
+      required: [session_id]
+      properties:
+        session_id:
+          type: integer
+        scenario:
+          type: string
+          default: nominal
+        true_tau_s:
+          type: number
+          default: 1.5
+        fault:
+          type: string
+          nullable: true
+        seed:
+          type: integer
+          default: 42
+    SensorFrame:
+      type: object
+      required: [seq_no, timestamp_us, pressure_hpa, temp_c, r, g, b, c, accel_g, gyro_dps, flags]
+      properties:
+        seq_no:
+          type: integer
+        timestamp_us:
+          type: integer
+        pressure_hpa:
+          type: number
+        temp_c:
+          type: number
+        r:
+          type: integer
+        g:
+          type: integer
+        b:
+          type: integer
+        c:
+          type: integer
+        accel_g:
+          type: array
+          items:
+            type: number
+        gyro_dps:
+          type: array
+          items:
+            type: number
+        flags:
+          type: integer
+    ChannelMetrics:
+      type: object
+      required: [channel, tau_s, t90_optical_s, t90_interp_s, r2, amplitude, offset, contrast_counts, ci_residual_low_s, ci_residual_high_s, ci_block_low_s, ci_block_high_s, passed]
+      properties:
+        channel:
+          type: string
+          enum: [R, G, B, C]
+        tau_s:
+          type: number
+        t90_optical_s:
+          type: number
+        t90_interp_s:
+          type: number
+        r2:
+          type: number
+        amplitude:
+          type: number
+        offset:
+          type: number
+        contrast_counts:
+          type: number
+        ci_residual_low_s:
+          type: number
+        ci_residual_high_s:
+          type: number
+        ci_block_low_s:
+          type: number
+        ci_block_high_s:
+          type: number
+        passed:
+          type: boolean
+    TrialResultResponse:
+      type: object
+      required:
+        - trial_id
+        - session_id
+        - passed
+        - failed_gate_mask
+        - primary_failed_gate
+        - primary_channel
+        - t90_optical_s
+        - fit_ci_low_s
+        - fit_ci_high_s
+        - ci_method
+        - ci_label
+        - channels
+        - config_hash
+        - firmware_version
+        - protocol_version
+        - crc_verified
+        - dropped_frames_recovered
+        - mandatory_disclaimer
+      properties:
+        trial_id:
+          type: integer
+        session_id:
+          type: integer
+        passed:
+          type: boolean
+        failed_gate_mask:
+          type: integer
+        primary_failed_gate:
+          type: string
+          nullable: true
+        primary_channel:
+          type: string
+          nullable: true
+        t90_optical_s:
+          type: number
+          nullable: true
+        fit_ci_low_s:
+          type: number
+          nullable: true
+        fit_ci_high_s:
+          type: number
+          nullable: true
+        ci_method:
+          type: string
+        ci_label:
+          type: string
+        t0_s:
+          type: number
+        missed_samples:
+          type: integer
+        channels:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/ChannelMetrics"
+        config_hash:
+          type: string
+        firmware_version:
+          type: string
+        protocol_version:
+          type: integer
+        crc_verified:
+          type: boolean
+        dropped_frames_recovered:
+          type: integer
+        mandatory_disclaimer:
+          type: string
+    ExportRequest:
+      type: object
+      required: [format]
+      properties:
+        format:
+          type: string
+          enum: [csv, parquet]
+        output_dir:
+          type: string
+          nullable: true
+    ExportResponse:
+      type: object
+      required: [data_path, datasheet_path, row_count, mandatory_disclaimer]
+      properties:
+        data_path:
+          type: string
+        datasheet_path:
+          type: string
+        row_count:
+          type: integer
+        mandatory_disclaimer:
+          type: string

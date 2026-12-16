@@ -1,0 +1,417 @@
+#include "qcrt/gates.hpp"
+#include "qcrt/dsp.hpp"
+#include "qcrt/bootstrap.hpp"
+#include <cmath>
+#include <cstring>
+#include <algorithm>
+
+namespace qcrt {
+
+namespace {
+constexpr float RAD_TO_DEG = 57.2957795f;
+
+struct EvalWorkspace {
+    float frame_times_s[MAX_TRIAL_FRAMES];
+    float gauge_p_hpa[MAX_TRIAL_FRAMES];
+    float opt_clear_corr[MAX_TRIAL_FRAMES];
+    float rec_times_s[MAX_RECORD_SAMPLES];
+    float rec_intensity[MAX_RECORD_SAMPLES];
+    float rec_norm[MAX_RECORD_SAMPLES];
+    float tilt_samples[MAX_TRIAL_FRAMES];
+    BootstrapWorkspace boot_ws;
+};
+
+EvalWorkspace& get_eval_workspace() {
+    static EvalWorkspace ws{};
+    return ws;
+}
+
+inline float clamp_unit(float x) {
+    if (x > 1.0f) return 1.0f;
+    if (x < -1.0f) return -1.0f;
+    return x;
+}
+}  // namespace
+
+void evaluate_trial(
+    uint32_t trial_id,
+    const Config& cfg,
+    const SensorFrame* frames,
+    size_t frame_count,
+    const TrialWindowIndices& win,
+    TrialResult& out_result
+) {
+    std::memset(&out_result, 0, sizeof(TrialResult));
+    out_result.trial_id = trial_id;
+    out_result.config_hash = compute_config_hash(cfg);
+    out_result.ci_method = cfg.ci_method;
+    out_result.primary_channel = ChannelId::NONE;
+    out_result.sample_count = static_cast<uint32_t>(frame_count);
+
+    if (!frames || frame_count < 16 || frame_count > MAX_TRIAL_FRAMES) {
+        out_result.failed_gate_mask = GATE_G1_PRESS | GATE_G5_DARK;
+        out_result.primary_failed_gate = first_failed_gate(out_result.failed_gate_mask);
+        return;
+    }
+
+    EvalWorkspace& ws = get_eval_workspace();
+    const uint64_t t_origin_us = frames[0].timestamp_us;
+    uint32_t missed = 0;
+
+    for (size_t i = 0; i < frame_count; ++i) {
+        ws.frame_times_s[i] = static_cast<float>(frames[i].timestamp_us - t_origin_us) * 1e-6f;
+        ws.gauge_p_hpa[i] = frames[i].pressure_hpa - win.ambient_pressure_hpa;
+        if ((frames[i].flags & FLAG_MISSED_SAMPLE) != 0u) {
+            ++missed;
+        }
+    }
+    out_result.missed_samples = missed;
+
+    // ── Gate G5: LED-off dark frames & subtraction (FR-05) ───────────────────
+    double dark_sum[NUM_CHANNELS] = {0.0, 0.0, 0.0, 0.0};
+    size_t dark_count = 0;
+    for (size_t i = 0; i < frame_count; ++i) {
+        if ((frames[i].flags & FLAG_LED_ON) == 0u) {
+            for (size_t k = 0; k < NUM_CHANNELS; ++k) {
+                dark_sum[k] += static_cast<double>(frames[i].rgbc[k]);
+            }
+            ++dark_count;
+        }
+    }
+    float dark_mean[NUM_CHANNELS] = {0.0f, 0.0f, 0.0f, 0.0f};
+    const float fs_eff = cfg.effective_full_scale();
+    const float dark_limit = cfg.dark_max_frac * fs_eff;
+    bool g5_ok = (dark_count >= 2);
+    if (dark_count > 0) {
+        for (size_t k = 0; k < NUM_CHANNELS; ++k) {
+            dark_mean[k] = static_cast<float>(dark_sum[k] / static_cast<double>(dark_count));
+            out_result.channels[k].i_dark = dark_mean[k];
+            if (dark_mean[k] > dark_limit) {
+                g5_ok = false;
+            }
+        }
+    }
+    if (!g5_ok) {
+        out_result.failed_gate_mask |= GATE_G5_DARK;
+    }
+
+    for (size_t i = 0; i < frame_count; ++i) {
+        const float c_corr = static_cast<float>(frames[i].rgbc[3]) - dark_mean[3];
+        ws.opt_clear_corr[i] = (c_corr > 0.0f) ? c_corr : 0.0f;
+    }
+
+    // Clamp window bounds safely
+    const size_t base_s = std::min(win.baseline_start, frame_count);
+    const size_t base_e = std::min(win.baseline_end, frame_count);
+    const size_t press_s = std::min(win.press_start, frame_count);
+    const size_t hold_s = std::min(win.hold_start, frame_count);
+    const size_t hold_e = std::min(win.hold_end, frame_count);
+    const size_t rel_s = std::min(win.release_onset, frame_count);
+    const size_t rec_e = std::min(win.record_end, frame_count);
+
+    // ── Gate G1: Preload & Press Force Band (FR-03, F4, F6) ──────────────────
+    double preload_sum = 0.0;
+    size_t preload_cnt = 0;
+    for (size_t i = base_s; i < base_e; ++i) {
+        if ((frames[i].flags & FLAG_LED_ON) != 0u) {
+            preload_sum += static_cast<double>(ws.gauge_p_hpa[i]);
+            ++preload_cnt;
+        }
+    }
+    const float preload_mean_hpa = (preload_cnt > 0) ? static_cast<float>(preload_sum / static_cast<double>(preload_cnt)) : 0.0f;
+
+    float max_press_hpa = 0.0f;
+    for (size_t i = press_s; i < hold_e; ++i) {
+        if (ws.gauge_p_hpa[i] > max_press_hpa) {
+            max_press_hpa = ws.gauge_p_hpa[i];
+        }
+    }
+
+    double hold_force_sum = 0.0;
+    size_t hold_cnt = 0;
+    size_t hold_inband = 0;
+    for (size_t i = hold_s; i < hold_e; ++i) {
+        const float f_n = cfg.hpa_to_force(ws.gauge_p_hpa[i]);
+        hold_force_sum += static_cast<double>(f_n);
+        ++hold_cnt;
+        if (f_n >= cfg.force_min_n && f_n <= cfg.force_max_n) {
+            ++hold_inband;
+        }
+    }
+    const float mean_hold_f = (hold_cnt > 0) ? static_cast<float>(hold_force_sum / static_cast<double>(hold_cnt)) : 0.0f;
+    out_result.mean_hold_force_n = mean_hold_f;
+
+    const bool g1_ok =
+        (preload_cnt > 0) &&
+        (preload_mean_hpa <= cfg.preload_max_hpa) &&
+        (hold_cnt > 0) &&
+        (mean_hold_f >= cfg.force_min_n) &&
+        (mean_hold_f <= cfg.force_max_n) &&
+        (max_press_hpa <= cfg.valve_limit_hpa);
+    if (!g1_ok) {
+        out_result.failed_gate_mask |= GATE_G1_PRESS;
+    }
+
+    // ── Gate G2: Hold Completeness (FR-03) ───────────────────────────────────
+    float hold_dur = 0.0f;
+    if (hold_e > hold_s + 1) {
+        hold_dur = (ws.frame_times_s[hold_e - 1] - ws.frame_times_s[hold_s]) + (1.0f / cfg.optical_fs_hz);
+    }
+    out_result.hold_duration_s = hold_dur;
+    const float inband_frac = (hold_cnt > 0) ? (static_cast<float>(hold_inband) / static_cast<float>(hold_cnt)) : 0.0f;
+    const bool g2_ok = (hold_dur >= cfg.hold_duration_s - 0.15f) && (inband_frac >= cfg.hold_min_inband_frac);
+    if (!g2_ok) {
+        out_result.failed_gate_mask |= GATE_G2_HOLD;
+    }
+
+    // ── Gate G3: Release Detection & Post-Release Contact (FR-04, Eq. 2, F6) ─
+    double p_hold_sum = 0.0;
+    for (size_t i = hold_s; i < hold_e; ++i) p_hold_sum += static_cast<double>(ws.gauge_p_hpa[i]);
+    const float p_hold_mean = (hold_cnt > 0) ? static_cast<float>(p_hold_sum / static_cast<double>(hold_cnt)) : 0.0f;
+
+    float t0_coarse_s = 0.0f;
+    float t0_refined_s = 0.0f;
+    size_t t0_idx = (win.record_start < rec_e) ? win.record_start : rel_s;
+    detect_release_instant(
+        ws.frame_times_s, ws.gauge_p_hpa, ws.opt_clear_corr,
+        rec_e, rel_s, p_hold_mean,
+        t0_coarse_s, t0_refined_s, t0_idx
+    );
+    const float t_rel_s = (rel_s < frame_count) ? ws.frame_times_s[rel_s] : t0_coarse_s;
+    out_result.t0_coarse_s = t0_coarse_s;
+    out_result.t0_s = t0_refined_s;
+    out_result.release_lag_s = t0_coarse_s - t_rel_s;
+
+    // Post-release pressure stays near preload (0.3 s to 1.5 s after t0)
+    double post_p_sum = 0.0;
+    size_t post_p_cnt = 0;
+    for (size_t i = t0_idx; i < rec_e; ++i) {
+        const float dt = ws.frame_times_s[i] - t0_refined_s;
+        if (dt >= 0.30f && dt <= 1.50f) {
+            post_p_sum += static_cast<double>(ws.gauge_p_hpa[i]);
+            ++post_p_cnt;
+        }
+    }
+    const float post_p_mean = (post_p_cnt > 0) ? static_cast<float>(post_p_sum / static_cast<double>(post_p_cnt)) : 0.0f;
+    const bool g3_ok =
+        (out_result.release_lag_s <= cfg.release_max_lag_s) &&
+        (out_result.release_lag_s >= -0.05f) &&
+        (post_p_cnt > 0) &&
+        (post_p_mean <= cfg.post_release_max_hpa) &&
+        (post_p_mean >= -5.0f);
+    if (!g3_ok) {
+        out_result.failed_gate_mask |= GATE_G3_RELEASE;
+    }
+
+    // ── Gate G4: Motion Energy & Level Tilt ──────────────────────────────────
+    double ax_sum = 0.0, ay_sum = 0.0, az_sum = 0.0;
+    size_t motion_cnt = 0;
+    for (size_t i = base_s; i < rec_e; ++i) {
+        if ((frames[i].flags & FLAG_LED_ON) == 0u) continue;
+        // Exclude intentional release transient window
+        if (ws.frame_times_s[i] >= t_rel_s - 0.12f && ws.frame_times_s[i] <= t0_refined_s + 0.18f) continue;
+        ax_sum += frames[i].accel_g[0];
+        ay_sum += frames[i].accel_g[1];
+        az_sum += frames[i].accel_g[2];
+        const float amag = std::sqrt(
+            frames[i].accel_g[0] * frames[i].accel_g[0] +
+            frames[i].accel_g[1] * frames[i].accel_g[1] +
+            frames[i].accel_g[2] * frames[i].accel_g[2]
+        );
+        const float cos_t = (amag > 1e-4f) ? clamp_unit(std::fabs(frames[i].accel_g[2]) / amag) : 1.0f;
+        ws.tilt_samples[motion_cnt++] = std::acos(cos_t) * RAD_TO_DEG;
+    }
+    bool g4_ok = (motion_cnt > 4);
+    if (motion_cnt > 4) {
+        const float ax_mean = static_cast<float>(ax_sum / static_cast<double>(motion_cnt));
+        const float ay_mean = static_cast<float>(ay_sum / static_cast<double>(motion_cnt));
+        const float az_mean = static_cast<float>(az_sum / static_cast<double>(motion_cnt));
+        double acc_var = 0.0;
+        double gyro_sq = 0.0;
+        for (size_t i = base_s; i < rec_e; ++i) {
+            if ((frames[i].flags & FLAG_LED_ON) == 0u) continue;
+            if (ws.frame_times_s[i] >= t_rel_s - 0.12f && ws.frame_times_s[i] <= t0_refined_s + 0.18f) continue;
+            const float dx = frames[i].accel_g[0] - ax_mean;
+            const float dy = frames[i].accel_g[1] - ay_mean;
+            const float dz = frames[i].accel_g[2] - az_mean;
+            acc_var += static_cast<double>(dx * dx + dy * dy + dz * dz);
+            gyro_sq += static_cast<double>(
+                frames[i].gyro_dps[0] * frames[i].gyro_dps[0] +
+                frames[i].gyro_dps[1] * frames[i].gyro_dps[1] +
+                frames[i].gyro_dps[2] * frames[i].gyro_dps[2]
+            );
+        }
+        const float accel_rms = std::sqrt(static_cast<float>(acc_var / static_cast<double>(motion_cnt)));
+        const float gyro_rms = std::sqrt(static_cast<float>(gyro_sq / static_cast<double>(motion_cnt)));
+        std::sort(ws.tilt_samples, ws.tilt_samples + motion_cnt);
+        const float median_tilt = ws.tilt_samples[motion_cnt / 2];
+        if (accel_rms > cfg.accel_rms_max_g || gyro_rms > cfg.gyro_rms_max_dps || median_tilt > cfg.level_tilt_max_deg) {
+            g4_ok = false;
+        }
+    }
+    if (!g4_ok) {
+        out_result.failed_gate_mask |= GATE_G4_MOTION;
+    }
+
+    // ── Gate G9: Optional Cold-Hands Check (off by default) ──────────────────
+    if (cfg.enable_g9_cold_hands) {
+        double temp_sum = 0.0;
+        size_t temp_cnt = 0;
+        for (size_t i = base_s; i < rec_e; ++i) {
+            if ((frames[i].flags & FLAG_COLD_HANDS_VALID) != 0u) {
+                temp_sum += static_cast<double>(frames[i].temp_c);
+                ++temp_cnt;
+            }
+        }
+        if (temp_cnt > 0) {
+            const float mean_t = static_cast<float>(temp_sum / static_cast<double>(temp_cnt));
+            if (mean_t < cfg.cold_hands_min_c) {
+                out_result.failed_gate_mask |= GATE_G9_COLD_HANDS;
+            }
+        }
+    }
+
+    // ── Per-Channel DSP + Gates G6, G7, G8 + Bootstrap CI ────────────────────
+    size_t rec_cnt = 0;
+    for (size_t i = t0_idx; i < rec_e && rec_cnt < MAX_RECORD_SAMPLES; ++i) {
+        if ((frames[i].flags & FLAG_LED_ON) == 0u) continue;
+        ws.rec_times_s[rec_cnt++] = ws.frame_times_s[i] - t0_refined_s;
+    }
+
+    const float clip_thresh = cfg.clip_frac * fs_eff;
+    size_t g6_pass_cnt = 0;
+    size_t g7_pass_cnt = 0;
+    size_t g8_pass_cnt = 0;
+    ChannelId best_ch = ChannelId::NONE;
+    float best_contrast = -1.0f;
+
+    for (size_t k = 0; k < NUM_CHANNELS; ++k) {
+        ChannelFitResult& ch = out_result.channels[k];
+
+        // Baseline average (dark-corrected, LED-on)
+        double base_sum = 0.0;
+        size_t base_cnt = 0;
+        for (size_t i = base_s; i < base_e; ++i) {
+            if ((frames[i].flags & FLAG_LED_ON) != 0u) {
+                base_sum += static_cast<double>(frames[i].rgbc[k]) - static_cast<double>(dark_mean[k]);
+                ++base_cnt;
+            }
+        }
+        ch.i_base = (base_cnt > 0) ? static_cast<float>(base_sum / static_cast<double>(base_cnt)) : 0.0f;
+
+        // Raw peak check across active trial for G6 clipping
+        float peak_raw = 0.0f;
+        for (size_t i = base_s; i < rec_e; ++i) {
+            if ((frames[i].flags & FLAG_LED_ON) != 0u) {
+                const float raw_v = static_cast<float>(frames[i].rgbc[k]);
+                if (raw_v > peak_raw) peak_raw = raw_v;
+            }
+        }
+        ch.peak_counts = peak_raw;
+        ch.pass_g6 = (peak_raw > 0.0f) && (peak_raw < clip_thresh);
+
+        // Extract recording intensities
+        size_t r_idx = 0;
+        for (size_t i = t0_idx; i < rec_e && r_idx < MAX_RECORD_SAMPLES; ++i) {
+            if ((frames[i].flags & FLAG_LED_ON) == 0u) continue;
+            ws.rec_intensity[r_idx++] = static_cast<float>(frames[i].rgbc[k]) - dark_mean[k];
+        }
+
+        // Release value: mean of first up to 2 frames within [0, 0.065 s]
+        double rel_sum = 0.0;
+        size_t rel_cnt = 0;
+        for (size_t i = 0; i < r_idx && i < 2; ++i) {
+            if (ws.rec_times_s[i] <= 0.065f) {
+                rel_sum += static_cast<double>(ws.rec_intensity[i]);
+                ++rel_cnt;
+            }
+        }
+        if (rel_cnt == 0 && r_idx > 0) {
+            rel_sum = static_cast<double>(ws.rec_intensity[0]);
+            rel_cnt = 1;
+        }
+        ch.i_rel = (rel_cnt > 0) ? static_cast<float>(rel_sum / static_cast<double>(rel_cnt)) : 0.0f;
+        ch.contrast_counts = ch.i_rel - ch.i_base;
+        ch.pass_g7 = (ch.contrast_counts >= cfg.min_contrast_counts);
+
+        if (r_idx >= 6 && std::fabs(ch.contrast_counts) > 1.0f) {
+            normalize_recovery(ws.rec_intensity, r_idx, ch.i_base, ch.i_rel, ws.rec_norm);
+            float a0 = 1.0f, lam0 = 0.5f, c0 = 0.0f;
+            init_exponential_params(ws.rec_times_s, ws.rec_norm, r_idx, a0, lam0, c0);
+            const ExpFitParams fit = fit_exponential_gn(ws.rec_times_s, ws.rec_norm, r_idx, a0, lam0, c0, 25);
+            ch.amplitude = fit.amplitude;
+            ch.offset = fit.offset;
+            ch.tau_s = fit.tau_s;
+            ch.t90_optical_s = fit.t90_optical_s;
+            ch.r2 = fit.r2;
+            ch.t90_interp_s = compute_model_free_t90(ws.rec_times_s, ws.rec_norm, r_idx);
+
+            const float rel_diff = (ch.t90_interp_s > 0.05f)
+                ? std::fabs(ch.t90_optical_s - ch.t90_interp_s) / ch.t90_interp_s
+                : 999.0f;
+            ch.pass_g8 = (ch.r2 >= cfg.min_r2) && (ch.t90_interp_s > 0.05f) && (rel_diff <= cfg.max_t90_rel_diff);
+
+            if (ch.pass_g6 && ch.pass_g7 && ch.pass_g8) {
+                const BootstrapInterval ci_res = run_bootstrap_ci(
+                    ws.rec_times_s, ws.rec_norm, r_idx,
+                    fit.amplitude, fit.rate_per_s, fit.offset,
+                    CiMethod::RESIDUAL, cfg.bootstrap_iterations, cfg.bootstrap_block_len,
+                    cfg.bootstrap_seed + static_cast<uint32_t>(k), &ws.boot_ws
+                );
+                const BootstrapInterval ci_blk = run_bootstrap_ci(
+                    ws.rec_times_s, ws.rec_norm, r_idx,
+                    fit.amplitude, fit.rate_per_s, fit.offset,
+                    CiMethod::MOVING_BLOCK, cfg.bootstrap_iterations, cfg.bootstrap_block_len,
+                    cfg.bootstrap_seed + static_cast<uint32_t>(k), &ws.boot_ws
+                );
+                ch.ci_residual_low_s = ci_res.low_s;
+                ch.ci_residual_high_s = ci_res.high_s;
+                ch.ci_block_low_s = ci_blk.low_s;
+                ch.ci_block_high_s = ci_blk.high_s;
+            }
+        }
+
+        ch.passed = ch.pass_g6 && ch.pass_g7 && ch.pass_g8;
+        if (ch.pass_g6) ++g6_pass_cnt;
+        if (ch.pass_g6 && ch.pass_g7) ++g7_pass_cnt;
+        if (ch.passed) {
+            ++g8_pass_cnt;
+            if (ch.contrast_counts > best_contrast) {
+                best_contrast = ch.contrast_counts;
+                best_ch = static_cast<ChannelId>(k);
+            }
+        }
+    }
+
+    if (g6_pass_cnt == 0) {
+        out_result.failed_gate_mask |= GATE_G6_CLIPPING;
+    } else if (g7_pass_cnt == 0) {
+        out_result.failed_gate_mask |= GATE_G7_CONTRAST;
+    } else if (g8_pass_cnt == 0) {
+        out_result.failed_gate_mask |= GATE_G8_FIT;
+    }
+
+    out_result.primary_channel = best_ch;
+    out_result.primary_failed_gate = first_failed_gate(out_result.failed_gate_mask);
+    out_result.passed = (out_result.failed_gate_mask == GATE_NONE) && (best_ch != ChannelId::NONE);
+
+    if (out_result.passed) {
+        const size_t pk = static_cast<size_t>(best_ch);
+        out_result.has_headline = true;
+        out_result.t90_optical_s = out_result.channels[pk].t90_optical_s;
+        if (cfg.ci_method == CiMethod::RESIDUAL) {
+            out_result.fit_ci_low_s = out_result.channels[pk].ci_residual_low_s;
+            out_result.fit_ci_high_s = out_result.channels[pk].ci_residual_high_s;
+        } else {
+            out_result.fit_ci_low_s = out_result.channels[pk].ci_block_low_s;
+            out_result.fit_ci_high_s = out_result.channels[pk].ci_block_high_s;
+        }
+    } else {
+        out_result.has_headline = false;
+        out_result.t90_optical_s = 0.0f;
+        out_result.fit_ci_low_s = 0.0f;
+        out_result.fit_ci_high_s = 0.0f;
+    }
+}
+
+}  // namespace qcrt

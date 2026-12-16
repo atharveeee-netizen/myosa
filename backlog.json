@@ -1,0 +1,134 @@
+{
+  "project": "myosa-qcrt",
+  "spec_version": "1.0.0",
+  "tasks": [
+    {
+      "id": "T-01",
+      "release": "R0",
+      "title": "Author specs, TRD, LOOP, ADRs, M3 checklist, and OpenAPI v1.0 contract",
+      "fr_nfr": [
+        "FR-22",
+        "FR-41",
+        "FR-42"
+      ],
+      "depends_on": [],
+      "verify_cmd": "syzygy_docs",
+      "status": "done",
+      "last_verified_at": "2026-12-16T18:32:05.717429+00:00"
+    },
+    {
+      "id": "T-02",
+      "release": "R0",
+      "title": "Implement zero-allocation C++17 core (DSP, bootstrap, 9 gates, 8-state FSM, BLE CRC protocol)",
+      "fr_nfr": [
+        "FR-01",
+        "FR-02",
+        "FR-03",
+        "FR-04",
+        "FR-05",
+        "FR-06",
+        "FR-07",
+        "FR-08",
+        "FR-09",
+        "FR-11",
+        "FR-12",
+        "NFR-06",
+        "NFR-07"
+      ],
+      "depends_on": [
+        "T-01"
+      ],
+      "verify_cmd": "cpp_core",
+      "status": "done",
+      "last_verified_at": "2026-12-16T18:32:12.736653+00:00"
+    },
+    {
+      "id": "T-03",
+      "release": "R0",
+      "title": "Implement PlatformIO ESP32 firmware and HAL (SimHAL + MYOSA sensors + NimBLE + silent OLED)",
+      "fr_nfr": [
+        "FR-10",
+        "FR-13"
+      ],
+      "depends_on": [
+        "T-02"
+      ],
+      "verify_cmd": "firmware_check",
+      "status": "done",
+      "last_verified_at": "2026-12-16T18:32:17.717775+00:00"
+    },
+    {
+      "id": "T-04",
+      "release": "R0",
+      "title": "Implement Python ground-truth simulator, reference DSP, and C++ golden parity tests",
+      "fr_nfr": [
+        "FR-30",
+        "FR-31",
+        "NFR-03",
+        "NFR-08"
+      ],
+      "depends_on": [
+        "T-02"
+      ],
+      "verify_cmd": "python_sim",
+      "status": "done",
+      "last_verified_at": "2026-12-16T18:32:24.614887+00:00"
+    },
+    {
+      "id": "T-05",
+      "release": "R0",
+      "title": "Implement FastAPI gateway, SQLite persistence, device adapters, CRC dump recovery, and export",
+      "fr_nfr": [
+        "FR-20",
+        "FR-21",
+        "FR-22",
+        "FR-23",
+        "FR-24",
+        "FR-25",
+        "NFR-09"
+      ],
+      "depends_on": [
+        "T-04"
+      ],
+      "verify_cmd": "python_gateway",
+      "status": "done",
+      "last_verified_at": "2026-12-16T18:32:28.183804+00:00"
+    },
+    {
+      "id": "T-06",
+      "release": "R1",
+      "title": "Implement HX711/TMP117 calibration CLI and Bland-Altman/ICC/mixed-effects/ablation analysis CLI",
+      "fr_nfr": [
+        "FR-32",
+        "FR-33"
+      ],
+      "depends_on": [
+        "T-04"
+      ],
+      "verify_cmd": "python_analysis",
+      "status": "done",
+      "last_verified_at": "2026-12-16T18:32:31.333035+00:00"
+    },
+    {
+      "id": "T-07",
+      "release": "R0",
+      "title": "Verify NFR-01/02/04 benchmarks, 2-minute APSCON E2E demo, CI workflow, and Syzygy loop",
+      "fr_nfr": [
+        "FR-40",
+        "FR-41",
+        "NFR-01",
+        "NFR-02",
+        "NFR-04",
+        "NFR-05"
+      ],
+      "depends_on": [
+        "T-03",
+        "T-05",
+        "T-06"
+      ],
+      "verify_cmd": "full_suite",
+      "status": "done",
+      "last_verified_at": "2026-12-16T18:33:34.754764+00:00"
+    }
+  ]
+}

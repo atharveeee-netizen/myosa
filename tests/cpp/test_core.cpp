@@ -1,0 +1,319 @@
+#include "qcrt/types.hpp"
+#include "qcrt/config.hpp"
+#include "qcrt/dsp.hpp"
+#include "qcrt/bootstrap.hpp"
+#include "qcrt/gates.hpp"
+#include "qcrt/fsm.hpp"
+#include "qcrt/protocol.hpp"
+#include "../../firmware/include/sim_hal.hpp"
+
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+namespace {
+
+constexpr float LN10_VAL = 2.30258509f;
+
+struct SyntheticTrial {
+    qcrt::SensorFrame frames[qcrt::MAX_TRIAL_FRAMES];
+    size_t count = 0;
+    qcrt::TrialWindowIndices win{};
+};
+
+SyntheticTrial make_nominal_trial(float true_tau_s = 1.6f, float press_n = 4.2f, float hold_s = 5.0f) {
+    SyntheticTrial st{};
+    const qcrt::Config cfg{};
+    const float dt_s = 1.0f / 36.0f;
+    const uint64_t dt_us = 27778ull;
+    const float p_amb = 1013.25f;
+    st.win.ambient_pressure_hpa = p_amb;
+
+    const float dark[4] = {20.0f, 25.0f, 18.0f, 40.0f};
+    const float base[4] = {2100.0f, 2600.0f, 1700.0f, 4200.0f};
+    const float blanch[4] = {750.0f, 1300.0f, 520.0f, 1800.0f};
+
+    size_t idx = 0;
+    auto push_frame = [&](float p_gauge_hpa, bool led_on, float blanch_frac, float temp_c = 29.0f, bool cold_valid = false) {
+        assert(idx < qcrt::MAX_TRIAL_FRAMES);
+        qcrt::SensorFrame& f = st.frames[idx];
+        f.seq_no = static_cast<uint32_t>(idx);
+        f.timestamp_us = static_cast<uint64_t>(idx) * dt_us;
+        f.pressure_hpa = p_amb + p_gauge_hpa;
+        f.temp_c = temp_c;
+        f.accel_g[0] = 0.0f;
+        f.accel_g[1] = 0.0f;
+        f.accel_g[2] = 1.0f;
+        f.gyro_dps[0] = 0.0f;
+        f.gyro_dps[1] = 0.0f;
+        f.gyro_dps[2] = 0.0f;
+        f.flags = qcrt::FLAG_PRESSURE_FRESH | qcrt::FLAG_SIMULATED;
+        if (led_on) f.flags |= qcrt::FLAG_LED_ON;
+        if (cold_valid) f.flags |= qcrt::FLAG_COLD_HANDS_VALID;
+        for (int k = 0; k < 4; ++k) {
+            const float v = led_on ? (dark[k] + base[k] + blanch_frac * blanch[k]) : dark[k];
+            f.rgbc[k] = static_cast<uint16_t>(v);
+        }
+        ++idx;
+    };
+
+    st.win.baseline_start = idx;
+    for (int i = 0; i < 4; ++i) push_frame(1.0f, false, 0.0f);
+    for (int i = 0; i < 68; ++i) push_frame(1.5f, true, 0.0f);
+    st.win.baseline_end = idx;
+
+    st.win.press_start = idx;
+    const float target_hpa = cfg.force_to_hpa(press_n);
+    for (int i = 0; i < 6; ++i) {
+        const float frac = static_cast<float>(i + 1) / 6.0f;
+        push_frame(frac * target_hpa, true, 0.05f * frac);
+    }
+
+    st.win.hold_start = idx;
+    const int hold_frames = static_cast<int>(hold_s * 36.0f);
+    for (int i = 0; i < hold_frames; ++i) {
+        const float t_h = static_cast<float>(i) * dt_s;
+        const float b = 1.0f - std::exp(-t_h / 0.8f);
+        push_frame(target_hpa, true, b);
+    }
+    st.win.hold_end = idx;
+
+    st.win.release_onset = idx;
+    push_frame(0.75f * target_hpa, true, 1.0f);
+    push_frame(0.35f * target_hpa, true, 1.0f);
+    st.win.record_start = idx;
+
+    const int rec_frames = 360;  // 10 s
+    for (int i = 0; i < rec_frames; ++i) {
+        const float t_r = static_cast<float>(i) * dt_s;
+        const float b = std::exp(-t_r / true_tau_s);
+        push_frame(1.5f, true, b);
+    }
+    for (int i = 0; i < 4; ++i) push_frame(1.5f, false, 0.0f);
+    st.win.record_end = idx;
+    st.count = idx;
+    return st;
+}
+
+void test_fr01_to_fr09_nominal_and_gates() {
+    // FR-01..FR-09, NFR-07: nominal pass + primary channel selection + pass/fail for all G1..G9
+    const qcrt::Config cfg{};
+    assert(qcrt::validate_config(cfg));
+    assert(std::strcmp(qcrt::MANDATORY_DISCLAIMER,
+        "Non-diagnostic perfusion indicator. Not a diagnosis of sepsis or shock. Does not replace clinical judgment.") == 0);
+
+    // 1. Nominal passing trial
+    {
+        auto st = make_nominal_trial(1.8f, 4.2f, 5.0f);
+        qcrt::TrialResult res{};
+        qcrt::evaluate_trial(1, cfg, st.frames, st.count, st.win, res);
+        assert(res.passed);
+        assert(res.has_headline);
+        assert(res.failed_gate_mask == qcrt::GATE_NONE);
+        assert(res.primary_channel == qcrt::ChannelId::C);  // highest contrast (1800)
+        assert(std::fabs(res.t90_optical_s - 1.8f * LN10_VAL) < 0.25f);
+        assert(res.fit_ci_low_s > 0.0f && res.fit_ci_high_s >= res.fit_ci_low_s);
+        assert(res.config_hash == qcrt::compute_config_hash(cfg));
+    }
+
+    // 2. Gate G1 fail: loose press (1.5 N) and preload violation
+    {
+        auto st = make_nominal_trial(1.8f, 1.5f, 5.0f);
+        qcrt::TrialResult res{};
+        qcrt::evaluate_trial(2, cfg, st.frames, st.count, st.win, res);
+        assert(!res.passed);
+        assert(!res.has_headline);
+        assert((res.failed_gate_mask & qcrt::GATE_G1_PRESS) != 0);
+        assert(res.primary_failed_gate == 1);
+    }
+
+    // 3. Gate G2 fail: incomplete hold (2.0 s < 5.0 s)
+    {
+        auto st = make_nominal_trial(1.8f, 4.2f, 2.0f);
+        qcrt::TrialResult res{};
+        qcrt::evaluate_trial(3, cfg, st.frames, st.count, st.win, res);
+        assert(!res.passed);
+        assert((res.failed_gate_mask & qcrt::GATE_G2_HOLD) != 0);
+    }
+
+    // 4. Gate G3 fail: slow release > 0.30 s
+    {
+        auto st = make_nominal_trial(1.8f, 4.2f, 5.0f);
+        for (size_t i = st.win.release_onset; i < st.win.release_onset + 18 && i < st.count; ++i) {
+            st.frames[i].pressure_hpa = st.win.ambient_pressure_hpa + 55.0f;
+        }
+        qcrt::TrialResult res{};
+        qcrt::evaluate_trial(4, cfg, st.frames, st.count, st.win, res);
+        assert(!res.passed);
+        assert((res.failed_gate_mask & qcrt::GATE_G3_RELEASE) != 0);
+    }
+
+    // 5. Gate G4 fail: table tap / motion
+    {
+        auto st = make_nominal_trial(1.8f, 4.2f, 5.0f);
+        for (size_t i = st.win.record_start + 20; i < st.win.record_start + 80; ++i) {
+            st.frames[i].accel_g[0] = (i % 2 == 0) ? 0.35f : -0.35f;
+            st.frames[i].gyro_dps[1] = 35.0f;
+        }
+        qcrt::TrialResult res{};
+        qcrt::evaluate_trial(5, cfg, st.frames, st.count, st.win, res);
+        assert(!res.passed);
+        assert((res.failed_gate_mask & qcrt::GATE_G4_MOTION) != 0);
+    }
+
+    // 6. Gate G5 fail: light leak in dark frames
+    {
+        auto st = make_nominal_trial(1.8f, 4.2f, 5.0f);
+        for (size_t i = 0; i < st.count; ++i) {
+            if ((st.frames[i].flags & qcrt::FLAG_LED_ON) == 0) {
+                for (int k = 0; k < 4; ++k) st.frames[i].rgbc[k] = 2000;
+            }
+        }
+        qcrt::TrialResult res{};
+        qcrt::evaluate_trial(6, cfg, st.frames, st.count, st.win, res);
+        assert(!res.passed);
+        assert((res.failed_gate_mask & qcrt::GATE_G5_DARK) != 0);
+    }
+
+    // 7. Gate G6 fail: optical clipping >= 80% FS (9225 * 0.8 = 7380)
+    {
+        auto st = make_nominal_trial(1.8f, 4.2f, 5.0f);
+        for (size_t i = 0; i < st.count; ++i) {
+            for (int k = 0; k < 4; ++k) st.frames[i].rgbc[k] = 8500;
+        }
+        qcrt::TrialResult res{};
+        qcrt::evaluate_trial(7, cfg, st.frames, st.count, st.win, res);
+        assert(!res.passed);
+        assert((res.failed_gate_mask & qcrt::GATE_G6_CLIPPING) != 0);
+    }
+
+    // 8. Gate G7 fail: insufficient blanch contrast
+    {
+        auto st = make_nominal_trial(1.8f, 4.2f, 5.0f);
+        for (size_t i = st.win.hold_start; i < st.count; ++i) {
+            if ((st.frames[i].flags & qcrt::FLAG_LED_ON) != 0) {
+                st.frames[i].rgbc[0] = 2125;
+                st.frames[i].rgbc[1] = 2630;
+                st.frames[i].rgbc[2] = 1720;
+                st.frames[i].rgbc[3] = 4245;
+            }
+        }
+        qcrt::TrialResult res{};
+        qcrt::evaluate_trial(8, cfg, st.frames, st.count, st.win, res);
+        assert(!res.passed);
+        assert((res.failed_gate_mask & qcrt::GATE_G7_CONTRAST) != 0);
+    }
+
+    // 9. Gate G8 fail: corrupted/non-exponential recovery curve
+    {
+        auto st = make_nominal_trial(1.8f, 4.2f, 5.0f);
+        for (size_t i = st.win.record_start + 5; i < st.win.record_end - 4; ++i) {
+            if ((st.frames[i].flags & qcrt::FLAG_LED_ON) != 0) {
+                const float osc = ((i % 4) < 2) ? 1.0f : 0.0f;
+                st.frames[i].rgbc[0] = static_cast<uint16_t>(2120.0f + osc * 750.0f);
+                st.frames[i].rgbc[1] = static_cast<uint16_t>(2625.0f + osc * 1300.0f);
+                st.frames[i].rgbc[2] = static_cast<uint16_t>(1718.0f + osc * 520.0f);
+                st.frames[i].rgbc[3] = static_cast<uint16_t>(4240.0f + osc * 1800.0f);
+            }
+        }
+        qcrt::TrialResult res{};
+        qcrt::evaluate_trial(9, cfg, st.frames, st.count, st.win, res);
+        assert(!res.passed);
+        assert((res.failed_gate_mask & qcrt::GATE_G8_FIT) != 0);
+    }
+
+    // 10. Gate G9 optional cold-hands: off by default, fails when enabled and temp < 28 C
+    {
+        auto st = make_nominal_trial(1.8f, 4.2f, 5.0f);
+        for (size_t i = 0; i < st.count; ++i) {
+            st.frames[i].temp_c = 22.5f;
+            st.frames[i].flags |= qcrt::FLAG_COLD_HANDS_VALID;
+        }
+        qcrt::TrialResult res_off{};
+        qcrt::evaluate_trial(10, cfg, st.frames, st.count, st.win, res_off);
+        assert(res_off.passed);
+
+        qcrt::Config cfg_g9 = cfg;
+        cfg_g9.enable_g9_cold_hands = true;
+        qcrt::TrialResult res_on{};
+        qcrt::evaluate_trial(11, cfg_g9, st.frames, st.count, st.win, res_on);
+        assert(!res_on.passed);
+        assert((res_on.failed_gate_mask & qcrt::GATE_G9_COLD_HANDS) != 0);
+    }
+}
+
+void test_fr01_fsm_hal_and_oled_silent_in_record() {
+    // FR-01, FR-10, FR-13: Full 8-state FSM run via SimHal + abort from active state
+    qcrt::Config cfg{};
+    qcrt::SimHal sim;
+    sim.configure_scenario(1.7f, 4.2f, 5.0f, false);
+
+    qcrt::TrialFsm fsm;
+    fsm.init(cfg, &sim);
+    assert(fsm.state() == qcrt::FsmState::IDLE);
+
+    sim.trigger_button();
+    for (int i = 0; i < 1000; ++i) {
+        fsm.step();
+        if (fsm.state() == qcrt::FsmState::RESULT) break;
+        sim.advance_to_next_tick();
+    }
+    assert(fsm.state() == qcrt::FsmState::RESULT);
+    assert(!sim.oled_written_during_record());
+    assert(fsm.last_result().passed);
+    assert(sim.frame_packets_sent() > 200);
+    assert(sim.result_packets_sent() == 1);
+
+    // Abort legality from active state
+    sim.trigger_button();
+    fsm.step();
+    assert(fsm.state() == qcrt::FsmState::IDLE);
+    assert(fsm.start_trial(99));
+    assert(fsm.state() == qcrt::FsmState::BASELINE);
+    fsm.abort_trial();
+    assert(fsm.state() == qcrt::FsmState::IDLE);
+}
+
+void test_fr11_crc_and_frame_packet_roundtrip() {
+    // FR-11, FR-23: CRC-16/CCITT-FALSE and frame encode/decode
+    const char* vec = "123456789";
+    const uint16_t crc = qcrt::crc16_ccitt(reinterpret_cast<const uint8_t*>(vec), 9);
+    assert(crc == 0x29B1u);
+
+    qcrt::SensorFrame f{};
+    f.seq_no = 42;
+    f.timestamp_us = 123456789ull;
+    f.pressure_hpa = 1083.5f;
+    f.temp_c = 27.34f;
+    f.rgbc[0] = 1234; f.rgbc[1] = 2345; f.rgbc[2] = 987; f.rgbc[3] = 4567;
+    f.flags = qcrt::FLAG_LED_ON | qcrt::FLAG_PRESSURE_FRESH;
+
+    uint8_t buf[qcrt::FRAME_PACKET_BYTES];
+    const size_t n = qcrt::encode_frame_packet(f, 777u, buf, sizeof(buf));
+    assert(n == qcrt::FRAME_PACKET_BYTES);
+
+    qcrt::SensorFrame dec{};
+    uint32_t tid = 0;
+    assert(qcrt::decode_frame_packet(buf, n, tid, dec));
+    assert(tid == 777u);
+    assert(dec.seq_no == 42u);
+    assert(dec.timestamp_us == 123456789ull);
+    assert(std::fabs(dec.pressure_hpa - 1083.5f) < 1e-4f);
+    assert(dec.rgbc[1] == 2345u);
+    assert(dec.flags == f.flags);
+
+    // Corrupt bit -> CRC fails
+    buf[10] ^= 0x01u;
+    assert(!qcrt::decode_frame_packet(buf, n, tid, dec));
+}
+
+}  // namespace
+
+int main() {
+    test_fr01_to_fr09_nominal_and_gates();
+    test_fr01_fsm_hal_and_oled_silent_in_record();
+    test_fr11_crc_and_frame_packet_roundtrip();
+    std::printf("[PASS] All C++ core tests passed.\n");
+    return 0;
+}

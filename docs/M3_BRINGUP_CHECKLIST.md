@@ -1,0 +1,30 @@
+# Milestone M3 Hardware Bring-Up Checklist
+
+**Requirement:** `FR-42` — Safe bring-up on receipt of the MYOSA Mini Kit without hardware modification.
+
+## 1. Pre-Power Inspection
+- [ ] Verify no physical modification to the MYOSA Motherboard or sensor PCBs (solderless clamp-on mounting only).
+- [ ] Confirm `5V_USB` LED supply routes from the 5 V USB-C breakout via `Rs = 100 ohm` and N-MOSFET (`AO3400`), NOT from the ESP32 3.3 V regulator.
+- [ ] Confirm pull-down resistor `Rpd = 10 kohm` and gate resistor `Rg = 100 ohm` on `GPIO_LED_EN`.
+- [ ] Confirm button connects `GPIO_BTN` to `GND` using internal pull-up (avoid ESP32 input-only pins without pull-ups if `GPIO 34..39` are chosen; add external 10 kohm pull-up if using `GPIO 34..39`).
+
+## 2. Pin Assignment (`firmware/include/pins.hpp`)
+- [ ] Map `PIN_I2C_SDA` and `PIN_I2C_SCL` to the MYOSA Motherboard I2C header.
+- [ ] Assign `PIN_LED_EN` (output capable, safe boot state LOW).
+- [ ] Assign `PIN_BTN` (interrupt-capable input with pull-up).
+- [ ] Leave `PIN_SI7021_EN` disabled (`ENABLE_G9_COLD_HANDS = false`) for Mini Kit builds.
+
+## 3. I2C Bus Scan & 400 kHz Verification
+- [ ] Scan at `100 kHz` first and confirm ACKs at:
+  - `0x39` (APDS9960 RGBC)
+  - `0x77` (BMP180 Barometer)
+  - `0x68` (MPU6050 IMU)
+  - `0x3C` (SSD1306 OLED)
+- [ ] Switch bus to `400 kHz` (`Wire.setClock(400000)`), run 1,000 back-to-back multi-sensor reads, and verify `0` NACKs.
+- [ ] Measure total I2C transaction time per 36 Hz frame and confirm `<= 3.0 ms`.
+
+## 4. Power Rail & Timing Check
+- [ ] Enable BLE advertising, OLED idle prompts, and DC LED (`~20 mA`) simultaneously; measure `3.3 V` rail stability and check zero brownout resets.
+- [ ] Verify APDS9960 raw driver (`Nc = 9`, `ATIME = 0xF7`, `~25 ms` integration) triggers `AVALID` at `36 Hz` with zero missed samples over a `20 s` run (`NFR-03`).
+- [ ] Confirm OLED produces zero I2C traffic during `RECORD` (`FR-10`).
+- [ ] Benchmark on-device `ANALYSE` runtime (`200` warm-started bootstrap refits) and confirm `<= 3.0 s` (`NFR-04`).

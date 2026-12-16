@@ -1,0 +1,310 @@
+"""SQLite persistence layer for sessions, trials, raw frames, channels, and config (FR-21)."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from .constants import CHANNELS, MANDATORY_DISCLAIMER
+
+
+class QcrtStorage:
+    def __init__(self, db_path: Path | str) -> None:
+        self.db_path = str(db_path)
+        if self.db_path != ":memory:":
+            Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+        self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+        self._init_schema()
+
+    def _init_schema(self) -> None:
+        cur = self._conn.cursor()
+        cur.executescript(
+            """
+            PRAGMA foreign_keys = ON;
+            CREATE TABLE IF NOT EXISTS sessions (
+                session_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                subject_code TEXT NOT NULL,
+                source_type TEXT NOT NULL,
+                consent_verified INTEGER NOT NULL DEFAULT 0,
+                mst_tone INTEGER,
+                notes TEXT,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS trials (
+                trial_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id INTEGER NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
+                passed INTEGER NOT NULL,
+                failed_gate_mask INTEGER NOT NULL,
+                primary_failed_gate TEXT,
+                primary_channel TEXT,
+                t90_optical_s REAL,
+                fit_ci_low_s REAL,
+                fit_ci_high_s REAL,
+                ci_method TEXT NOT NULL,
+                ci_label TEXT NOT NULL,
+                t0_s REAL NOT NULL,
+                missed_samples INTEGER NOT NULL,
+                config_hash TEXT NOT NULL,
+                config_json TEXT NOT NULL,
+                firmware_version TEXT NOT NULL,
+                protocol_version INTEGER NOT NULL,
+                crc_verified INTEGER NOT NULL,
+                dropped_frames_recovered INTEGER NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS channel_results (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                trial_id INTEGER NOT NULL REFERENCES trials(trial_id) ON DELETE CASCADE,
+                channel TEXT NOT NULL,
+                tau_s REAL NOT NULL,
+                t90_optical_s REAL NOT NULL,
+                t90_interp_s REAL NOT NULL,
+                r2 REAL NOT NULL,
+                amplitude REAL NOT NULL,
+                offset REAL NOT NULL,
+                contrast_counts REAL NOT NULL,
+                ci_residual_low_s REAL NOT NULL,
+                ci_residual_high_s REAL NOT NULL,
+                ci_block_low_s REAL NOT NULL,
+                ci_block_high_s REAL NOT NULL,
+                passed INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS frames (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                trial_id INTEGER NOT NULL REFERENCES trials(trial_id) ON DELETE CASCADE,
+                seq_no INTEGER NOT NULL,
+                timestamp_us INTEGER NOT NULL,
+                pressure_hpa REAL NOT NULL,
+                temp_c REAL NOT NULL,
+                r INTEGER NOT NULL,
+                g INTEGER NOT NULL,
+                b INTEGER NOT NULL,
+                c INTEGER NOT NULL,
+                accel_json TEXT NOT NULL,
+                gyro_json TEXT NOT NULL,
+                flags INTEGER NOT NULL
+            );
+            """
+        )
+        self._conn.commit()
+
+    def close(self) -> None:
+        self._conn.close()
+
+    def create_session(
+        self,
+        subject_code: str,
+        source_type: str,
+        consent_verified: bool = False,
+        mst_tone: Optional[int] = None,
+        notes: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        now = datetime.now(timezone.utc).isoformat()
+        cur = self._conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO sessions (subject_code, source_type, consent_verified, mst_tone, notes, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (subject_code, source_type, 1 if consent_verified else 0, mst_tone, notes, now),
+        )
+        self._conn.commit()
+        assert cur.lastrowid is not None
+        sid = int(cur.lastrowid)
+        return self.get_session(sid)  # type: ignore[return-value]
+
+    def get_session(self, session_id: int) -> Optional[Dict[str, Any]]:
+        row = self._conn.execute("SELECT * FROM sessions WHERE session_id = ?", (session_id,)).fetchone()
+        if row is None:
+            return None
+        return {
+            "session_id": int(row["session_id"]),
+            "subject_code": row["subject_code"],
+            "source_type": row["source_type"],
+            "consent_verified": bool(row["consent_verified"]),
+            "mst_tone": row["mst_tone"],
+            "notes": row["notes"],
+            "created_at": row["created_at"],
+            "mandatory_disclaimer": MANDATORY_DISCLAIMER,
+        }
+
+    def list_sessions(self) -> List[Dict[str, Any]]:
+        rows = self._conn.execute("SELECT session_id FROM sessions ORDER BY session_id ASC").fetchall()
+        return [self.get_session(int(r["session_id"])) for r in rows]  # type: ignore[misc]
+
+    def save_trial(
+        self,
+        session_id: int,
+        result: Dict[str, Any],
+        config_snapshot: Dict[str, Any],
+        frames: List[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        now = datetime.now(timezone.utc).isoformat()
+        cur = self._conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO trials (
+                session_id, passed, failed_gate_mask, primary_failed_gate, primary_channel,
+                t90_optical_s, fit_ci_low_s, fit_ci_high_s, ci_method, ci_label, t0_s,
+                missed_samples, config_hash, config_json, firmware_version, protocol_version,
+                crc_verified, dropped_frames_recovered, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                session_id,
+                1 if result["passed"] else 0,
+                int(result["failed_gate_mask"]),
+                result["primary_failed_gate"],
+                result["primary_channel"],
+                result["t90_optical_s"],
+                result["fit_ci_low_s"],
+                result["fit_ci_high_s"],
+                result["ci_method"],
+                result.get("ci_label", "fit CI"),
+                float(result["t0_s"]),
+                int(result["missed_samples"]),
+                result["config_hash"],
+                json.dumps(config_snapshot),
+                result["firmware_version"],
+                int(result["protocol_version"]),
+                1 if result.get("crc_verified", True) else 0,
+                int(result.get("dropped_frames_recovered", 0)),
+                now,
+            ),
+        )
+        assert cur.lastrowid is not None
+        tid = int(cur.lastrowid)
+
+        for ch_name in CHANNELS:
+            ch = result["channels"][ch_name]
+            cur.execute(
+                """
+                INSERT INTO channel_results (
+                    trial_id, channel, tau_s, t90_optical_s, t90_interp_s, r2, amplitude, offset,
+                    contrast_counts, ci_residual_low_s, ci_residual_high_s,
+                    ci_block_low_s, ci_block_high_s, passed
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    tid,
+                    ch_name,
+                    ch["tau_s"],
+                    ch["t90_optical_s"],
+                    ch["t90_interp_s"],
+                    ch["r2"],
+                    ch["amplitude"],
+                    ch["offset"],
+                    ch["contrast_counts"],
+                    ch["ci_residual_low_s"],
+                    ch["ci_residual_high_s"],
+                    ch["ci_block_low_s"],
+                    ch["ci_block_high_s"],
+                    1 if ch["passed"] else 0,
+                ),
+            )
+
+        cur.executemany(
+            """
+            INSERT INTO frames (
+                trial_id, seq_no, timestamp_us, pressure_hpa, temp_c, r, g, b, c, accel_json, gyro_json, flags
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (
+                    tid,
+                    int(f["seq_no"]),
+                    int(f["timestamp_us"]),
+                    float(f["pressure_hpa"]),
+                    float(f["temp_c"]),
+                    int(f["r"]),
+                    int(f["g"]),
+                    int(f["b"]),
+                    int(f["c"]),
+                    json.dumps(f["accel_g"]),
+                    json.dumps(f["gyro_dps"]),
+                    int(f["flags"]),
+                )
+                for f in frames
+            ],
+        )
+        self._conn.commit()
+        return self.get_trial(tid)  # type: ignore[return-value]
+
+    def get_trial(self, trial_id: int) -> Optional[Dict[str, Any]]:
+        t = self._conn.execute("SELECT * FROM trials WHERE trial_id = ?", (trial_id,)).fetchone()
+        if t is None:
+            return None
+        ch_rows = self._conn.execute(
+            "SELECT * FROM channel_results WHERE trial_id = ?", (trial_id,)
+        ).fetchall()
+        channels = {
+            r["channel"]: {
+                "channel": r["channel"],
+                "tau_s": float(r["tau_s"]),
+                "t90_optical_s": float(r["t90_optical_s"]),
+                "t90_interp_s": float(r["t90_interp_s"]),
+                "r2": float(r["r2"]),
+                "amplitude": float(r["amplitude"]),
+                "offset": float(r["offset"]),
+                "contrast_counts": float(r["contrast_counts"]),
+                "ci_residual_low_s": float(r["ci_residual_low_s"]),
+                "ci_residual_high_s": float(r["ci_residual_high_s"]),
+                "ci_block_low_s": float(r["ci_block_low_s"]),
+                "ci_block_high_s": float(r["ci_block_high_s"]),
+                "passed": bool(r["passed"]),
+            }
+            for r in ch_rows
+        }
+        return {
+            "trial_id": int(t["trial_id"]),
+            "session_id": int(t["session_id"]),
+            "passed": bool(t["passed"]),
+            "failed_gate_mask": int(t["failed_gate_mask"]),
+            "primary_failed_gate": t["primary_failed_gate"],
+            "primary_channel": t["primary_channel"],
+            "t90_optical_s": t["t90_optical_s"],
+            "fit_ci_low_s": t["fit_ci_low_s"],
+            "fit_ci_high_s": t["fit_ci_high_s"],
+            "ci_method": t["ci_method"],
+            "ci_label": t["ci_label"],
+            "t0_s": float(t["t0_s"]),
+            "missed_samples": int(t["missed_samples"]),
+            "channels": channels,
+            "config_hash": t["config_hash"],
+            "firmware_version": t["firmware_version"],
+            "protocol_version": int(t["protocol_version"]),
+            "crc_verified": bool(t["crc_verified"]),
+            "dropped_frames_recovered": int(t["dropped_frames_recovered"]),
+            "mandatory_disclaimer": MANDATORY_DISCLAIMER,
+        }
+
+    def get_trial_frames(self, trial_id: int) -> List[Dict[str, Any]]:
+        rows = self._conn.execute(
+            "SELECT * FROM frames WHERE trial_id = ? ORDER BY seq_no ASC", (trial_id,)
+        ).fetchall()
+        return [
+            {
+                "seq_no": int(r["seq_no"]),
+                "timestamp_us": int(r["timestamp_us"]),
+                "pressure_hpa": float(r["pressure_hpa"]),
+                "temp_c": float(r["temp_c"]),
+                "r": int(r["r"]),
+                "g": int(r["g"]),
+                "b": int(r["b"]),
+                "c": int(r["c"]),
+                "accel_g": json.loads(r["accel_json"]),
+                "gyro_dps": json.loads(r["gyro_json"]),
+                "flags": int(r["flags"]),
+            }
+            for r in rows
+        ]
+
+    def list_session_trials(self, session_id: int) -> List[Dict[str, Any]]:
+        rows = self._conn.execute(
+            "SELECT trial_id FROM trials WHERE session_id = ? ORDER BY trial_id ASC", (session_id,)
+        ).fetchall()
+        return [self.get_trial(int(r["trial_id"])) for r in rows]  # type: ignore[misc]

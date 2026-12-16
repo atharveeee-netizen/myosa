@@ -1,0 +1,42 @@
+#pragma once
+
+#include "qcrt/hal.hpp"
+#include "qcrt/config.hpp"
+
+namespace qcrt {
+
+class MyosaHal final : public Hal {
+public:
+    bool begin(const Config& cfg);
+
+    uint64_t clock_us() override;
+    bool read_optical_rgbc(uint16_t out_rgbc[NUM_CHANNELS], bool& out_valid) override;
+    bool read_pressure_temp(float& out_pressure_hpa, float& out_temp_c, bool& out_fresh) override;
+    bool read_imu(float out_accel_g[3], float out_gyro_dps[3]) override;
+
+    void set_led(LedMode mode, bool on) override;
+    bool button_pressed_edge() override;
+    void oled_update(
+        FsmState state,
+        float live_force_n,
+        float target_min_n,
+        float target_max_n,
+        const TrialResult* result_or_null
+    ) override;
+
+    void ble_notify_state(const uint8_t* payload, size_t len) override;
+    void ble_notify_frame(const uint8_t* payload, size_t len) override;
+    void ble_notify_result(const uint8_t* payload, size_t len) override;
+
+private:
+    enum class BmpStage : uint8_t { IDLE = 0, WAIT_TEMP = 1, WAIT_PRESS = 2 };
+    BmpStage bmp_stage_ = BmpStage::IDLE;
+    uint64_t bmp_ready_us_ = 0;
+    int32_t bmp_ut_ = 0;
+    float last_pressure_hpa_ = 1013.25f;
+    float last_temp_c_ = 25.0f;
+    bool last_btn_state_ = true;
+    uint64_t last_btn_edge_us_ = 0;
+};
+
+}  // namespace qcrt
