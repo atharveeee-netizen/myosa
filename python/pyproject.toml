@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "qcrt"
 version = "0.1.0"
 description = "WANTWO MYOSA Event 7.0 qCRT Platform: Simulator, C++ Core Bridge, Gateway, Calibration, Analysis"
-readme = "../README.md"
+readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
 dependencies = [

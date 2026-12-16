@@ -12,8 +12,13 @@ inline constexpr uint8_t PROTOCOL_VERSION = 1;
 inline constexpr const char* FIRMWARE_VERSION = "0.1.0-r0";
 
 inline constexpr size_t NUM_CHANNELS = 4;
+#ifdef QCRT_TARGET_ESP32
+inline constexpr size_t MAX_TRIAL_FRAMES = 900;
+inline constexpr size_t MAX_RECORD_SAMPLES = 420;
+#else
 inline constexpr size_t MAX_TRIAL_FRAMES = 1024;
 inline constexpr size_t MAX_RECORD_SAMPLES = 540;
+#endif
 inline constexpr size_t MAX_BOOTSTRAP_ITERS = 200;
 
 enum class FsmState : uint8_t {
@@ -70,13 +75,13 @@ enum GateBit : uint16_t {
 };
 
 struct SensorFrame {
-    uint32_t seq_no = 0;
     uint64_t timestamp_us = 0;
+    uint32_t seq_no = 0;
     float pressure_hpa = 0.0f;
     float temp_c = 25.0f;
-    uint16_t rgbc[NUM_CHANNELS] = {0, 0, 0, 0};
     float accel_g[3] = {0.0f, 0.0f, 1.0f};
     float gyro_dps[3] = {0.0f, 0.0f, 0.0f};
+    uint16_t rgbc[NUM_CHANNELS] = {0, 0, 0, 0};
     uint16_t flags = FLAG_NONE;
 };
 

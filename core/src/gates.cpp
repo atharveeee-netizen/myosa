@@ -10,14 +10,19 @@ namespace qcrt {
 namespace {
 constexpr float RAD_TO_DEG = 57.2957795f;
 
+inline float frame_time_s(const SensorFrame* frames, size_t idx, uint64_t t_origin_us) {
+    return static_cast<float>(frames[idx].timestamp_us - t_origin_us) * 1e-6f;
+}
+
+inline float calc_gauge_p_hpa(const SensorFrame* frames, size_t idx, float ambient_pressure_hpa) {
+    return frames[idx].pressure_hpa - ambient_pressure_hpa;
+}
+
 struct EvalWorkspace {
-    float frame_times_s[MAX_TRIAL_FRAMES];
-    float gauge_p_hpa[MAX_TRIAL_FRAMES];
-    float opt_clear_corr[MAX_TRIAL_FRAMES];
     float rec_times_s[MAX_RECORD_SAMPLES];
     float rec_intensity[MAX_RECORD_SAMPLES];
     float rec_norm[MAX_RECORD_SAMPLES];
-    float tilt_samples[MAX_TRIAL_FRAMES];
+    uint16_t tilt_x100[MAX_TRIAL_FRAMES];
     BootstrapWorkspace boot_ws;
 };
 
@@ -59,8 +64,6 @@ void evaluate_trial(
     uint32_t missed = 0;
 
     for (size_t i = 0; i < frame_count; ++i) {
-        ws.frame_times_s[i] = static_cast<float>(frames[i].timestamp_us - t_origin_us) * 1e-6f;
-        ws.gauge_p_hpa[i] = frames[i].pressure_hpa - win.ambient_pressure_hpa;
         if ((frames[i].flags & FLAG_MISSED_SAMPLE) != 0u) {
             ++missed;
         }
@@ -95,10 +98,7 @@ void evaluate_trial(
         out_result.failed_gate_mask |= GATE_G5_DARK;
     }
 
-    for (size_t i = 0; i < frame_count; ++i) {
-        const float c_corr = static_cast<float>(frames[i].rgbc[3]) - dark_mean[3];
-        ws.opt_clear_corr[i] = (c_corr > 0.0f) ? c_corr : 0.0f;
-    }
+    // Dark-corrected Clear intensity for the release inflection is evaluated on demand in [rel_s, rec_e).
 
     // Clamp window bounds safely
     const size_t base_s = std::min(win.baseline_start, frame_count);
@@ -114,7 +114,7 @@ void evaluate_trial(
     size_t preload_cnt = 0;
     for (size_t i = base_s; i < base_e; ++i) {
         if ((frames[i].flags & FLAG_LED_ON) != 0u) {
-            preload_sum += static_cast<double>(ws.gauge_p_hpa[i]);
+            preload_sum += static_cast<double>(calc_gauge_p_hpa(frames, i, win.ambient_pressure_hpa));
             ++preload_cnt;
         }
     }
@@ -122,8 +122,8 @@ void evaluate_trial(
 
     float max_press_hpa = 0.0f;
     for (size_t i = press_s; i < hold_e; ++i) {
-        if (ws.gauge_p_hpa[i] > max_press_hpa) {
-            max_press_hpa = ws.gauge_p_hpa[i];
+        if (calc_gauge_p_hpa(frames, i, win.ambient_pressure_hpa) > max_press_hpa) {
+            max_press_hpa = calc_gauge_p_hpa(frames, i, win.ambient_pressure_hpa);
         }
     }
 
@@ -131,7 +131,7 @@ void evaluate_trial(
     size_t hold_cnt = 0;
     size_t hold_inband = 0;
     for (size_t i = hold_s; i < hold_e; ++i) {
-        const float f_n = cfg.hpa_to_force(ws.gauge_p_hpa[i]);
+        const float f_n = cfg.hpa_to_force(calc_gauge_p_hpa(frames, i, win.ambient_pressure_hpa));
         hold_force_sum += static_cast<double>(f_n);
         ++hold_cnt;
         if (f_n >= cfg.force_min_n && f_n <= cfg.force_max_n) {
@@ -155,7 +155,7 @@ void evaluate_trial(
     // ── Gate G2: Hold Completeness (FR-03) ───────────────────────────────────
     float hold_dur = 0.0f;
     if (hold_e > hold_s + 1) {
-        hold_dur = (ws.frame_times_s[hold_e - 1] - ws.frame_times_s[hold_s]) + (1.0f / cfg.optical_fs_hz);
+        hold_dur = (frame_time_s(frames, hold_e - 1, t_origin_us) - frame_time_s(frames, hold_s, t_origin_us)) + (1.0f / cfg.optical_fs_hz);
     }
     out_result.hold_duration_s = hold_dur;
     const float inband_frac = (hold_cnt > 0) ? (static_cast<float>(hold_inband) / static_cast<float>(hold_cnt)) : 0.0f;
@@ -166,18 +166,41 @@ void evaluate_trial(
 
     // ── Gate G3: Release Detection & Post-Release Contact (FR-04, Eq. 2, F6) ─
     double p_hold_sum = 0.0;
-    for (size_t i = hold_s; i < hold_e; ++i) p_hold_sum += static_cast<double>(ws.gauge_p_hpa[i]);
+    for (size_t i = hold_s; i < hold_e; ++i) p_hold_sum += static_cast<double>(calc_gauge_p_hpa(frames, i, win.ambient_pressure_hpa));
     const float p_hold_mean = (hold_cnt > 0) ? static_cast<float>(p_hold_sum / static_cast<double>(hold_cnt)) : 0.0f;
 
     float t0_coarse_s = 0.0f;
     float t0_refined_s = 0.0f;
     size_t t0_idx = (win.record_start < rec_e) ? win.record_start : rel_s;
-    detect_release_instant(
-        ws.frame_times_s, ws.gauge_p_hpa, ws.opt_clear_corr,
-        rec_e, rel_s, p_hold_mean,
-        t0_coarse_s, t0_refined_s, t0_idx
-    );
-    const float t_rel_s = (rel_s < frame_count) ? ws.frame_times_s[rel_s] : t0_coarse_s;
+    constexpr size_t kRelWindowMax = 128;
+    float rel_t[kRelWindowMax];
+    float rel_p[kRelWindowMax];
+    float rel_c[kRelWindowMax];
+    const size_t rel_end = (rel_s < rec_e)
+        ? (((rec_e - rel_s) < kRelWindowMax) ? rec_e : (rel_s + kRelWindowMax))
+        : rel_s;
+    const size_t rel_len = (rel_end > rel_s) ? (rel_end - rel_s) : 0;
+    for (size_t k = 0; k < rel_len; ++k) {
+        const size_t idx = rel_s + k;
+        rel_t[k] = frame_time_s(frames, idx, t_origin_us);
+        rel_p[k] = calc_gauge_p_hpa(frames, idx, win.ambient_pressure_hpa);
+        const float c_corr = static_cast<float>(frames[idx].rgbc[3]) - dark_mean[3];
+        rel_c[k] = (c_corr > 0.0f) ? c_corr : 0.0f;
+    }
+    if (rel_len > 0) {
+        size_t local_t0_idx = 0;
+        detect_release_instant(
+            rel_t, rel_p, rel_c,
+            rel_len, 0, p_hold_mean,
+            t0_coarse_s, t0_refined_s, local_t0_idx
+        );
+        t0_idx = rel_s + local_t0_idx;
+    } else {
+        t0_idx = (rel_s < frame_count) ? rel_s : (frame_count > 0 ? frame_count - 1 : 0);
+        t0_coarse_s = (t0_idx < frame_count) ? frame_time_s(frames, t0_idx, t_origin_us) : 0.0f;
+        t0_refined_s = t0_coarse_s;
+    }
+    const float t_rel_s = (rel_s < frame_count) ? frame_time_s(frames, rel_s, t_origin_us) : t0_coarse_s;
     out_result.t0_coarse_s = t0_coarse_s;
     out_result.t0_s = t0_refined_s;
     out_result.release_lag_s = t0_coarse_s - t_rel_s;
@@ -186,9 +209,9 @@ void evaluate_trial(
     double post_p_sum = 0.0;
     size_t post_p_cnt = 0;
     for (size_t i = t0_idx; i < rec_e; ++i) {
-        const float dt = ws.frame_times_s[i] - t0_refined_s;
+        const float dt = frame_time_s(frames, i, t_origin_us) - t0_refined_s;
         if (dt >= 0.30f && dt <= 1.50f) {
-            post_p_sum += static_cast<double>(ws.gauge_p_hpa[i]);
+            post_p_sum += static_cast<double>(calc_gauge_p_hpa(frames, i, win.ambient_pressure_hpa));
             ++post_p_cnt;
         }
     }
@@ -209,7 +232,7 @@ void evaluate_trial(
     for (size_t i = base_s; i < rec_e; ++i) {
         if ((frames[i].flags & FLAG_LED_ON) == 0u) continue;
         // Exclude intentional release transient window
-        if (ws.frame_times_s[i] >= t_rel_s - 0.12f && ws.frame_times_s[i] <= t0_refined_s + 0.18f) continue;
+        if (frame_time_s(frames, i, t_origin_us) >= t_rel_s - 0.12f && frame_time_s(frames, i, t_origin_us) <= t0_refined_s + 0.18f) continue;
         ax_sum += frames[i].accel_g[0];
         ay_sum += frames[i].accel_g[1];
         az_sum += frames[i].accel_g[2];
@@ -219,7 +242,8 @@ void evaluate_trial(
             frames[i].accel_g[2] * frames[i].accel_g[2]
         );
         const float cos_t = (amag > 1e-4f) ? clamp_unit(std::fabs(frames[i].accel_g[2]) / amag) : 1.0f;
-        ws.tilt_samples[motion_cnt++] = std::acos(cos_t) * RAD_TO_DEG;
+        const float tilt_scaled = std::acos(cos_t) * RAD_TO_DEG * 100.0f;
+        ws.tilt_x100[motion_cnt++] = static_cast<uint16_t>((tilt_scaled >= 65535.0f) ? 65535.0f : ((tilt_scaled <= 0.0f) ? 0.0f : tilt_scaled));
     }
     bool g4_ok = (motion_cnt > 4);
     if (motion_cnt > 4) {
@@ -230,7 +254,7 @@ void evaluate_trial(
         double gyro_sq = 0.0;
         for (size_t i = base_s; i < rec_e; ++i) {
             if ((frames[i].flags & FLAG_LED_ON) == 0u) continue;
-            if (ws.frame_times_s[i] >= t_rel_s - 0.12f && ws.frame_times_s[i] <= t0_refined_s + 0.18f) continue;
+            if (frame_time_s(frames, i, t_origin_us) >= t_rel_s - 0.12f && frame_time_s(frames, i, t_origin_us) <= t0_refined_s + 0.18f) continue;
             const float dx = frames[i].accel_g[0] - ax_mean;
             const float dy = frames[i].accel_g[1] - ay_mean;
             const float dz = frames[i].accel_g[2] - az_mean;
@@ -243,8 +267,8 @@ void evaluate_trial(
         }
         const float accel_rms = std::sqrt(static_cast<float>(acc_var / static_cast<double>(motion_cnt)));
         const float gyro_rms = std::sqrt(static_cast<float>(gyro_sq / static_cast<double>(motion_cnt)));
-        std::sort(ws.tilt_samples, ws.tilt_samples + motion_cnt);
-        const float median_tilt = ws.tilt_samples[motion_cnt / 2];
+        std::sort(ws.tilt_x100, ws.tilt_x100 + motion_cnt);
+        const float median_tilt = static_cast<float>(ws.tilt_x100[motion_cnt / 2]) * 0.01f;
         if (accel_rms > cfg.accel_rms_max_g || gyro_rms > cfg.gyro_rms_max_dps || median_tilt > cfg.level_tilt_max_deg) {
             g4_ok = false;
         }
@@ -275,7 +299,7 @@ void evaluate_trial(
     size_t rec_cnt = 0;
     for (size_t i = t0_idx; i < rec_e && rec_cnt < MAX_RECORD_SAMPLES; ++i) {
         if ((frames[i].flags & FLAG_LED_ON) == 0u) continue;
-        ws.rec_times_s[rec_cnt++] = ws.frame_times_s[i] - t0_refined_s;
+        ws.rec_times_s[rec_cnt++] = frame_time_s(frames, i, t_origin_us) - t0_refined_s;
     }
 
     const float clip_thresh = cfg.clip_frac * fs_eff;

@@ -139,6 +139,16 @@ def test_fr20_fr21_fr24_fr25_end_to_end_gateway_and_consent_gate(tmp_path: Path)
     assert ana.json()["passed_trials"] == 2
     assert "icc_channels" in ana.json()
 
+    dl_csv = client.get(f"/api/v1/exports/{sid_sim}/download?fmt=csv")
+    assert dl_csv.status_code == 200
+    assert MANDATORY_DISCLAIMER in dl_csv.text
+
+    dl_pq = client.get(f"/api/v1/exports/{sid_sim}/download?fmt=parquet")
+    assert dl_pq.status_code == 200
+    assert len(dl_pq.content) > 0
+
+    assert client.get("/favicon.ico").status_code == 204
+
 
 def test_fr40_fr41_fr42_repo_artifacts_present() -> None:
     """FR-40, FR-41, FR-42: Verify CI workflow, backlog, ADRs, and M3 bring-up checklist exist."""

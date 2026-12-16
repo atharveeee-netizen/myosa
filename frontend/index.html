@@ -324,8 +324,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 </span>
               </header>
               <div class="flex flex-col gap-1.5 py-2">
-                <div class="flex items-baseline gap-3">
-                  <span id="headline-t90" class="font-display text-display-lg text-light-on-surface tabular-nums">-- s</span>
+                <div class="flex items-baseline gap-3 flex-wrap">
+                  <span id="headline-t90" class="font-display text-display-lg text-light-on-surface tabular-nums whitespace-nowrap">-- s</span>
                   <span id="headline-ci" class="font-mono text-mono-md text-light-on-surface-variant tabular-nums">95% fit CI [--, --] s</span>
                 </div>
                 <p id="headline-meta" class="font-body text-body-md text-light-on-surface-variant tabular-nums">
@@ -337,16 +337,16 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <div class="pt-4 border-t border-light-outline-variant flex flex-col gap-2.5">
               <div class="flex items-center justify-between gap-2">
                 <span class="font-label text-label-sm text-light-on-surface-variant">CHAMBER PRESSURE (BMP180)</span>
-                <span id="pressure-readout" class="font-mono text-mono-md text-light-on-surface tabular-nums">-- hPa (-- N)</span>
+                <span id="pressure-readout" class="font-mono text-mono-md text-light-on-surface tabular-nums whitespace-nowrap">-- hPa (-- N)</span>
               </div>
               <div class="relative h-3 w-full rounded-sm bg-light-surface-container-high overflow-hidden border border-light-outline-variant" aria-label="Chamber pressure band 42 to 70 hPa">
                 <div class="absolute inset-y-0 left-[46.6%] w-[31.1%] bg-light-surface-container border-x border-light-outline"></div>
                 <div id="pressure-bar-fill" class="absolute inset-y-0 left-0 bg-light-primary transition-all duration-state-change" style="width: 0%;"></div>
               </div>
-              <div class="flex items-center justify-between font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                <span>0 hPa</span>
-                <span>Target: 42–70 hPa (3–5 N)</span>
-                <span>Valve: 80 hPa</span>
+              <div class="flex flex-wrap items-center justify-between gap-2 font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+                <span class="whitespace-nowrap">0 hPa</span>
+                <span class="whitespace-nowrap">Band: 42–70 hPa (3–5 N)</span>
+                <span class="whitespace-nowrap">Valve: 80 hPa</span>
               </div>
             </div>
           </article>
@@ -536,10 +536,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <line x1="45" y1="105" x2="520" y2="105" stroke="#000000" stroke-width="1.5"></line>
               <line x1="45" y1="45" x2="520" y2="45" stroke="#5F5E5F" stroke-width="1.2" stroke-dasharray="5 3"></line>
               <line x1="45" y1="165" x2="520" y2="165" stroke="#5F5E5F" stroke-width="1.2" stroke-dasharray="5 3"></line>
-              <text id="ba-upper-txt" x="515" y="38" fill="#47464B" font-family="Source Code Pro, monospace" font-size="10" text-anchor="end">+1.96 SD</text>
-              <text id="ba-bias-txt" x="515" y="99" fill="#000000" font-family="Source Code Pro, monospace" font-size="10" text-anchor="end">Bias</text>
-              <text id="ba-lower-txt" x="515" y="180" fill="#47464B" font-family="Source Code Pro, monospace" font-size="10" text-anchor="end">-1.96 SD</text>
               <g id="ba-points" fill="#1C1B1C"></g>
+              <text id="ba-upper-txt" x="515" y="34" fill="#47464B" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" font-family="Source Code Pro, monospace" font-size="10" text-anchor="end">+1.96 SD</text>
+              <text id="ba-bias-txt" x="515" y="96" fill="#000000" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" font-family="Source Code Pro, monospace" font-size="10" text-anchor="end">Bias</text>
+              <text id="ba-lower-txt" x="515" y="182" fill="#47464B" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" font-family="Source Code Pro, monospace" font-size="10" text-anchor="end">-1.96 SD</text>
             </svg>
           </article>
 
@@ -920,6 +920,15 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       } catch (_) {}
     }
 
+    function syncModeButtons(activeMode) {
+      document.querySelectorAll('.mode-btn').forEach((b) => {
+        const active = b.dataset.mode === activeMode;
+        b.className = active
+          ? 'mode-btn px-2.5 py-1 rounded-sm bg-light-primary text-light-on-primary font-label text-label-sm transition-colors duration-state-change'
+          : 'mode-btn px-2.5 py-1 rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm transition-colors duration-state-change';
+      });
+    }
+
     function updateDeviceFooter(info) {
       state.deviceInfo = info;
       const ledMode = document.getElementById('cfg-led-mode').value;
@@ -928,6 +937,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       document.getElementById('cfg-hash-label').textContent = info.config_hash;
       const statusLabel = info.mode === 'ble' ? 'BLE HARDWARE' : (info.mode === 'file_replay' ? 'FILE REPLAY' : 'SIMULATED');
       document.querySelectorAll('.i2c-status').forEach((el) => { el.textContent = statusLabel; });
+      syncModeButtons(info.mode);
     }
 
     async function ensureSession() {
@@ -964,6 +974,15 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       const recFrames = frames.filter((f) => (f.flags & 0x01) !== 0 && ((f.timestamp_us - tOrigin) * 1e-6) >= t0);
       if (baseFrames.length === 0 || recFrames.length < 4) return;
 
+      const pkLower = (trial.primary_channel || 'C').toLowerCase();
+      const styles = {
+        r: { stroke: '#5F5E5F', width: '1.4', dash: '' },
+        g: { stroke: '#77767B', width: '1.4', dash: '5 3' },
+        b: { stroke: '#919095', width: '1.4', dash: '2 2' },
+        c: { stroke: '#77767B', width: '1.4', dash: '6 2' }
+      };
+      styles[pkLower] = { stroke: '#000000', width: '2.5', dash: '' };
+
       for (const ch of ['r', 'g', 'b', 'c']) {
         const iBase = baseFrames.reduce((a, f) => a + (f[ch] - darkMean[ch]), 0) / baseFrames.length;
         const iRel = recFrames.slice(0, 2).reduce((a, f) => a + (f[ch] - darkMean[ch]), 0) / Math.min(2, recFrames.length);
@@ -975,8 +994,20 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           const nVal = ((recFrames[i][ch] - darkMean[ch]) - iBase) / denom;
           pts.push([48 + (dt / 10.0) * 612, 190 - Math.max(-0.08, Math.min(1.12, nVal)) * 170]);
         }
-        document.getElementById(`curve-${ch}`).setAttribute('d', buildCurvePath(pts));
+        const pathEl = document.getElementById(`curve-${ch}`);
+        pathEl.setAttribute('d', buildCurvePath(pts));
+        pathEl.setAttribute('stroke', styles[ch].stroke);
+        pathEl.setAttribute('stroke-width', styles[ch].width);
+        if (styles[ch].dash) pathEl.setAttribute('stroke-dasharray', styles[ch].dash);
+        else pathEl.removeAttribute('stroke-dasharray');
       }
+
+      const legendEl = document.getElementById('waveform-legend');
+      const secList = ['C', 'R', 'G', 'B'].filter((c) => c !== pkLower.toUpperCase());
+      legendEl.innerHTML = `
+        <span class="inline-flex items-center gap-1.5"><span class="inline-block w-4 h-0.5 bg-light-primary"></span><span>${pkLower.toUpperCase()} (Primary)</span></span>
+        ${secList.map((c) => `<span class="inline-flex items-center gap-1.5 text-light-on-surface-variant"><span class="inline-block w-4 border-t border-light-on-surface-variant"></span><span>${c}</span></span>`).join('')}
+      `;
 
       const lineEl = document.getElementById('t90-marker-line');
       const txtEl = document.getElementById('t90-marker-text');
@@ -1220,8 +1251,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           const span = Math.max(0.25, Math.max(Math.abs(ba.loa_upper - ba.bias_d_bar), Math.abs(ba.bias_d_bar - ba.loa_lower)) * 1.35);
           const ptsG = document.getElementById('ba-points');
           ptsG.innerHTML = rep.bland_altman_points.map((p) => {
-            const cx = 55 + Math.max(0, Math.min(1, (p.mean - 2.0) / 12.0)) * 455;
-            const cy = 105 - Math.max(-1, Math.min(1, (p.diff - ba.bias_d_bar) / span)) * 75;
+            const cx = 55 + Math.max(0, Math.min(1, (p.mean - 2.0) / 12.0)) * 345;
+            const cy = 105 - Math.max(-1, Math.min(1, (p.diff - ba.bias_d_bar) / span)) * 62;
             return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3"></circle>`;
           }).join('');
         }
@@ -1254,17 +1285,18 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     }
 
     async function runBenchCalibration() {
+      const fpRows = [
+        { hx711_force_n: 1.0, bmp180_gauge_hpa: 14.1 },
+        { hx711_force_n: 2.0, bmp180_gauge_hpa: 28.2 },
+        { hx711_force_n: 3.0, bmp180_gauge_hpa: 42.3 },
+        { hx711_force_n: 4.0, bmp180_gauge_hpa: 56.4 },
+        { hx711_force_n: 5.0, bmp180_gauge_hpa: 70.5 }
+      ];
       try {
         const rep = await apiJson('/api/v1/tools/calibrate', {
           method: 'POST',
           body: JSON.stringify({
-            force_pressure_rows: [
-              { hx711_force_n: 1.0, bmp180_gauge_hpa: 14.1 },
-              { hx711_force_n: 2.0, bmp180_gauge_hpa: 28.2 },
-              { hx711_force_n: 3.0, bmp180_gauge_hpa: 42.3 },
-              { hx711_force_n: 4.0, bmp180_gauge_hpa: 56.4 },
-              { hx711_force_n: 5.0, bmp180_gauge_hpa: 70.5 }
-            ],
+            force_pressure_rows: fpRows,
             thermal_rows: [
               { tmp117_temp_c: 25.0, bmp180_gauge_hpa: 0.0 },
               { tmp117_temp_c: 27.0, bmp180_gauge_hpa: 6.8 },
@@ -1277,12 +1309,23 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         document.getElementById('cal-area-val').textContent = `${rep.effective_piston_area_cm2.toFixed(2)} cm² (Nom 7.1)`;
         document.getElementById('cal-drift-val').textContent = `${rep.thermal_drift_hpa_per_k.toFixed(2)} hPa / K (Zeroed)`;
         document.getElementById('cal-margin-val').textContent = `+${rep.valve_margin_hpa.toFixed(1)} hPa above G1`;
+        const fToX = (f) => 48 + (f / 6.0) * 522;
+        const pToY = (p) => 175 - (Math.min(rep.valve_nominal_hpa, Math.max(0, p)) / rep.valve_nominal_hpa) * 150;
+        const linePts = [0, 1, 2, 3, 4, 5, 5.7, 6].map((f) => {
+          const p = Math.min(rep.valve_nominal_hpa, rep.slope_hpa_per_n * f + rep.intercept_hpa);
+          return `${fToX(f).toFixed(1)},${pToY(p).toFixed(1)}`;
+        }).join(' ');
+        document.getElementById('cal-line').setAttribute('points', linePts);
+        document.getElementById('cal-dots').innerHTML = fpRows.map((pt) =>
+          `<circle cx="${fToX(pt.hx711_force_n).toFixed(1)}" cy="${pToY(pt.bmp180_gauge_hpa).toFixed(1)}" r="3.5"></circle>`
+        ).join('');
       } catch (e) {
         showBanner(`Calibration failed: ${e.message}`);
       }
     }
 
     function switchView(viewName) {
+      showBanner('');
       const target = VIEW_META[viewName] ? viewName : 'runner';
       Object.keys(VIEW_META).forEach((v) => {
         document.getElementById(`view-${v}`).hidden = (v !== target);
@@ -1322,7 +1365,25 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     async function exportActiveSession(fmt) {
       try {
         const sid = await ensureSession();
-        window.open(`/api/v1/exports/${sid}/download?fmt=${fmt}`, '_blank');
+        const url = `/api/v1/exports/${sid}/download?fmt=${encodeURIComponent(fmt)}`;
+        const res = await fetch(url);
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
+          throw new Error(err.detail || `HTTP ${res.status}`);
+        }
+        const blob = await res.blob();
+        const disp = res.headers.get('content-disposition') || '';
+        const match = disp.match(/filename="?([^"]+)"?/i);
+        const filename = match ? match[1] : `session_${sid}_trials.${fmt === 'parquet' ? 'parquet' : 'csv'}`;
+        const objUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = objUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+        showBanner(`Exported ${filename} (pseudonymised dataset + datasheet available in exports)`);
       } catch (e) {
         showBanner(`Export failed: ${e.message}`);
       }
@@ -1345,15 +1406,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
     document.querySelectorAll('.mode-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        document.querySelectorAll('.mode-btn').forEach((b) => {
-          b.className = 'mode-btn px-2.5 py-1 rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm transition-colors duration-state-change';
-        });
-        btn.className = 'mode-btn px-2.5 py-1 rounded-sm bg-light-primary text-light-on-primary font-label text-label-sm transition-colors duration-state-change';
         const mode = btn.dataset.mode;
         let addr = null;
         if (mode === 'ble') addr = prompt('Enter MYOSA BLE MAC address:', 'AA:BB:CC:DD:EE:FF');
         if (mode === 'file_replay') addr = prompt('Enter replay JSON path:', 'capture.json');
-        if (mode !== 'simulated' && !addr) return;
+        if (mode !== 'simulated' && !addr) {
+          if (state.deviceInfo) syncModeButtons(state.deviceInfo.mode);
+          return;
+        }
         try {
           const info = await apiJson('/api/v1/device/connect', {
             method: 'POST',
@@ -1362,6 +1422,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           updateDeviceFooter(info);
           showBanner(`Connected device mode: ${info.mode}`);
         } catch (e) {
+          if (state.deviceInfo) syncModeButtons(state.deviceInfo.mode);
           showBanner(`Device connect failed: ${e.message}`);
         }
       });

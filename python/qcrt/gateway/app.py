@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
 import numpy as np
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse
 
 from ..analysis import bland_altman, compute_icc
@@ -337,9 +337,17 @@ def create_app(db_path: Path | str = "qcrt_gateway.sqlite3") -> FastAPI:
             out["bland_altman_g_vs_c"] = bland_altman(g_vals, c_vals)
         return out
 
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon_noop() -> Response:
+        return Response(status_code=204)
+
     @app.get("/api/v1/exports/{session_id}/download", include_in_schema=False)
     def download_session_csv_ui(session_id: int, fmt: str = "csv") -> FileResponse:
-        out_dir = Path("exports")
+        out_dir = (
+            Path(state.storage.db_path).resolve().parent / "exports"
+            if state.storage.db_path != ":memory:"
+            else Path("exports")
+        )
         fmt_clean = "parquet" if fmt.lower() == "parquet" else "csv"
         media = "application/octet-stream" if fmt_clean == "parquet" else "text/csv"
         try:
