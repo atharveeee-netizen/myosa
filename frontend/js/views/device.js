@@ -5,6 +5,8 @@
 import { apiRequest } from '../api.js';
 import { showBanner, state } from '../state.js';
 import { ERRORS } from '../strings.js';
+import { parseCalibrationText } from '../calibration_input.js';
+import { updateStatusChips } from '../status.js';
 
 function formatLastSeen(isoStr) {
   if (!isoStr) return 'Never';
@@ -17,6 +19,7 @@ function formatLastSeen(isoStr) {
 
 export function updateDeviceFooter(info) {
   state.deviceInfo = info;
+  updateStatusChips();
   const isConnected = Boolean(info.connected);
   const isDemo = Boolean(info.demo_mode) && info.mode !== 'ble' && info.mode !== 'file_replay';
 
@@ -164,22 +167,47 @@ export function bindDeviceEvents() {
   }
 
   const calBtn = document.getElementById('run-service-cal-btn');
+  const calInput = document.getElementById('svc-cal-input');
+  const calFile = document.getElementById('svc-cal-file');
+  const resetCalResults = () => {
+    document.getElementById('svc-cal-area').textContent = '-- cm²';
+    document.getElementById('svc-cal-r2').textContent = '--';
+    document.getElementById('svc-cal-margin').textContent = '-- hPa';
+  };
+
+  if (calFile && calInput) {
+    calFile.addEventListener('change', async () => {
+      const file = calFile.files && calFile.files[0];
+      if (!file) return;
+      try {
+        calInput.value = await file.text();
+        resetCalResults();
+      } catch (_) {
+        showBanner('The file could not be read.');
+      }
+    });
+  }
+
   if (calBtn) {
     calBtn.addEventListener('click', async () => {
+      resetCalResults();
+      let rows;
+      try {
+        rows = parseCalibrationText(calInput ? calInput.value : '');
+      } catch (e) {
+        showBanner(e.message);
+        return;
+      }
       try {
         const rep = await apiRequest('/api/v1/tools/calibrate', {
           method: 'POST',
-          body: JSON.stringify({
-            force_pressure_rows: [
-              { hx711_force_n: 1.0, bmp180_gauge_hpa: 14.1 },
-              { hx711_force_n: 3.0, bmp180_gauge_hpa: 42.3 },
-              { hx711_force_n: 5.0, bmp180_gauge_hpa: 70.5 },
-            ],
-          }),
+          body: JSON.stringify({ force_pressure_rows: rows }),
         });
         document.getElementById('svc-cal-area').textContent = `${rep.effective_piston_area_cm2.toFixed(2)} cm²`;
         document.getElementById('svc-cal-r2').textContent = rep.linearity_r2.toFixed(4);
-        document.getElementById('svc-cal-margin').textContent = `+${rep.valve_margin_hpa.toFixed(1)} hPa`;
+        document.getElementById('svc-cal-margin').textContent = `${rep.valve_margin_hpa >= 0 ? '+' : ''}${rep.valve_margin_hpa.toFixed(1)} hPa`;
+        state.lastCalibration = rep;
+        showBanner('Calibration computed from the readings you entered.', false);
       } catch (e) {
         showBanner(e.message);
       }

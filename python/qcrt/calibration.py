@@ -17,6 +17,42 @@ def _read_csv_rows(path: Path) -> List[Dict[str, str]]:
         return list(csv.DictReader(fh))
 
 
+MIN_SERVICE_READINGS = 5
+MIN_SERVICE_FORCE_SPAN_N = 3.0
+MAX_SERVICE_FORCE_N = 10.0
+MAX_SERVICE_PRESSURE_HPA = 150.0
+
+
+def validate_force_pressure_rows(rows: Any) -> List[Dict[str, float]]:
+    """Check reference readings entered by a service technician; raise ValueError if unusable.
+
+    Calibration results must only ever come from real readings, so the service endpoint
+    requires enough points, spread over a useful force range, with sane values.
+    """
+    if not isinstance(rows, list):
+        raise ValueError("force_pressure_rows must be a list of readings.")
+    clean: List[Dict[str, float]] = []
+    for i, row in enumerate(rows, start=1):
+        try:
+            force = float(row["hx711_force_n"])
+            pressure = float(row["bmp180_gauge_hpa"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f"Reading {i} is not valid.") from exc
+        if not (np.isfinite(force) and np.isfinite(pressure)):
+            raise ValueError(f"Reading {i} is not a finite number.")
+        if force <= 0.0 or force > MAX_SERVICE_FORCE_N:
+            raise ValueError(f"Reading {i}: force must be above 0 and at most {MAX_SERVICE_FORCE_N:g} N.")
+        if pressure < 0.0 or pressure > MAX_SERVICE_PRESSURE_HPA:
+            raise ValueError(f"Reading {i}: pressure must be between 0 and {MAX_SERVICE_PRESSURE_HPA:g} hPa.")
+        clean.append({"hx711_force_n": force, "bmp180_gauge_hpa": pressure})
+    if len(clean) < MIN_SERVICE_READINGS:
+        raise ValueError(f"At least {MIN_SERVICE_READINGS} readings are required; got {len(clean)}.")
+    span = max(r["hx711_force_n"] for r in clean) - min(r["hx711_force_n"] for r in clean)
+    if span < MIN_SERVICE_FORCE_SPAN_N:
+        raise ValueError(f"Readings must cover a force range of at least {MIN_SERVICE_FORCE_SPAN_N:g} N.")
+    return clean
+
+
 def calibrate_bench_rows(
     force_pressure_rows: Iterable[Dict[str, Any]],
     thermal_rows: Optional[Iterable[Dict[str, Any]]] = None,

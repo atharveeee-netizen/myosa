@@ -181,7 +181,6 @@ void acq_fsm_task(void* arg) {
         if (xSemaphoreTake(g_fsm_mutex, pdMS_TO_TICKS(15)) == pdTRUE) {
             const qcrt::FsmState prev_st = g_fsm.state();
             const size_t prev_cnt = g_fsm.frame_count();
-            const int64_t t_step_us = esp_timer_get_time();
             g_fsm.step();
             const size_t cur_cnt = g_fsm.frame_count();
             if (cur_cnt > prev_cnt && cur_cnt > 0u) {
@@ -203,10 +202,9 @@ void acq_fsm_task(void* arg) {
             const qcrt::FsmState next_st = g_fsm.state();
             if (prev_st != qcrt::FsmState::RESULT && next_st == qcrt::FsmState::RESULT) {
                 const auto& r = g_fsm.last_result();
-                const int64_t step_dt_us = esp_timer_get_time() - t_step_us;
-                const unsigned long hw_analyse_us = static_cast<unsigned long>(
-                    r.analyse_us > 0u ? r.analyse_us : ((step_dt_us > 0) ? step_dt_us : 0)
-                );
+                // Report only a real ANALYSE measurement. 0 means "not measured"; never substitute
+                // the duration of the whole FSM step, which includes unrelated work.
+                const unsigned long hw_analyse_us = static_cast<unsigned long>(r.analyse_us);
                 Serial.printf(
                     "QCRT_RESULT trial_id=%lu passed=%d quality=%s t90_optical=%.4f fit_ci_low=%.4f fit_ci_high=%.4f analyse_us=%lu config_hash=0x%08lx\n",
                     static_cast<unsigned long>(r.trial_id),

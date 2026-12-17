@@ -46,7 +46,7 @@ jobs:
         run: |
           pytest tests/python -v --cov=qcrt --cov-report=term-missing
 
-      - name: Run 2-minute APSCON E2E demo on simulator
+      - name: Run end-to-end simulator demo
         run: |
           python scripts/run_e2e_demo.py
 

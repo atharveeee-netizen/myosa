@@ -3,6 +3,7 @@
  */
 
 import { apiRequest, ensureSession } from '../api.js';
+import { updateStatusChips } from '../status.js';
 import { showBanner, state } from '../state.js';
 import { GATE_META, MANDATORY_DISCLAIMER_TEXT, MEASURE_STATES, STRINGS } from '../strings.js';
 
@@ -66,6 +67,7 @@ export function setMeasureState(nextState, customError = null) {
   if (chipText) chipText.textContent = spec.chip;
   if (titleEl) titleEl.textContent = spec.title;
   if (hintEl) hintEl.textContent = customError || spec.hint;
+  updateStatusChips();
 
   if (key === 'holding') {
     startHoldCountdown();

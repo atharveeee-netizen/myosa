@@ -12,13 +12,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from ..calibration import calibrate_bench_rows
+from ..calibration import calibrate_bench_rows, validate_force_pressure_rows
 from ..constants import MANDATORY_DISCLAIMER, QcrtConfig
 from ..core_bridge import CppCoreBridge
 from ..device import (
     BleDevice,
     BluetoothUnavailableError,
     DeviceDisconnectedError,
+    IncompleteTransferError,
     DeviceInterface,
     FileReplayDevice,
     SimulatedDevice,
@@ -363,6 +364,14 @@ def create_app(
                 "reason": str(exc) or "Device connection lost",
                 "mandatory_disclaimer": MANDATORY_DISCLAIMER,
             })
+        except IncompleteTransferError as exc:
+            await state.broadcast({
+                "event": "error",
+                "trial_id": run_tid,
+                "error_code": "incomplete_transfer",
+                "message": str(exc),
+                "mandatory_disclaimer": MANDATORY_DISCLAIMER,
+            })
         except Exception as exc:
             await state.broadcast({
                 "event": "error",
@@ -526,9 +535,9 @@ def create_app(
     if state.service_mode:
         @app.post("/api/v1/tools/calibrate", include_in_schema=False)
         def run_calibration_service(payload: Dict[str, Any]) -> Dict[str, Any]:
-            fp_rows = payload.get("force_pressure_rows", [])
             th_rows = payload.get("thermal_rows")
             try:
+                fp_rows = validate_force_pressure_rows(payload.get("force_pressure_rows", []))
                 return calibrate_bench_rows(fp_rows, th_rows)
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc

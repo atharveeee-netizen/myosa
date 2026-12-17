@@ -20,6 +20,19 @@ class DeviceDisconnectedError(RuntimeError):
     """Raised when BLE connection drops unexpectedly."""
 
 
+class IncompleteTransferError(RuntimeError):
+    """Raised when sensor frames are missing and could not be recovered.
+
+    A trial built from partial data must never be evaluated or saved as a result.
+    """
+
+    USER_MESSAGE = "Data transfer was incomplete. Please repeat the measurement."
+
+    def __init__(self, detail: str = "") -> None:
+        super().__init__(self.USER_MESSAGE)
+        self.detail = detail
+
+
 async def scan_ble_devices(timeout_s: float = 4.0) -> List[Dict[str, Any]]:
     """Scan nearby Bluetooth Low Energy peripherals for WANTWO MYOSA hardware."""
     try:
@@ -587,25 +600,27 @@ class BleDevice(DeviceInterface):
         gaps = detect_sequence_gaps([int(f["seq_no"]) for f in stream_frames])
         dump_chunks: List[bytes] = raw.get("dump_chunks", [])
         recovered_count = 0
-        if gaps and dump_chunks:
-            dump_tid, recovered = decode_dump_chunks(dump_chunks)
+        if gaps:
+            if not dump_chunks:
+                raise IncompleteTransferError(f"{len(gaps)} frame(s) missing and no trial dump received")
+            try:
+                dump_tid, recovered = decode_dump_chunks(dump_chunks)
+            except ValueError as exc:
+                raise IncompleteTransferError(f"trial dump incomplete: {exc}") from exc
             if dump_tid != trial_id:
                 raise ValueError(f"BLE dump trial_id mismatch: expected {trial_id}, got {dump_tid}")
-            if recovered:
-                if raw.get("imu_override"):
-                    for rf, imu in zip(recovered, raw["imu_override"]):
-                        rf["accel_g"] = imu["accel_g"]
-                        rf["gyro_dps"] = imu["gyro_dps"]
-                frames = recovered
-                recovered_count = len(gaps)
-            else:
-                frames = stream_frames
+            if not recovered or detect_sequence_gaps([int(f["seq_no"]) for f in recovered]):
+                raise IncompleteTransferError("trial dump still has missing frames")
+            frames = recovered
+            recovered_count = len(gaps)
         else:
             frames = stream_frames
-            if raw.get("imu_override"):
-                for rf, imu in zip(frames, raw["imu_override"]):
-                    rf["accel_g"] = imu["accel_g"]
-                    rf["gyro_dps"] = imu["gyro_dps"]
+        if raw.get("imu_override"):
+            for rf, imu in zip(frames, raw["imu_override"]):
+                rf["accel_g"] = imu["accel_g"]
+                rf["gyro_dps"] = imu["gyro_dps"]
+        if not frames:
+            raise IncompleteTransferError("no frames received")
 
         decoded_results: List[Dict[str, Any]] = []
         for pkt in raw.get("result_packets", []):
