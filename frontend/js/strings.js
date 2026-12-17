@@ -187,6 +187,9 @@ export const STRINGS = {
   qualityGood: 'Good',
   qualityFair: 'Fair',
   qualityRejected: 'Rejected',
+  needsReviewLabel: 'Needs review',
+  reviewOkLabel: 'Agreed',
+  reviewWarningTitle: 'Needs review: sensor and app results differ',
 };
 
 export const ERRORS = {

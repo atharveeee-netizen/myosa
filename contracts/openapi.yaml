@@ -714,6 +714,18 @@ components:
         analyse_us:
           type: integer
           nullable: true
+        device_host_agree:
+          type: boolean
+          nullable: true
+        device_host_diff:
+          type: object
+          nullable: true
+        review_status:
+          type: string
+          enum: [ok, needs review]
+        device_result:
+          type: object
+          nullable: true
         channels:
           type: object
           additionalProperties:

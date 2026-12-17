@@ -149,3 +149,18 @@ Every evaluated trial produces a deterministic three-level `quality_label` (`Goo
 3. **`Fair`:** All enabled gates pass (`passed = true`), AND one or more provisional margins (`r2`, relative fit-CI width, or corrected outlier spike count) fall outside the `Good` band.
 
 Thresholds `quality_good_min_r2`, `quality_good_max_ci_rel_width`, and `quality_good_max_spikes` are configurable in `Config`/`QcrtConfig` and explicitly **provisional** pending M3 pilot data calibration; clinical UI views display only the plain text label (`Good`, `Fair`, or `Rejected`).
+
+---
+
+## 9. Device vs Host Evaluation Agreement & Authoritative Source (`X-05`)
+
+During hardware BLE trials (`BleDevice._finalize_raw_trial`), both the firmware (`device_result`, transmitted over GATT `RESULT`) and the host (`CppCoreBridge::evaluate_trial`, executed on the lossless recovered `frames` series in double precision) evaluate the captured trial. Every trial with a `device_result` packet runs a deterministic parity check across three criteria:
+
+1. **Optical Refill Time (`t90_optical_s`):** Either both device and host report no headline value (`None`), or `|t90_device - t90_host| <= 0.05 s`.
+2. **Quality Gate Mask (`failed_gate_mask`):** Exact bitwise equality between device and host gate failure masks.
+3. **Algorithm Version (`ALGO_VERSION`):** Exact string equality between the firmware's reported algorithm version and the host `ALGO_VERSION` (verified via `DEVICE_INFO` or matching `config_hash`).
+
+**Authoritative Source & Disagreement Policy:**
+- When all three checks match (`device_host_agree = true`, `review_status = "ok"`), the lossless host raw-frame re-evaluation (`frames` + double-precision `CppCoreBridge`) is the **authoritative archival record**, with on-device BLE evaluation parity confirmed.
+- When any criterion diverges (`device_host_agree = false`, `review_status = "needs review"`), **neither source is silently chosen as authoritative**. Both `device_result` and host metrics plus `device_host_diff` are persisted in SQLite (`trials`) and dataset exports, and the operator UI displays an explicit `"Needs review"` warning showing both sensor and app values side by side for human inspection before downstream use.
+

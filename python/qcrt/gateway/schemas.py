@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
 from ..constants import ALGO_VERSION, EXPORT_SCHEMA_VERSION
@@ -190,6 +190,10 @@ class TrialResultResponse(BaseModel):
     missed_samples: int
     rejected_spike_count: int = 0
     analyse_us: Optional[int] = None
+    device_host_agree: Optional[bool] = None
+    device_host_diff: Optional[Dict[str, Any]] = None
+    review_status: Literal["ok", "needs review"] = "ok"
+    device_result: Optional[Dict[str, Any]] = None
     channels: Dict[str, ChannelMetricsModel]
     config_hash: str
     algo_version: str = ALGO_VERSION

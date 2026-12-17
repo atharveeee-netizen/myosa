@@ -223,6 +223,13 @@
           <div id="rejected-panel" hidden class="banner banner--err rounded-md">
             <ul id="rejected-reasons-list" class="m-0 pl-0 list-none flex flex-col gap-2"></ul>
           </div>
+          <div id="review-warning-panel" hidden class="banner banner--warn rounded-md text-sm" role="status">
+            <span class="material-symbols-outlined shrink-0" aria-hidden="true">warning</span>
+            <div class="flex flex-col gap-0.5">
+              <span id="review-warning-title" class="font-semibold">Needs review: sensor and app results differ</span>
+              <span id="review-warning-details" class="tabular-nums"></span>
+            </div>
+          </div>
           <p id="result-disclaimer" class="result-disclaimer m-0">
             Non-diagnostic perfusion indicator. Not a diagnosis of sepsis or shock. Does not replace clinical judgment.
           </p>
@@ -543,6 +550,8 @@
         <div class="flex justify-between py-1.5 border-b border-slate-200"><span>Refill time</span><span id="record-drawer-refill" class="font-bold tabular-nums">--</span></div>
         <div class="flex justify-between py-1.5 border-b border-slate-200"><span>Range</span><span id="record-drawer-range" class="tabular-nums">--</span></div>
         <div class="flex justify-between py-1.5 border-b border-slate-200"><span>Quality</span><span id="record-drawer-quality">--</span></div>
+        <div class="flex justify-between py-1.5 border-b border-slate-200"><span>Review status</span><span id="record-drawer-review">--</span></div>
+        <div id="record-drawer-review-details" hidden class="banner banner--warn rounded-md text-sm"></div>
         <div class="flex justify-between py-1.5 border-b border-slate-200"><span>Configuration</span><span id="record-drawer-config" class="id-code">--</span></div>
         <div id="record-drawer-notes-row" class="py-1.5 border-b border-slate-200"><span>Note: </span><span id="record-drawer-notes">--</span></div>
       </div>

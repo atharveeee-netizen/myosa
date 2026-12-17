@@ -60,6 +60,10 @@ class QcrtStorage:
                 missed_samples INTEGER NOT NULL,
                 rejected_spike_count INTEGER NOT NULL DEFAULT 0,
                 analyse_us INTEGER,
+                device_host_agree INTEGER,
+                device_host_diff_json TEXT,
+                review_status TEXT NOT NULL DEFAULT 'ok',
+                device_result_json TEXT,
                 config_hash TEXT NOT NULL,
                 config_json TEXT NOT NULL,
                 algo_version TEXT NOT NULL DEFAULT '1.0.0',
@@ -142,6 +146,14 @@ class QcrtStorage:
             self._conn.execute("ALTER TABLE trials ADD COLUMN quality_label TEXT NOT NULL DEFAULT 'Rejected'")
         if "analyse_us" not in trial_cols:
             self._conn.execute("ALTER TABLE trials ADD COLUMN analyse_us INTEGER")
+        if "device_host_agree" not in trial_cols:
+            self._conn.execute("ALTER TABLE trials ADD COLUMN device_host_agree INTEGER")
+        if "device_host_diff_json" not in trial_cols:
+            self._conn.execute("ALTER TABLE trials ADD COLUMN device_host_diff_json TEXT")
+        if "review_status" not in trial_cols:
+            self._conn.execute("ALTER TABLE trials ADD COLUMN review_status TEXT NOT NULL DEFAULT 'ok'")
+        if "device_result_json" not in trial_cols:
+            self._conn.execute("ALTER TABLE trials ADD COLUMN device_result_json TEXT")
         ch_cols = {
             r[1] for r in self._conn.execute("PRAGMA table_info(channel_results)").fetchall()
         }
@@ -238,9 +250,11 @@ class QcrtStorage:
             INSERT INTO trials (
                 session_id, passed, quality_label, failed_gate_mask, primary_failed_gate, primary_channel,
                 t90_optical_s, fit_ci_low_s, fit_ci_high_s, ci_method, ci_label, t0_s,
-                missed_samples, rejected_spike_count, analyse_us, config_hash, config_json, algo_version, firmware_version, protocol_version,
+                missed_samples, rejected_spike_count, analyse_us,
+                device_host_agree, device_host_diff_json, review_status, device_result_json,
+                config_hash, config_json, algo_version, firmware_version, protocol_version,
                 crc_verified, dropped_frames_recovered, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 session_id,
@@ -258,6 +272,10 @@ class QcrtStorage:
                 int(result["missed_samples"]),
                 int(result.get("rejected_spike_count", 0)),
                 int(result["analyse_us"]) if result.get("analyse_us") is not None else None,
+                (None if result.get("device_host_agree") is None else (1 if result["device_host_agree"] else 0)),
+                (json.dumps(result["device_host_diff"]) if result.get("device_host_diff") is not None else None),
+                str(result.get("review_status") or ("needs review" if result.get("device_host_agree") is False else "ok")),
+                (json.dumps(result["device_result"]) if result.get("device_result") is not None else None),
                 result["config_hash"],
                 json.dumps(config_snapshot),
                 result.get("algo_version", ALGO_VERSION),
@@ -370,6 +388,10 @@ class QcrtStorage:
             "missed_samples": int(t["missed_samples"]),
             "rejected_spike_count": int(t["rejected_spike_count"]),
             "analyse_us": int(t["analyse_us"]) if t["analyse_us"] is not None else None,
+            "device_host_agree": (None if t["device_host_agree"] is None else bool(t["device_host_agree"])),
+            "device_host_diff": (json.loads(t["device_host_diff_json"]) if t["device_host_diff_json"] else ({} if t["device_host_agree"] == 1 else None)),
+            "review_status": str(t["review_status"]) if "review_status" in t.keys() else "ok",
+            "device_result": (json.loads(t["device_result_json"]) if t["device_result_json"] else None),
             "channels": channels,
             "config_hash": t["config_hash"],
             "algo_version": t["algo_version"],

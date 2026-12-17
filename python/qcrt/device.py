@@ -535,6 +535,92 @@ class BleakGattTransport(BleGattTransport):
         return asyncio.run(self.stream_trial(address, trial_id, cfg))
 
 
+def _parse_devinfo_algo(devinfo: Any) -> Optional[str]:
+    if not devinfo:
+        return None
+    import re
+
+    m = re.search(r"\balgo(?:_version)?=([^\s,;|]+)", str(devinfo), flags=re.IGNORECASE)
+    return m.group(1).strip() if m else None
+
+
+def _compare_device_vs_host(
+    dev_res: Dict[str, Any],
+    host_res: Dict[str, Any],
+    *,
+    devinfo: Any = None,
+    explicit_dev_algo: Any = None,
+    t90_tol_s: float = 0.05,
+) -> Dict[str, Any]:
+    """Compare device-reported BLE RESULT packet against host core evaluation (X-05)."""
+    host_algo = str(host_res.get("algo_version", ALGO_VERSION))
+    dev_algo = (
+        str(explicit_dev_algo).strip()
+        if explicit_dev_algo
+        else (dev_res.get("algo_version") or _parse_devinfo_algo(devinfo))
+    )
+    if not dev_algo:
+        dev_hash = dev_res.get("config_hash")
+        if dev_hash in (None, "0x00000000", host_res.get("config_hash")):
+            dev_algo = host_algo
+        else:
+            dev_algo = f"unknown({dev_hash})"
+    dev_algo_str = str(dev_algo)
+
+    dev_t90 = dev_res.get("t90_optical_s")
+    host_t90 = host_res.get("t90_optical_s")
+    t90_diff_s: Optional[float]
+    if dev_t90 is None and host_t90 is None:
+        t90_match = True
+        t90_diff_s = 0.0
+    elif dev_t90 is not None and host_t90 is not None:
+        t90_diff_s = round(abs(float(dev_t90) - float(host_t90)), 4)
+        t90_match = t90_diff_s <= t90_tol_s
+    else:
+        t90_diff_s = None
+        t90_match = False
+
+    dev_mask = int(dev_res.get("failed_gate_mask", 0))
+    host_mask = int(host_res.get("failed_gate_mask", 0))
+    gate_mask_match = dev_mask == host_mask
+    algo_version_match = dev_algo_str == host_algo
+
+    mismatches: List[str] = []
+    if not t90_match:
+        mismatches.append("t90_optical_s")
+    if not gate_mask_match:
+        mismatches.append("failed_gate_mask")
+    if not algo_version_match:
+        mismatches.append("algo_version")
+
+    agree = len(mismatches) == 0
+    if agree:
+        return {
+            "device_host_agree": True,
+            "device_host_diff": {},
+            "review_status": "ok",
+        }
+    return {
+        "device_host_agree": False,
+        "device_host_diff": {
+            "mismatches": mismatches,
+            "t90_tolerance_s": t90_tol_s,
+            "device_t90_optical_s": float(dev_t90) if dev_t90 is not None else None,
+            "host_t90_optical_s": float(host_t90) if host_t90 is not None else None,
+            "t90_diff_s": t90_diff_s,
+            "device_failed_gate_mask": dev_mask,
+            "host_failed_gate_mask": host_mask,
+            "device_passed": bool(dev_res.get("passed", False)),
+            "host_passed": bool(host_res.get("passed", False)),
+            "device_primary_channel": dev_res.get("primary_channel"),
+            "host_primary_channel": host_res.get("primary_channel"),
+            "device_algo_version": dev_algo_str,
+            "host_algo_version": host_algo,
+        },
+        "review_status": "needs review",
+    }
+
+
 def infer_windows_from_frames(frames: List[Dict[str, Any]], cfg: QcrtConfig) -> Dict[str, Any]:
     """Reconstruct TrialWindowIndices from decoded BLE frame timestamps and pressure band."""
     n = len(frames)
@@ -694,10 +780,24 @@ class BleDevice(DeviceInterface):
         res["dropped_frames_recovered"] = recovered_count
         hw_analyse_us: Optional[int] = None
         if decoded_results:
-            res["device_result"] = decoded_results[-1]
+            dev_res = decoded_results[-1]
+            res["device_result"] = dev_res
             for dr in decoded_results:
                 if dr.get("analyse_us"):
                     hw_analyse_us = int(dr["analyse_us"])
+            agreement = _compare_device_vs_host(
+                dev_res,
+                res,
+                devinfo=raw.get("devinfo"),
+                explicit_dev_algo=raw.get("device_algo_version"),
+            )
+            res["device_host_agree"] = agreement["device_host_agree"]
+            res["device_host_diff"] = agreement["device_host_diff"]
+            res["review_status"] = agreement["review_status"]
+        else:
+            res["device_host_agree"] = None
+            res["device_host_diff"] = None
+            res["review_status"] = "ok"
         res["firmware_version"] = FIRMWARE_VERSION
         res["protocol_version"] = PROTOCOL_VERSION
         if hw_analyse_us is None and raw.get("analyse_us"):

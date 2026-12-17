@@ -615,3 +615,106 @@ def test_x04_incomplete_dump_disconnect_abort_and_public_mtu(
 
     asyncio.run(_abort_mid_dump())
     assert BLE_OP_ABORT in ops_abort
+
+
+def test_x05_device_host_result_agreement_and_needs_review(tmp_path: Path) -> None:
+    """X-05: Device vs host agreement checks (t90<=0.05s, gate mask, ALGO_VERSION), 'needs review' on mismatch, DB+export persistence."""
+    import csv
+    from qcrt.constants import ALGO_VERSION, FIRMWARE_VERSION
+    from qcrt.core_bridge import CppCoreBridge
+    from qcrt.device import BleDevice, BleGattTransport
+    from qcrt.exporter import export_session_dataset
+    from qcrt.storage import QcrtStorage
+
+    cfg = QcrtConfig()
+    sim = simulate_trial(SimScenario(true_tau_s=1.8, mst_tone=3, seed=505), cfg)
+    frames = sim["frames"]
+    bridge = CppCoreBridge()
+    host_eval = bridge.evaluate_trial(101, cfg, frames, sim["windows"])
+    host_t90 = float(host_eval["t90_optical_s"])
+    cfg_hash_int = int(bridge.config_hash(cfg), 16)
+
+    def _make_pkt(
+        trial_id: int,
+        t90_val: float,
+        gate_mask: int = 0,
+        passed: bool = True,
+        has_headline: bool = True,
+    ) -> bytes:
+        body = bytearray(110)
+        body[0] = PROTOCOL_VERSION
+        body[1] = 1 if passed else 0
+        body[2] = 1 if has_headline else 0
+        body[3] = 3  # C
+        body[4] = 0 if passed else 1
+        body[5] = 1  # moving_block
+        struct.pack_into("<HII", body, 6, gate_mask, trial_id, cfg_hash_int)
+        struct.pack_into("<fffff", body, 16, t90_val, t90_val - 0.15, t90_val + 0.15, float(host_eval["t0_s"]), 4.0)
+        return bytes(body) + struct.pack("<H", crc16_ccitt(bytes(body)))
+
+    class _StaticTransport(BleGattTransport):
+        def __init__(self, res_pkt: bytes, devinfo: str = f"fw={FIRMWARE_VERSION};algo={ALGO_VERSION}") -> None:
+            self._res_pkt = res_pkt
+            self._devinfo = devinfo
+
+        def execute_trial(self, address: str, trial_id: int, cfg: QcrtConfig) -> dict:
+            return {
+                "frame_packets": [encode_frame_packet(f, trial_id) for f in frames],
+                "dump_chunks": [],
+                "result_packets": [self._res_pkt],
+                "imu_override": [{"accel_g": f["accel_g"], "gyro_dps": f["gyro_dps"]} for f in frames],
+                "windows": sim["windows"],
+                "devinfo": self._devinfo,
+            }
+
+    # 1. Agreement case: within 0.05 s, matching gate mask, matching ALGO_VERSION
+    agree_pkt = _make_pkt(101, round(host_t90 + 0.02, 4), gate_mask=int(host_eval["failed_gate_mask"]), passed=bool(host_eval["passed"]))
+    dev_ok = BleDevice("AA:BB:CC:DD:EE:51", transport=_StaticTransport(agree_pkt))
+    out_ok = dev_ok.run_trial(101, cfg)
+    assert out_ok["device_host_agree"] is True
+    assert out_ok["review_status"] == "ok"
+    assert out_ok["device_host_diff"] == {}
+
+    # 2. Disagreeing t90 (> 0.05 s)
+    bad_t90 = round(host_t90 + 0.25, 4)
+    diff_t90_pkt = _make_pkt(102, bad_t90, gate_mask=int(host_eval["failed_gate_mask"]), passed=True)
+    dev_t90 = BleDevice("AA:BB:CC:DD:EE:52", transport=_StaticTransport(diff_t90_pkt))
+    out_t90 = dev_t90.run_trial(102, cfg)
+    assert out_t90["device_host_agree"] is False
+    assert out_t90["review_status"] == "needs review"
+    assert "t90_optical_s" in out_t90["device_host_diff"]["mismatches"]
+    assert out_t90["device_host_diff"]["device_t90_optical_s"] == pytest.approx(bad_t90, abs=1e-3)
+    assert out_t90["device_host_diff"]["host_t90_optical_s"] == pytest.approx(host_t90, abs=1e-3)
+    assert out_t90["t90_optical_s"] == pytest.approx(host_t90, abs=1e-4)
+    assert out_t90["device_result"]["t90_optical_s"] == pytest.approx(bad_t90, abs=1e-3)
+
+    # 3. Disagreeing gate mask
+    diff_gate_pkt = _make_pkt(103, host_t90, gate_mask=0x0008, passed=False, has_headline=False)
+    dev_gate = BleDevice("AA:BB:CC:DD:EE:53", transport=_StaticTransport(diff_gate_pkt))
+    out_gate = dev_gate.run_trial(103, cfg)
+    assert out_gate["device_host_agree"] is False
+    assert out_gate["review_status"] == "needs review"
+    assert "failed_gate_mask" in out_gate["device_host_diff"]["mismatches"]
+
+    # 4. Disagreeing ALGO_VERSION
+    same_vals_pkt = _make_pkt(104, host_t90, gate_mask=int(host_eval["failed_gate_mask"]), passed=bool(host_eval["passed"]))
+    dev_algo = BleDevice("AA:BB:CC:DD:EE:54", transport=_StaticTransport(same_vals_pkt, devinfo=f"fw={FIRMWARE_VERSION};algo=0.9.0"))
+    out_algo = dev_algo.run_trial(104, cfg)
+    assert out_algo["device_host_agree"] is False
+    assert out_algo["review_status"] == "needs review"
+    assert "algo_version" in out_algo["device_host_diff"]["mismatches"]
+
+    # 5. Persistence & CSV export
+    st = QcrtStorage(tmp_path / "x05.sqlite3")
+    sid = st.create_session("X05-01", "ble", consent_verified=True)["session_id"]
+    st.save_trial(sid, out_ok, {}, frames)
+    saved_bad = st.save_trial(sid, out_t90, {}, frames)
+    assert saved_bad["device_host_agree"] is False
+    assert saved_bad["review_status"] == "needs review"
+    assert "t90_optical_s" in saved_bad["device_host_diff"]["mismatches"]
+    exp = export_session_dataset(st, sid, tmp_path / "out", fmt="csv")
+    with Path(exp["data_path"]).open("r", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    assert rows[1]["review_status"] == "needs review"
+    assert rows[1]["device_host_agree"] == "False"
+

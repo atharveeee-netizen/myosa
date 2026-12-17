@@ -638,3 +638,137 @@ def test_x03_compact_viewport_6step_guide_and_subject_collapse(tmp_path: Path) -
         server.should_exit = True
         th.join(timeout=2)
         app.state.qcrt.storage.close()
+
+
+def test_x05_needs_review_warning_displays_both_sources(tmp_path: Path) -> None:
+    """X-05: UI displays explicit 'Needs review' warning showing both sensor and app values on mismatch."""
+    import json
+    import subprocess
+    import threading
+    import time
+    import urllib.request
+
+    index_html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    measure_js = (ROOT / "frontend" / "js" / "views" / "measure.js").read_text(encoding="utf-8")
+    records_js = (ROOT / "frontend" / "js" / "views" / "records.js").read_text(encoding="utf-8")
+    assert 'id="review-warning-panel"' in index_html
+    assert 'id="review-warning-details"' in index_html
+    assert 'id="record-drawer-review"' in index_html
+    assert "needs review" in measure_js
+    assert "needs review" in records_js
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from ui_screenshots import MinimalCdpClient, _find_browser, _free_port  # type: ignore
+
+    try:
+        browser_exe = _find_browser()
+    except RuntimeError:
+        return
+
+    import uvicorn
+    app = create_app(tmp_path / "x05_ui.sqlite3", demo_mode=True)
+    port = _free_port()
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    th = threading.Thread(target=server.run, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{port}"
+    for _ in range(50):
+        try:
+            with urllib.request.urlopen(f"{base_url}/api/v1/health", timeout=1.0) as r:
+                if r.status == 200:
+                    break
+        except Exception:
+            time.sleep(0.1)
+
+    cdp_port = _free_port()
+    proc = subprocess.Popen(
+        [
+            browser_exe,
+            "--headless=new",
+            "--disable-gpu",
+            f"--remote-debugging-port={cdp_port}",
+            f"--user-data-dir={tmp_path / 'prof'}",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "about:blank",
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        ws_url = None
+        for _ in range(50):
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{cdp_port}/json/list", timeout=1.0) as r:
+                    for tg in json.loads(r.read().decode("utf-8")):
+                        if tg.get("type") == "page" and tg.get("webSocketDebuggerUrl"):
+                            ws_url = tg["webSocketDebuggerUrl"]
+                            break
+                if ws_url:
+                    break
+            except Exception:
+                time.sleep(0.1)
+        assert ws_url
+        cdp = MinimalCdpClient(ws_url)
+        try:
+            cdp.call("Page.enable")
+            cdp.call("Runtime.enable")
+            cdp.call("Page.navigate", {"url": f"{base_url}/"})
+            time.sleep(0.6)
+            res = cdp.call(
+                "Runtime.evaluate",
+                {
+                    "expression": """
+                    (async () => {
+                      const { renderTrial } = await import('/js/views/measure.js');
+                      renderTrial({
+                        trial_id: 2, passed: true, quality_label: 'Good', failed_gate_mask: 0,
+                        t90_optical_s: 3.12, fit_ci_low_s: 2.95, fit_ci_high_s: 3.30,
+                        primary_channel: 'C', config_hash: '0x12345678', ci_method: 'moving_block',
+                        device_host_agree: false,
+                        review_status: 'needs review',
+                        device_host_diff: {
+                          mismatches: ['t90_optical_s'],
+                          device_t90_optical_s: 3.80,
+                          host_t90_optical_s: 3.12
+                        },
+                        mandatory_disclaimer: 'Non-diagnostic perfusion indicator. Not a diagnosis of sepsis or shock. Does not replace clinical judgment.',
+                        channels: { C: { t90_optical_s: 3.12, ci_block_low_s: 2.95, ci_block_high_s: 3.3, r2: 0.98 } }
+                      }, []);
+                      const shown = !document.getElementById('review-warning-panel').hidden;
+                      const detail = document.getElementById('review-warning-details').textContent;
+                      const badge = document.getElementById('verdict-text').textContent;
+                      renderTrial({
+                        trial_id: 3, passed: true, quality_label: 'Good', failed_gate_mask: 0,
+                        t90_optical_s: 3.12, fit_ci_low_s: 2.95, fit_ci_high_s: 3.30,
+                        primary_channel: 'C', config_hash: '0x12345678', ci_method: 'moving_block',
+                        device_host_agree: true,
+                        review_status: 'ok',
+                        mandatory_disclaimer: 'Non-diagnostic perfusion indicator. Not a diagnosis of sepsis or shock. Does not replace clinical judgment.',
+                        channels: { C: { t90_optical_s: 3.12, ci_block_low_s: 2.95, ci_block_high_s: 3.3, r2: 0.98 } }
+                      }, []);
+                      const hiddenOnAgree = document.getElementById('review-warning-panel').hidden;
+                      return { shown, detail, badge, hiddenOnAgree };
+                    })()
+                    """,
+                    "awaitPromise": True,
+                    "returnByValue": True,
+                },
+            ).get("result", {}).get("value")
+            assert res["shown"] is True
+            assert "3.80 s" in res["detail"] and "3.12 s" in res["detail"]
+            assert "Needs review" in res["badge"]
+            assert res["hiddenOnAgree"] is True
+        finally:
+            cdp.close()
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=4)
+        except Exception:
+            proc.kill()
+        server.should_exit = True
+        th.join(timeout=2)
+        app.state.qcrt.storage.close()
+
+

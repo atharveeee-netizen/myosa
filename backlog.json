@@ -384,6 +384,7 @@
       "id": "X-04",
       "release": "R5",
       "status": "done",
+      "commit": "01a1d7c",
       "title": "Return incomplete status without evaluating on dropped dump/frames; replace private bleak _backend/_acquire_mtu with client.mtu_size",
       "fr_nfr": ["FR-11", "FR-20", "FR-23"],
       "depends_on": ["X-03"],

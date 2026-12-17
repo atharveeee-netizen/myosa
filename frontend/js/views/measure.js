@@ -259,6 +259,32 @@ export function renderGates(trial) {
   rejectedPanel.hidden = false;
 }
 
+export function formatReviewDifference(trial) {
+  if (!trial || (trial.review_status !== 'needs review' && trial.device_host_agree !== false)) {
+    return '';
+  }
+  const diff = trial.device_host_diff || {};
+  const devT90 =
+    diff.device_t90_optical_s != null
+      ? `${Number(diff.device_t90_optical_s).toFixed(2)} s`
+      : 'Not available';
+  const hostT90 =
+    diff.host_t90_optical_s != null
+      ? `${Number(diff.host_t90_optical_s).toFixed(2)} s`
+      : 'Not available';
+  const parts = [`Sensor: ${devT90}`, `App: ${hostT90}`];
+  const mismatches = Array.isArray(diff.mismatches) ? diff.mismatches : [];
+  if (mismatches.includes('failed_gate_mask')) {
+    parts.push('Quality checks differ');
+  }
+  if (mismatches.includes('algo_version')) {
+    parts.push(
+      `Method mismatch (Sensor ${diff.device_algo_version || '?'} vs App ${diff.host_algo_version || '?'})`,
+    );
+  }
+  return `${parts.join(' · ')}. Review both records before relying on this run.`;
+}
+
 export function renderIncomplete(customMessage = null) {
   const msg = customMessage || MEASURE_STATES.incomplete.hint;
   state.currentTrial = null;
@@ -269,6 +295,8 @@ export function renderIncomplete(customMessage = null) {
   const qualityChip = document.getElementById('verdict-badge');
   const qualityIcon = document.getElementById('verdict-icon');
   const qualityText = document.getElementById('verdict-text');
+  const revPanel = document.getElementById('review-warning-panel');
+  if (revPanel) revPanel.hidden = true;
   if (t90El) t90El.textContent = '-- s';
   if (ciEl) ciEl.textContent = 'Likely range: Not available';
   if (qualityChip) qualityChip.className = 'status-chip status-chip--err';
@@ -290,16 +318,36 @@ export function renderTrial(trial, frames) {
   const qualityText = document.getElementById('verdict-text');
   const discEl = document.getElementById('result-disclaimer');
   const cfgEl = document.getElementById('details-config-summary');
+  const revPanel = document.getElementById('review-warning-panel');
+  const revTitle = document.getElementById('review-warning-title');
+  const revDetails = document.getElementById('review-warning-details');
 
   if (discEl) discEl.textContent = trial.mandatory_disclaimer || MANDATORY_DISCLAIMER_TEXT;
   if (cfgEl) cfgEl.textContent = `Configuration ${trial.config_hash}`;
+
+  const needsReview = trial.review_status === 'needs review' || trial.device_host_agree === false;
+  if (revPanel && revDetails) {
+    if (needsReview) {
+      if (revTitle) revTitle.textContent = STRINGS.reviewWarningTitle;
+      revDetails.textContent = formatReviewDifference(trial);
+      revPanel.hidden = false;
+    } else {
+      revDetails.textContent = '';
+      revPanel.hidden = true;
+    }
+  }
 
   const qLabel = trial.quality_label || (trial.passed ? STRINGS.qualityGood : STRINGS.qualityRejected);
   if (trial.passed && trial.t90_optical_s != null) {
     setMeasureState('result');
     if (t90El) t90El.textContent = `${trial.t90_optical_s.toFixed(2)} s`;
     if (ciEl) ciEl.textContent = `Likely range: ${trial.fit_ci_low_s.toFixed(2)} – ${trial.fit_ci_high_s.toFixed(2)} s`;
-    if (qLabel === STRINGS.qualityFair) {
+    if (needsReview) {
+      if (qualityChip) qualityChip.className = 'status-chip status-chip--warn';
+      if (qualityIcon) qualityIcon.textContent = 'warning';
+      if (qualityText) qualityText.textContent = `${qLabel} · ${STRINGS.needsReviewLabel}`;
+      setTrialChip('failed');
+    } else if (qLabel === STRINGS.qualityFair) {
       if (qualityChip) qualityChip.className = 'status-chip status-chip--warn';
       if (qualityIcon) qualityIcon.textContent = 'info';
       if (qualityText) qualityText.textContent = `Quality: ${STRINGS.qualityFair}`;
@@ -312,9 +360,13 @@ export function renderTrial(trial, frames) {
     setMeasureState('rejected');
     if (t90El) t90El.textContent = '-- s';
     if (ciEl) ciEl.textContent = 'Likely range: Not available';
-    if (qualityChip) qualityChip.className = 'status-chip status-chip--err';
+    if (qualityChip) qualityChip.className = needsReview ? 'status-chip status-chip--warn' : 'status-chip status-chip--err';
     if (qualityIcon) qualityIcon.textContent = 'warning';
-    if (qualityText) qualityText.textContent = `Quality: ${STRINGS.qualityRejected}`;
+    if (qualityText) {
+      qualityText.textContent = needsReview
+        ? `${STRINGS.qualityRejected} · ${STRINGS.needsReviewLabel}`
+        : `Quality: ${STRINGS.qualityRejected}`;
+    }
   }
 
   if (frames && frames.length > 0) {

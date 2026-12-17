@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import shutil
 from pathlib import Path
 from typing import Any, Dict, List
@@ -62,6 +63,11 @@ def export_session_dataset(
             "config_hash": t["config_hash"],
             "rejected_spike_count": int(t.get("rejected_spike_count", 0)),
             "analyse_us": t.get("analyse_us"),
+            "device_host_agree": t.get("device_host_agree"),
+            "review_status": t.get("review_status", "ok"),
+            "device_host_diff_json": (
+                json.dumps(t["device_host_diff"]) if t.get("device_host_diff") is not None else None
+            ),
             "algo_version": t.get("algo_version", ALGO_VERSION),
             "firmware_version": t["firmware_version"],
             "protocol_version": int(t["protocol_version"]),
