@@ -218,6 +218,7 @@
       "id": "U-13",
       "release": "R3",
       "status": "done",
+      "commit": "29da1c6",
       "title": "Hardware-first README, USER_GUIDE.md, DEPLOYMENT.md, CHANGELOG, and scripts/ui_screenshots.py (1280x800 & 768x1024)",
       "fr_nfr": ["FR-42"],
       "depends_on": ["U-12"],
