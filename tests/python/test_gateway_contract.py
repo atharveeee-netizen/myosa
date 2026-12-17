@@ -672,3 +672,26 @@ def test_h11_hood_spec_doc_and_open_questions() -> None:
     assert "hood_id" in txt and "led_mode" in txt and "ambient_light_lux" in txt
     assert "open questions for mentor" in low
 
+
+def test_h12_docs_trace_status_matrix_and_changelog_synced() -> None:
+    """H-12: PRD, TRD, TRACE.md, ADRs, README status matrix, CHANGELOG, and .spec are updated and synced."""
+    from qcrt.constants import ALGO_VERSION, EXPORT_SCHEMA_VERSION
+
+    prd = (ROOT / "docs" / "PRD.md").read_text(encoding="utf-8")
+    trd = (ROOT / "docs" / "TRD.md").read_text(encoding="utf-8")
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    trace = (ROOT / "docs" / "TRACE.md").read_text(encoding="utf-8")
+    adr3 = (ROOT / "docs" / "adr" / "ADR-003-hal-and-zero-alloc-core.md").read_text(encoding="utf-8")
+    adr4 = (ROOT / "docs" / "adr" / "ADR-004-ble-and-gateway-contract.md").read_text(encoding="utf-8")
+
+    assert "HOOD_SPEC.md" in prd and "import-serial" in prd and "analyse_us" in prd
+    assert "BootCheck" in trd or "boot self-check" in trd.lower()
+    assert "Hampel" in trd and ALGO_VERSION in trd and "analyse_us" in trd
+    assert "M3-01" in readme and "NOT hardware-tested" in readme
+    assert "HOOD_SPEC.md" in readme and "DATA_DICTIONARY.md" in readme and "import-serial" in readme
+    assert "v0.3.0" in changelog and "H-01" in changelog and "H-11" in changelog
+    assert "import-serial" in trace and EXPORT_SCHEMA_VERSION in (ROOT / "docs" / "DATA_DICTIONARY.md").read_text(encoding="utf-8")
+    assert "BootCheck" in adr3 and "import-serial" in adr4
+
+

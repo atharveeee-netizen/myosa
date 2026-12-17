@@ -1,6 +1,6 @@
 # Technical Requirements Document (TRD): WANTWO qCRT Software Platform
 
-**Version:** 1.0.0  
+**Version:** 1.1.0 (`ALGO_VERSION = "1.0.0"` frozen)  
 **Source Baseline:** `docs/source/WANTWO_MYOSA_EOI_Proposal.pdf` and `docs/PRD.md`.  
 **Scope:** Portable C++17 core, ESP32-WROOM-32E PlatformIO firmware, BLE GATT protocol, Python simulator, reference DSP, FastAPI gateway, OpenAPI v1.0 contract, calibration, and statistical analysis tools.
 
@@ -62,6 +62,13 @@
   - **Moving-block (`MOVING_BLOCK`)**: circular contiguous blocks of length `block_len = 12` ($\approx 0.33\text{ s}$ at 36 Hz) sampled with replacement.
 - `CI95% = [percentile(2.5), percentile(97.5)]` reported strictly as `fit CI`.
 
+### 2.5 Hampel Median-of-3 Optical Spike Rejection (`H-03`)
+- Pre-normalization only (zero smoothing): across raw baseline and recording optical counts (`R`, `G`, `B`, `C`), isolated single-sample positive or negative glitches exceeding `6.0 × max(1.4826 * MAD, 3.0)` relative to their 3-sample median (`a, b, c`) are replaced with `median(a, b, c)` before normalization (`n_k(t)`).
+- Core (`reject_optical_spikes_hampel3`) and Python reference DSP (`reject_optical_spikes_hampel3_ref`) match with zero dynamic allocation and expose `rejected_spike_count`.
+
+### 2.6 Algorithm Version Freeze (`H-01`, `ALGO_VERSION = "1.0.0"`)
+- `ALGO_VERSION` is compiled into `core/` (`qcrt_core_algo_version()`), folded into `compute_config_hash()`, attached to every evaluated `ResultPacket`, REST/WS payload, session record, and CSV/Parquet export (`docs/ALGORITHM_FREEZE.md`).
+
 ---
 
 ## 3. Eight-State FSM & Nine Quality Gates
@@ -79,9 +86,12 @@
 | `0x008` | `G4` | Accel perturbation RMS $\le 0.08\,g$, gyro RMS $\le 15^\circ/\text{s}$, tilt $\le 25^\circ$ | Table tap, tremor, or tilt |
 | `0x010` | `G5` | Dark frames present and $\bar{I}_{\text{dark}} \le 5\%$ of $\text{FS}_{\text{eff}}$ | Light leak or missing dark frames |
 | `0x020` | `G6` | Max optical reading $< 0.80 \times \text{FS}_{\text{eff}}$ | Optical saturation / clipping |
-| `0x040` | `G7` | $I_{\text{rel},k} - I_{\text{base},k} \ge \Delta I_{\min}$ (`120` counts default) | Insufficient blanch contrast |
+| `0x040` | `G7` | Default `g7_mode = "absolute"`: $I_{\text{rel},k} - I_{\text{base},k} \ge \Delta I_{\min}$ (`120` counts). Opt-in `g7_mode = "cnr"` (`ADR-005`): $(I_{\text{rel},k} - I_{\text{base},k}) / \max(\sigma_{\text{base},k}, 2) \ge 6.0$ | Insufficient blanch contrast |
 | `0x080` | `G8` | $R^2 \ge 0.90$ and $|t_{90}^{\text{par}} - t_{90}^{\text{int}}| / t_{90}^{\text{int}} \le 0.25$ | Poor exponential fit or non-monotonic recovery |
 | `0x100` | `G9` | Optional SI7021 skin temp $\ge 28.0^\circ\text{C}$ (disabled by default) | Cold-hands perfusion artifact |
+
+### 3.3 Startup Boot Self-Check Outside FSM (`H-08`)
+- Before `g_fsm.init()`, `BootCheck::run()` (`core/src/self_check.cpp`) executes outside the 8-state measurement FSM with `LED_EN = OFF`: samples dark baselines (`R, G, B, C`), loads/persists per-unit dark offsets in ESP32 NVS (`qcrt_nvs` via `Hal`), and sets `device_status = "OK"` if dark leakage `<= 0.05 × FS_eff`, else `"Check hood"` (exposed over `DEVICE_INFO`, `GET /api/v1/device/info`, and `[BOOT_CHECK]` serial line).
 
 ---
 
@@ -99,7 +109,7 @@
 - `...914c` **CONTROL** (Write): opcodes `0x01 START`, `0x02 ABORT`, `0x03 SET_CONFIG`, `0x04 REQUEST_DUMP`, `0x05 PING`
 - `...914d` **STATE** (Read/Notify): 24-byte packed packet with CRC-16/CCITT-FALSE
 - `...914e` **FRAME_STREAM** (Notify): 32-byte packed sensor frame with `seq_no` and CRC-16
-- `...914f` **RESULT** (Read/Notify): 112-byte packed multi-channel result + `config_hash` + `CRC-16`
+- `...914f` **RESULT** (Read/Notify): 112-byte packed multi-channel result + `config_hash` + `analyse_us` (`esp_timer` microseconds at reserved bytes `104..107`) + `CRC-16`
 - `...9150` **TRIAL_DUMP** (Notify/Indicate): chunked raw frames for dropped-frame recovery (FR-23)
 - `...9151` **DEVICE_INFO** (Read): firmware version, protocol version (`1`), disclaimer string
 

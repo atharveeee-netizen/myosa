@@ -334,6 +334,7 @@
       "id": "H-11",
       "release": "R4",
       "status": "done",
+      "commit": "4096f5a",
       "title": "Measurable optical mount specification in docs/HOOD_SPEC.md with EOI geometry and mentor open questions",
       "fr_nfr": ["FR-42"],
       "depends_on": ["H-10"],
@@ -342,7 +343,7 @@
     {
       "id": "H-12",
       "release": "R4",
-      "status": "ready",
+      "status": "done",
       "title": "Update PRD, TRD, TRACE.md, ADRs, README status matrix, and CHANGELOG for hardware & pilot readiness",
       "fr_nfr": ["FR-40", "FR-41", "FR-42"],
       "depends_on": ["H-11"],

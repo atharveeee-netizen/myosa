@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.0 (Hardware & Pilot Readiness `H-01`..`H-12`)
+- **H-01 Algorithm Freeze:** Froze `ALGO_VERSION = "1.0.0"` across C++ `core/`, `config_hash`, REST/WS payloads, SQLite persistence, CSV/Parquet exports, and `docs/ALGORITHM_FREEZE.md`.
+- **H-02 Adversarial Stress Simulator:** Added configurable single and compound fault injection (`LOW_CONTRAST_MST9_10`, `HIGH_FREQ_TREMOR`, `SLOW_RELEASE_05S`, `MID_RANGE_CLIPPING`, `MISSED_BURST_3`) and per-MST CLI breakdowns in `scripts/run_bench.py`.
+- **H-03 Optical Spike Rejection:** Implemented zero-allocation Hampel median-of-3 pre-normalization optical glitch rejection (`rejected_spike_count`) in `core/` and `reference_dsp.py` with golden parity preserved and spike ablation verified.
+- **H-04 Contrast-to-Noise Gate Option:** Added `ADR-005` and configurable `g7_mode = "absolute" | "cnr"` (default `"absolute"`) behind a config flag with side-by-side per-MST bench reporting; default change gated behind human review.
+- **H-05 Deterministic Quality Labels:** Added `Good`, `Fair`, and `Rejected` labels driven by documented provisional thresholds in `docs/TRD.md` §8 across core, API, exports, and clinical UI label badges.
+- **H-06 Session Summary Endpoint:** Added `GET /api/v1/sessions/{session_id}/summary` returning accepted/rejected counts, top rejection reasons, and accepted `t90_optical_s` min/median/max statistics.
+- **H-07 On-Device Timing Telemetry:** Added `esp_timer_get_time()` `ANALYSE` measurement (`analyse_us`) in firmware (`RESULT_PACKET` bytes `104..107`, `QCRT_RESULT`, `[M3_BENCH]`), persistence, exports, and `NFR-04` `"estimate"` fallback rule.
+- **H-08 Startup Hood/Offset Self-Check:** Added `BootCheck` (`core/src/self_check.cpp`) outside the 8-state FSM with ESP32 NVS (`qcrt_nvs`) persistence and `"OK" | "Check hood"` status (`DEVICE_INFO` / `[BOOT_CHECK]`), verified via mock HAL tests.
+- **H-09 Native Firmware Test CI:** Added PlatformIO `[env:native]` (`pio test -d firmware -e native`) to CI alongside `[env:esp32_myosa]` compilation without on-target runner assumptions.
+- **H-10 Pilot Data Readiness:** Added serial frame logging (`QCRT_FRAME`) and `qcrt import-serial` offline fallback, pilot session metadata (`hood_id`, `led_mode`, `ambient_light_lux`, `operator_id`, `algo_version`), `EXPORT_SCHEMA_VERSION = "1.1.0"`, `docs/DATA_DICTIONARY.md`, and `docs/PILOT_CHECKLIST.md`.
+- **H-11 Optical Hood Spec:** Added `docs/HOOD_SPEC.md` capturing EOI optical/pneumatic dimensions, `0°/90°` polarizer alignment fiducials, `G5` dark threshold, `70%` IPA cleaning procedure, per-unit logging, and explicit mentor open questions without unverified CAD assumptions.
+- **H-12 Documentation & Trace Sync:** Updated `docs/PRD.md`, `docs/TRD.md`, `ADR-003`, `ADR-004`, `README.md` status matrix, `.spec/` generated summaries, `docs/TRACE.md`, and `docs/HARDWARE_READINESS_REPORT.md`.
+
 ## v0.2.0 (Hardware-First Clinical UI `U-01`..`U-13`)
 - Modularized offline clinical web UI (`frontend/index.html`, `frontend/css/app.css`, `frontend/js/{api,state,strings,main}.js`, `frontend/js/views/{measure,records,device,help}.js`) using light neutral theme, clinical teal accent, vendored self-hosted fonts, `>= 44px` touch targets, `>= 64px` tabular result typography, and zero external CDN requests.
 - Enforced UI copy hygiene (`test_ui_copy.py`), simplified navigation to **Measure / Records / Device / Help**, removed competition/benchmark views from the app, and relocated demonstration walkthrough notes to `docs/competition/TABLETOP_AND_EQUATIONS.md`.

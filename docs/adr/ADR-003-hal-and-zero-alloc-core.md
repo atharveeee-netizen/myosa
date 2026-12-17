@@ -7,3 +7,4 @@
   1. Isolate all hardware dependencies behind `qcrt::Hal`.
   2. Restrict `core/` to C++17 with fixed-capacity arrays (`MAX_SAMPLES = 720`), zero dynamic allocation after `init()`, and zero Arduino headers.
   3. Expose a pure C ABI (`core/include/qcrt/capi.h`) so Python executes the exact compiled C++ core via `ctypes` without requiring host compiler toolchains beyond CMake/MSVC/GCC.
+  4. Run startup optical dark/offset checks (`BootCheck` in `core/src/self_check.cpp`) outside the 8-state FSM via NVS virtual hooks on `qcrt::Hal` (`read_nvs_dark_offset` / `write_nvs_dark_offset`), verified with mock HAL tests ahead of ESP32 bring-up.
