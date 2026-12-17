@@ -364,6 +364,7 @@
       "id": "X-02",
       "release": "R5",
       "status": "done",
+      "commit": "13882a8",
       "title": "Remove static VIEW_META badges/tags; bind header chips dynamically to connection, trial state, and demo-only chip",
       "fr_nfr": ["FR-22", "FR-25"],
       "depends_on": ["X-01"],
@@ -372,7 +373,7 @@
     {
       "id": "X-03",
       "release": "R5",
-      "status": "ready",
+      "status": "done",
       "title": "Keep pressure gauge, countdown, instruction, 6-step guide, and result card visible without scrolling at 1280x800 and 768x1024",
       "fr_nfr": ["FR-01", "FR-03"],
       "depends_on": ["X-02"],

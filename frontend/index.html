@@ -120,54 +120,63 @@
   <!-- ================================================================ -->
   <!-- VIEW 1: MEASURE                                                  -->
   <!-- ================================================================ -->
-  <main id="view-measure" data-state="no_device" class="app-main">
+  <main id="view-measure" data-state="no_device" class="app-main app-main--measure">
     <!-- Validated Subject & Session Panel -->
-    <section aria-label="Subject setup" class="card">
-      <div class="card-header">
-        <div>
-          <h2 class="card-title">Subject Setup</h2>
-          <p class="card-subtitle">Pseudonymous IDs only. Do not enter personal names.</p>
+    <section id="subject-setup-card" aria-label="Subject setup" class="card card--compact">
+      <div id="subject-collapsed-bar" hidden class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+          <span class="field-label">Subject:</span>
+          <span id="subject-summary-text" class="id-code font-semibold">--</span>
         </div>
-        <span id="subject-validation-chip" class="status-chip status-chip--warn" role="status">
-          <span id="subject-validation-icon" class="material-symbols-outlined" aria-hidden="true">badge</span>
-          <span id="subject-validation-text">Enter Subject ID</span>
-        </span>
+        <button id="subject-edit-btn" type="button" class="btn btn-secondary">Edit</button>
       </div>
-      <div class="subject-grid">
-        <div class="field">
-          <label for="subject-id-input" class="field-label">Subject ID *</label>
-          <input id="subject-id-input" type="text" maxlength="32" pattern="^[A-Za-z0-9_-]{1,32}$" placeholder="e.g. P-001" autocomplete="off" class="field-input id-code">
+      <div id="subject-fields-wrap" class="flex flex-col gap-3">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Subject Setup</h2>
+            <p class="card-subtitle">Pseudonymous IDs only. Do not enter personal names.</p>
+          </div>
+          <span id="subject-validation-chip" class="status-chip status-chip--warn" role="status">
+            <span id="subject-validation-icon" class="material-symbols-outlined" aria-hidden="true">badge</span>
+            <span id="subject-validation-text">Enter Subject ID</span>
+          </span>
         </div>
-        <div class="field">
-          <label for="subject-hand-select" class="field-label">Hand</label>
-          <select id="subject-hand-select" class="field-select">
-            <option value="left">Left hand</option>
-            <option value="right">Right hand</option>
-          </select>
+        <div class="subject-grid">
+          <div class="field">
+            <label for="subject-id-input" class="field-label">Subject ID *</label>
+            <input id="subject-id-input" type="text" maxlength="32" pattern="^[A-Za-z0-9_-]{1,32}$" placeholder="e.g. P-001" autocomplete="off" class="field-input id-code">
+          </div>
+          <div class="field">
+            <label for="subject-hand-select" class="field-label">Hand</label>
+            <select id="subject-hand-select" class="field-select">
+              <option value="left">Left hand</option>
+              <option value="right">Right hand</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="subject-finger-select" class="field-label">Finger</label>
+            <select id="subject-finger-select" class="field-select">
+              <option value="index">Index finger</option>
+              <option value="middle">Middle finger</option>
+              <option value="ring">Ring finger</option>
+              <option value="thumb">Thumb</option>
+              <option value="little">Little finger</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="subject-note-input" class="field-label">Optional note</label>
+            <input id="subject-note-input" type="text" maxlength="256" placeholder="Site condition or note" class="field-input">
+          </div>
         </div>
-        <div class="field">
-          <label for="subject-finger-select" class="field-label">Finger</label>
-          <select id="subject-finger-select" class="field-select">
-            <option value="index">Index finger</option>
-            <option value="middle">Middle finger</option>
-            <option value="ring">Ring finger</option>
-            <option value="thumb">Thumb</option>
-            <option value="little">Little finger</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="subject-note-input" class="field-label">Optional note</label>
-          <input id="subject-note-input" type="text" maxlength="256" placeholder="Site condition or note" class="field-input">
-        </div>
+        <label class="checkbox-row">
+          <input id="subject-consent-checkbox" type="checkbox">
+          <span>Participant consent confirmed (required before Bluetooth sensor recording and export).</span>
+        </label>
       </div>
-      <label class="checkbox-row">
-        <input id="subject-consent-checkbox" type="checkbox">
-        <span>Participant consent confirmed (required before Bluetooth sensor recording and export).</span>
-      </label>
     </section>
 
     <!-- Live Guidance & Progress Card -->
-    <section aria-label="Measurement guidance" class="card">
+    <section id="guidance-card" aria-label="Measurement guidance" class="card card--compact">
       <div class="card-header">
         <div class="flex flex-wrap items-center gap-3">
           <span id="measure-state-chip" class="status-chip status-chip--warn" role="status">
@@ -176,28 +185,28 @@
           </span>
           <h2 id="measure-state-title" class="card-title">Connect a sensor to start</h2>
         </div>
-        <span id="hold-countdown" hidden class="status-chip status-chip--ok tabular-nums">5.0 s remaining</span>
+        <div class="flex flex-wrap items-center gap-3">
+          <span id="hold-countdown" hidden class="status-chip status-chip--ok tabular-nums">5.0 s remaining</span>
+          <span id="fsm-elapsed" class="card-subtitle tabular-nums">Awaiting measurement</span>
+        </div>
       </div>
       <p id="measure-state-hint" class="card-subtitle">
         Open the Device tab to scan and connect your Bluetooth optical sensor.
       </p>
       <ol id="fsm-steps" class="fsm-grid" aria-label="Measurement steps">
-        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-slate-200" data-step="IDLE"><span class="text-sm font-semibold">Ready</span></li>
-        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-slate-200" data-step="BASELINE"><span class="text-sm font-semibold">Baseline</span></li>
-        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-slate-200" data-step="PRESS"><span class="text-sm font-semibold">Press</span></li>
-        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-slate-200" data-step="HOLD"><span class="text-sm font-semibold">Hold</span></li>
-        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-slate-200" data-step="RELEASE"><span class="text-sm font-semibold">Release</span></li>
-        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-slate-200" data-step="RECORD"><span class="text-sm font-semibold">Record</span></li>
-        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-slate-200" data-step="ANALYSE"><span class="text-sm font-semibold">Calculate</span></li>
-        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-slate-200" data-step="RESULT"><span class="text-sm font-semibold">Result</span></li>
+        <li class="fsm-step flex items-center justify-center px-2 py-1.5 rounded border border-slate-200" data-step="REST"><span class="text-sm font-semibold">Rest</span></li>
+        <li class="fsm-step flex items-center justify-center px-2 py-1.5 rounded border border-slate-200" data-step="PRESS"><span class="text-sm font-semibold">Press</span></li>
+        <li class="fsm-step flex items-center justify-center px-2 py-1.5 rounded border border-slate-200" data-step="HOLD"><span class="text-sm font-semibold">Hold</span></li>
+        <li class="fsm-step flex items-center justify-center px-2 py-1.5 rounded border border-slate-200" data-step="RELEASE"><span class="text-sm font-semibold">Release</span></li>
+        <li class="fsm-step flex items-center justify-center px-2 py-1.5 rounded border border-slate-200" data-step="RECORD"><span class="text-sm font-semibold">Recording</span></li>
+        <li class="fsm-step flex items-center justify-center px-2 py-1.5 rounded border border-slate-200" data-step="RESULT"><span class="text-sm font-semibold">Result</span></li>
       </ol>
-      <span id="fsm-elapsed" class="card-subtitle tabular-nums">Awaiting measurement</span>
     </section>
 
     <div class="layout-two-col">
       <!-- Result & Live Pressure Card -->
-      <article class="card justify-between">
-        <div class="flex flex-col gap-3">
+      <article id="result-card" class="card card--compact justify-between">
+        <div class="flex flex-col gap-2">
           <header class="card-header">
             <div>
               <span class="result-label">Refill time</span>
@@ -219,12 +228,12 @@
           </p>
         </div>
 
-        <div class="pt-4 border-t border-slate-200 flex flex-col gap-2">
+        <div class="pt-3 border-t border-slate-200 flex flex-col gap-1.5">
           <div class="flex items-center justify-between gap-2">
             <span class="field-label">Live Pressure</span>
             <span id="pressure-readout" class="gauge-readout">-- hPa (-- N)</span>
           </div>
-          <div class="gauge" aria-label="Target pressure band 42 to 70 hPa">
+          <div id="pressure-gauge" class="gauge" aria-label="Target pressure band 42 to 70 hPa">
             <div class="gauge-zone" style="left: 46.6%; width: 31.1%;"></div>
             <div id="pressure-bar-fill" class="gauge-fill" style="width: 0%;"></div>
           </div>
@@ -237,7 +246,7 @@
       </article>
 
       <!-- Live Recovery Curve Card -->
-      <article class="card">
+      <article class="card card--compact">
         <header class="card-header">
           <div>
             <h2 class="card-title">Recovery Curve</h2>
@@ -247,8 +256,8 @@
             <span class="inline-flex items-center gap-1.5"><span class="inline-block w-4 h-0.5" style="background: var(--accent);"></span><span id="legend-primary">Primary</span></span>
           </div>
         </header>
-        <div class="chart-frame">
-          <svg id="recovery-svg" viewBox="0 0 680 220" class="w-full h-56" role="img" aria-label="Optical recovery curve">
+        <div class="chart-frame chart-frame--compact">
+          <svg id="recovery-svg" viewBox="0 0 680 220" class="w-full h-36" role="img" aria-label="Optical recovery curve">
             <g stroke="#CBD5E1" stroke-width="1">
               <line x1="48" y1="20" x2="660" y2="20"></line>
               <line x1="48" y1="62" x2="660" y2="62"></line>

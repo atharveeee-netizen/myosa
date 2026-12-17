@@ -23,6 +23,7 @@ export const state = {
   activeTrialId: null,
   demoMode: false,
   serviceMode: false,
+  subjectCollapsed: false,
   connectionState: 'not_connected',
   measureState: 'no_device',
   holdRemainingS: 5.0,

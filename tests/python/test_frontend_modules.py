@@ -505,3 +505,136 @@ def test_x02_live_status_chips_all_states(tmp_path: Path) -> None:
         server.should_exit = True
         th.join(timeout=2)
         app.state.qcrt.storage.close()
+
+
+def test_x03_compact_viewport_6step_guide_and_subject_collapse(tmp_path: Path) -> None:
+    """X-03: 6-step guide, 1-line collapsed Subject Setup with Edit, and above-fold fit at 1280x800 & 768x1024."""
+    import json
+    import re
+    import subprocess
+    import threading
+    import time
+    import urllib.request
+
+    index_html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    steps = re.findall(r'class="fsm-step[^"]*"[^>]*><span[^>]*>([^<]+)</span>', index_html)
+    assert steps == ["Rest", "Press", "Hold", "Release", "Recording", "Result"], f"Unexpected step guide: {steps}"
+    assert 'id="subject-collapsed-bar"' in index_html
+    assert 'id="subject-summary-text"' in index_html
+    assert 'id="subject-edit-btn"' in index_html
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from ui_screenshots import MinimalCdpClient, _find_browser, _free_port  # type: ignore
+    try:
+        browser_exe = _find_browser()
+    except RuntimeError:
+        return
+
+    import uvicorn
+    app = create_app(tmp_path / "x03_demo.sqlite3", demo_mode=True)
+    port = _free_port()
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    th = threading.Thread(target=server.run, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{port}"
+    for _ in range(50):
+        try:
+            with urllib.request.urlopen(f"{base_url}/api/v1/health", timeout=1.0) as r:
+                if r.status == 200:
+                    break
+        except Exception:
+            time.sleep(0.1)
+
+    cdp_port = _free_port()
+    proc = subprocess.Popen(
+        [
+            browser_exe,
+            "--headless=new",
+            "--disable-gpu",
+            f"--remote-debugging-port={cdp_port}",
+            f"--user-data-dir={tmp_path / 'prof'}",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "about:blank",
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        ws_url = None
+        for _ in range(50):
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{cdp_port}/json/list", timeout=1.0) as r:
+                    for tg in json.loads(r.read().decode("utf-8")):
+                        if tg.get("type") == "page" and tg.get("webSocketDebuggerUrl"):
+                            ws_url = tg["webSocketDebuggerUrl"]
+                            break
+                if ws_url:
+                    break
+            except Exception:
+                time.sleep(0.1)
+        assert ws_url
+        cdp = MinimalCdpClient(ws_url)
+        try:
+            cdp.call("Page.enable")
+            cdp.call("Runtime.enable")
+            cdp.call("Page.navigate", {"url": f"{base_url}/"})
+            time.sleep(0.6)
+
+            def _eval_val(js: str):
+                res = cdp.call("Runtime.evaluate", {"expression": js, "awaitPromise": True, "returnByValue": True})
+                return res.get("result", {}).get("value")
+
+            for w, h in ((1280, 800), (768, 1024)):
+                cdp.call("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": False})
+                time.sleep(0.15)
+                check = _eval_val("""
+                    (async () => {
+                      const { setMeasureState, renderTrial } = await import('/js/views/measure.js');
+                      document.getElementById('subject-id-input').value = 'P-901';
+                      document.getElementById('subject-hand-select').value = 'right';
+                      document.getElementById('subject-finger-select').value = 'middle';
+                      setMeasureState('holding');
+                      const collapsed = !document.getElementById('subject-collapsed-bar').hidden
+                        && document.getElementById('subject-fields-wrap').hidden;
+                      const summaryText = document.getElementById('subject-summary-text').textContent;
+                      const boxes = {
+                        innerH: window.innerHeight,
+                        gaugeBottom: document.getElementById('pressure-gauge').getBoundingClientRect().bottom,
+                        countdownBottom: document.getElementById('hold-countdown').getBoundingClientRect().bottom,
+                        hintBottom: document.getElementById('measure-state-hint').getBoundingClientRect().bottom,
+                        stepsBottom: document.getElementById('fsm-steps').getBoundingClientRect().bottom,
+                        resultBottom: document.getElementById('result-card').getBoundingClientRect().bottom,
+                      };
+                      // Clicking Edit after result re-expands Subject Setup
+                      renderTrial({
+                        trial_id: 1, passed: true, quality_label: 'Good', failed_gate_mask: 0,
+                        t90_optical_s: 3.12, fit_ci_low_s: 2.95, fit_ci_high_s: 3.30,
+                        primary_channel: 'C', config_hash: '0x12345678', ci_method: 'moving_block',
+                        mandatory_disclaimer: 'Non-diagnostic perfusion indicator. Not a diagnosis of sepsis or shock. Does not replace clinical judgment.',
+                        channels: { C: { t90_optical_s: 3.12, ci_block_low_s: 2.95, ci_block_high_s: 3.3, r2: 0.98 } }
+                      }, []);
+                      const resultFit = document.getElementById('result-card').getBoundingClientRect().bottom <= window.innerHeight;
+                      document.getElementById('subject-edit-btn').click();
+                      const reopened = !document.getElementById('subject-fields-wrap').hidden;
+                      return { collapsed, summaryText, boxes, resultFit, reopened };
+                    })()
+                """)
+                assert check["collapsed"] is True, check
+                assert "P-901" in check["summaryText"]
+                assert check["reopened"] is True
+                assert check["resultFit"] is True, f"Result card overflows {w}x{h}: {check}"
+                b = check["boxes"]
+                for k in ("gaugeBottom", "countdownBottom", "hintBottom", "stepsBottom", "resultBottom"):
+                    assert b[k] <= b["innerH"], f"{k}={b[k]} exceeds viewport {w}x{h} height {b['innerH']}"
+        finally:
+            cdp.close()
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=4)
+        except Exception:
+            proc.kill()
+        server.should_exit = True
+        th.join(timeout=2)
+        app.state.qcrt.storage.close()

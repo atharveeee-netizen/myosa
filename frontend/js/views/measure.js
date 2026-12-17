@@ -45,11 +45,36 @@ function startHoldCountdown() {
   }, 100);
 }
 
+function applySubjectCollapsedUi() {
+  const fieldsWrap = document.getElementById('subject-fields-wrap');
+  const collapsedBar = document.getElementById('subject-collapsed-bar');
+  const summaryEl = document.getElementById('subject-summary-text');
+  const editBtn = document.getElementById('subject-edit-btn');
+
+  const idInput = document.getElementById('subject-id-input');
+  const handSel = document.getElementById('subject-hand-select');
+  const fingerSel = document.getElementById('subject-finger-select');
+  const code = idInput ? idInput.value.trim() : (state.subject.subjectCode || '');
+  const handText = handSel && handSel.selectedIndex >= 0 ? handSel.options[handSel.selectedIndex].text : state.subject.hand;
+  const fingerText = fingerSel && fingerSel.selectedIndex >= 0 ? fingerSel.options[fingerSel.selectedIndex].text : state.subject.finger;
+
+  if (summaryEl) {
+    summaryEl.textContent = `${code || '--'} · ${handText} · ${fingerText}`;
+  }
+  if (fieldsWrap) fieldsWrap.hidden = Boolean(state.subjectCollapsed);
+  if (collapsedBar) collapsedBar.hidden = !state.subjectCollapsed;
+  if (editBtn) editBtn.disabled = ACTIVE_MEASUREMENT_STATES.has(state.measureState);
+}
+
 export function setMeasureState(nextState, customError = null) {
   const key = MEASURE_STATES[nextState] ? nextState : 'ready';
   state.measureState = key;
   const spec = MEASURE_STATES[key];
   setTrialChip(key);
+  if (ACTIVE_MEASUREMENT_STATES.has(key)) {
+    state.subjectCollapsed = true;
+  }
+  applySubjectCollapsedUi();
 
   const mainEl = document.getElementById('view-measure');
   if (mainEl) mainEl.dataset.state = key;
@@ -90,19 +115,19 @@ export function setMeasureState(nextState, customError = null) {
   }
 
   const fsmMap = {
-    resting: 'BASELINE',
+    resting: 'REST',
     pressing: 'PRESS',
     holding: 'HOLD',
     releasing: 'RELEASE',
     recording: 'RECORD',
-    analysing: 'ANALYSE',
+    analysing: 'RECORD',
     result: 'RESULT',
-    rejected: 'REJECT',
+    rejected: 'RESULT',
   };
   const activeStep = fsmMap[key] || '';
   document.querySelectorAll('#fsm-steps .fsm-step').forEach((li) => {
     const label = li.dataset.step || '';
-    const active = label === activeStep || (activeStep === 'REJECT' && label === 'RESULT');
+    const active = label === activeStep;
     li.style.background = active ? 'var(--accent)' : '';
     li.style.color = active ? 'var(--on-accent)' : '';
   });
@@ -442,6 +467,16 @@ export function bindMeasureEvents() {
   if (startBtn) startBtn.addEventListener('click', runTrialFromUi);
   if (cancelBtn) cancelBtn.addEventListener('click', cancelActiveTrial);
   if (repeatBtn) repeatBtn.addEventListener('click', runTrialFromUi);
+
+  const editSubjBtn = document.getElementById('subject-edit-btn');
+  if (editSubjBtn) {
+    editSubjBtn.addEventListener('click', () => {
+      state.subjectCollapsed = false;
+      applySubjectCollapsedUi();
+      const idEl = document.getElementById('subject-id-input');
+      if (idEl) idEl.focus();
+    });
+  }
 
   [
     'subject-id-input',
