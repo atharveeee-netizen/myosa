@@ -108,6 +108,7 @@
       "id": "U-02",
       "release": "R3",
       "status": "done",
+      "commit": "3d25dac",
       "title": "Restructure frontend into ES module architecture (css/app.css, js/{api,state,strings}.js, views/)",
       "fr_nfr": ["FR-25"],
       "depends_on": ["U-01"],
@@ -116,7 +117,7 @@
     {
       "id": "U-03",
       "release": "R3",
-      "status": "ready",
+      "status": "done",
       "title": "Design tokens + base clinical components in css/app.css and docs/UI.md",
       "fr_nfr": ["FR-25"],
       "depends_on": ["U-02"],

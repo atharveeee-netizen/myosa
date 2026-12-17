@@ -62,3 +62,43 @@ def test_frontend_module_http_routes(tmp_path: Path) -> None:
     ):
         res = client.get(url)
         assert res.status_code == 200, f"GET {url} returned {res.status_code}"
+
+
+def test_design_tokens_and_ui_doc() -> None:
+    """U-03: Clinical CSS variables, base components, accessibility rules, and docs/UI.md."""
+    css = (ROOT / "frontend" / "css" / "app.css").read_text(encoding="utf-8")
+    for token in (
+        "--bg:",
+        "--surface:",
+        "--surface-muted:",
+        "--border:",
+        "--text:",
+        "--text-muted:",
+        "--accent:",
+        "--status-ok:",
+        "--status-warn:",
+        "--status-err:",
+        "--font-sans:",
+        "--font-mono:",
+    ):
+        assert token in css, f"Missing CSS token {token}"
+
+    for selector in (
+        ".btn",
+        ".card",
+        ".status-chip",
+        ".banner",
+        ".gauge",
+        ".chart-frame",
+        ".toast",
+        ".disclosure",
+        ".data-table",
+        ".result-value",
+        ":focus-visible",
+    ):
+        assert selector in css, f"Missing component selector {selector}"
+
+    assert "min-height: 44px" in css
+    assert "64px" in css
+    assert "tabular-nums" in css
+    assert (ROOT / "docs" / "UI.md").exists(), "Missing docs/UI.md"
