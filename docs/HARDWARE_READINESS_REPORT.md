@@ -56,7 +56,7 @@ All checks below were executed cleanly after committing `H-12`:
 
 ## 3. Open `HUMAN-GATE` Tasks & Pre-Pilot Actions
 
-Code and automated host/mock tests for these items are finished, but physical MYOSA Mini Kit hardware has not been tested yet (`M3`):
+Code and automated host/mock tests for these items are finished; in addition, integration with `origin/main` (`6b13676`, `4fbd267`, `bd4fc9a`) incorporates NimBLE stack updates, worker-thread BLE dispatch, OLED throttling, and the `#ifdef QCRT_TARGET_ESP32` single-precision optimization (commit message `bd4fc9a` notes `1.92 s` on ESP32). Physical MYOSA verification on the merged firmware binary remains open for the human-gate checks below:
 
 1. **`H-04` — Gate G7 Default Contrast Mode Review ([docs/M3_BRINGUP_CHECKLIST.md](M3_BRINGUP_CHECKLIST.md) §5, [docs/adr/ADR-005-g7-contrast-to-noise.md](adr/ADR-005-g7-contrast-to-noise.md)):** Evaluate real LED-on baseline noise `sigma_base` and modulation contrast across skin tones before deciding whether `g7_mode` remains `"absolute"` or transitions to `"cnr"` via an explicit `ALGO_VERSION` increment.
 2. **`H-07` — On-Device `esp_timer` `ANALYSE` Benchmark ([docs/M3_BRINGUP_CHECKLIST.md](M3_BRINGUP_CHECKLIST.md) §6):** Flash `[env:esp32_myosa]`, send `'b'` over Serial (`115200` baud) to read `[M3_BENCH] analyse_us=<us>`, confirm `analyse_us <= 3000000` (`NFR-04`), verify non-null `analyse_us` persistence in `GET /api/v1/trials/{id}`, and pass `--device-analyse-us` to `scripts/run_bench.py` to retire the `"estimate"` label.

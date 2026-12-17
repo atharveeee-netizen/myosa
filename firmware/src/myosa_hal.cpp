@@ -14,6 +14,12 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 
+// Arduino ESP32 core 4.x releases BLE controller memory in initArduino() unless bleInUse() returns true;
+// NimBLE-Arduino 1.4.3 does not set _bleLibraryInUse, so override it here.
+extern "C" bool bleInUse(void) {
+    return true;
+}
+
 namespace qcrt {
 
 namespace {
@@ -206,6 +212,15 @@ bool MyosaHal::begin(const Config& cfg) {
         ac1 = s16(0); ac2 = s16(2); ac3 = s16(4); ac4 = u16(6); ac5 = u16(8); ac6 = u16(10);
         b1 = s16(12); b2 = s16(14); mb = s16(16); mc = s16(18); md = s16(20);
         bmp_ready_ = (ac4 != 0u && ac4 != 0xFFFFu && ac5 != 0u && ac5 != 0xFFFFu);
+        if (bmp_ready_) {
+            float p_init = 0.0f, t_init = 0.0f;
+            bool fresh_init = false;
+            read_pressure_temp(p_init, t_init, fresh_init);
+            delay(6);
+            read_pressure_temp(p_init, t_init, fresh_init);
+            delay(10);
+            read_pressure_temp(p_init, t_init, fresh_init);
+        }
     }
 
     // MPU6050 probe (MYOSA AccelAndGyro uses 0x69; fallback to 0x68), wake, and lock +/-2g & +/-250 dps
@@ -245,10 +260,22 @@ bool MyosaHal::begin(const Config& cfg) {
     g_char_result = svc->createCharacteristic(hw::BLE_CHAR_RESULT_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
     g_char_dump = svc->createCharacteristic(hw::BLE_CHAR_DUMP_UUID, NIMBLE_PROPERTY::NOTIFY | NIMBLE_PROPERTY::INDICATE);
     g_char_devinfo = svc->createCharacteristic(hw::BLE_CHAR_DEVINFO_UUID, NIMBLE_PROPERTY::READ);
-    g_char_devinfo->setValue(MANDATORY_DISCLAIMER);
+    g_char_devinfo->setValue(
+        reinterpret_cast<const uint8_t*>(MANDATORY_DISCLAIMER),
+        std::strlen(MANDATORY_DISCLAIMER)
+    );
     svc->start();
     NimBLEDevice::getAdvertising()->addServiceUUID(hw::BLE_SVC_UUID);
     NimBLEDevice::getAdvertising()->start();
+    Serial.printf(
+        "[HAL] apds=%d bmp=%d mpu=%d(0x%02X) oled=%d btn=%d\n",
+        apds_ready_ ? 1 : 0,
+        bmp_ready_ ? 1 : 0,
+        mpu_ready_ ? 1 : 0,
+        mpu_addr_,
+        g_oled_ready ? 1 : 0,
+        digitalRead(hw::PIN_BTN)
+    );
     return apds_ready_ && bmp_ready_ && mpu_ready_;
 }
 
@@ -280,7 +307,7 @@ uint64_t MyosaHal::clock_us() {
 
 bool MyosaHal::read_optical_rgbc(uint16_t out_rgbc[NUM_CHANNELS], bool& out_valid) {
     out_valid = false;
-    if (!lock_i2c(15)) return false;
+    if (!lock_i2c(25)) return false;
     uint8_t st = 0;
     if (!i2c_read8(hw::I2C_ADDR_APDS9960, APDS_REG_STATUS, st)) {
         unlock_i2c();
@@ -420,7 +447,19 @@ void MyosaHal::oled_update(
     const TrialResult* result_or_null
 ) {
     if (!g_oled_ready || state == FsmState::RECORD) return;  // FR-10: silent in RECORD
+    static bool has_drawn = false;
+    static FsmState last_drawn_state = FsmState::IDLE;
+    static uint64_t last_drawn_us = 0;
+    const uint64_t now = clock_us();
+    const bool state_changed = !has_drawn || (state != last_drawn_state);
+    const bool force_view = (state == FsmState::PRESS || state == FsmState::HOLD);
+    if (!state_changed && (!force_view || (now - last_drawn_us) < 500000ull)) {
+        return;
+    }
     if (!lock_i2c(10)) return;
+    has_drawn = true;
+    last_drawn_state = state;
+    last_drawn_us = now;
     g_oled.clearDisplay();
     g_oled.setTextSize(1);
     g_oled.setCursor(0, 0);
@@ -486,7 +525,7 @@ void MyosaHal::ble_notify_result(const uint8_t* payload, size_t len) {
 void MyosaHal::ble_notify_dump_chunk(const uint8_t* payload, size_t len) {
     if (g_ble_connected && g_char_dump && payload && len > 0) {
         g_char_dump->setValue(const_cast<uint8_t*>(payload), len);
-        g_char_dump->indicate();
+        g_char_dump->notify();
     }
 }
 
@@ -526,7 +565,10 @@ void MyosaHal::set_boot_status(DeviceHealthStatus status) {
     const char* status_str = (status == DeviceHealthStatus::OK) ? "OK" : "Check hood";
     char buf[200];
     snprintf(buf, sizeof(buf), "device_status=%s | %s", status_str, MANDATORY_DISCLAIMER);
-    g_char_devinfo->setValue(buf);
+    g_char_devinfo->setValue(
+        reinterpret_cast<const uint8_t*>(buf),
+        std::strlen(buf)
+    );
 }
 
 }  // namespace qcrt

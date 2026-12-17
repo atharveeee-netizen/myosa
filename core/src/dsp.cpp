@@ -10,37 +10,53 @@ constexpr float LN4_F = 1.3862943611198906f;
 constexpr float LN2_F = 0.6931471805599453f;
 constexpr float INV_E_F = 0.36787944117144233f;
 
+#ifdef QCRT_TARGET_ESP32
+using Real = float;
+constexpr Real kPivotEps = 1e-9f;
+constexpr Real kMuMin = 1e-6f;
+constexpr Real kMuMax = 1e6f;
+constexpr Real kRelImproveEps = 1e-6f;
+constexpr Real kStepNormEps = 1e-4f;
+#else
+using Real = double;
+constexpr Real kPivotEps = 1e-12;
+constexpr Real kMuMin = 1e-7;
+constexpr Real kMuMax = 1e6;
+constexpr Real kRelImproveEps = 1e-7;
+constexpr Real kStepNormEps = 1e-5;
+#endif
+
 inline float clamp_f(float v, float lo, float hi) {
     return (v < lo) ? lo : ((v > hi) ? hi : v);
 }
 
-bool solve_3x3(double a[3][3], double b[3], double x[3]) {
+bool solve_3x3(Real a[3][3], Real b[3], Real x[3]) {
     for (int col = 0; col < 3; ++col) {
         int pivot = col;
-        double max_val = std::fabs(a[col][col]);
+        Real max_val = std::fabs(a[col][col]);
         for (int row = col + 1; row < 3; ++row) {
-            const double val = std::fabs(a[row][col]);
+            const Real val = std::fabs(a[row][col]);
             if (val > max_val) {
                 max_val = val;
                 pivot = row;
             }
         }
-        if (max_val < 1e-12) {
+        if (max_val < kPivotEps) {
             return false;
         }
         if (pivot != col) {
             for (int k = col; k < 3; ++k) {
-                const double tmp = a[col][k];
+                const Real tmp = a[col][k];
                 a[col][k] = a[pivot][k];
                 a[pivot][k] = tmp;
             }
-            const double tb = b[col];
+            const Real tb = b[col];
             b[col] = b[pivot];
             b[pivot] = tb;
         }
-        const double inv_diag = 1.0 / a[col][col];
+        const Real inv_diag = static_cast<Real>(1.0) / a[col][col];
         for (int row = col + 1; row < 3; ++row) {
-            const double factor = a[row][col] * inv_diag;
+            const Real factor = a[row][col] * inv_diag;
             for (int k = col; k < 3; ++k) {
                 a[row][k] -= factor * a[col][k];
             }
@@ -48,7 +64,7 @@ bool solve_3x3(double a[3][3], double b[3], double x[3]) {
         }
     }
     for (int row = 2; row >= 0; --row) {
-        double sum = b[row];
+        Real sum = b[row];
         for (int k = row + 1; k < 3; ++k) {
             sum -= a[row][k] * x[k];
         }
@@ -57,19 +73,19 @@ bool solve_3x3(double a[3][3], double b[3], double x[3]) {
     return true;
 }
 
-double compute_sse(
+Real compute_sse(
     const float* times_s,
     const float* norm_vals,
     size_t count,
-    double a,
-    double lam,
-    double c
+    Real a,
+    Real lam,
+    Real c
 ) {
-    double sse = 0.0;
+    Real sse = static_cast<Real>(0.0);
     for (size_t i = 0; i < count; ++i) {
-        const double t = static_cast<double>(times_s[i]);
-        const double pred = a * std::exp(-lam * t) + c;
-        const double diff = pred - static_cast<double>(norm_vals[i]);
+        const Real t = static_cast<Real>(times_s[i]);
+        const Real pred = a * std::exp(-lam * t) + c;
+        const Real diff = pred - static_cast<Real>(norm_vals[i]);
         sse += diff * diff;
     }
     return sse;
@@ -241,28 +257,28 @@ ExpFitParams fit_exponential_gn(
         return res;
     }
 
-    double a = clamp_f(init_a, 0.1f, 5.0f);
-    double lam = clamp_f(init_lambda, 0.05f, 10.0f);
-    double c = clamp_f(init_c, -0.5f, 0.5f);
-    double mu = 1e-4;
-    double sse = compute_sse(times_s, norm_vals, count, a, lam, c);
+    Real a = static_cast<Real>(clamp_f(init_a, 0.1f, 5.0f));
+    Real lam = static_cast<Real>(clamp_f(init_lambda, 0.05f, 10.0f));
+    Real c = static_cast<Real>(clamp_f(init_c, -0.5f, 0.5f));
+    Real mu = static_cast<Real>(1e-4);
+    Real sse = compute_sse(times_s, norm_vals, count, a, lam, c);
     bool converged = false;
     uint16_t iter_used = 0;
 
     for (uint16_t iter = 0; iter < max_iters; ++iter) {
         iter_used = static_cast<uint16_t>(iter + 1u);
-        double h[3][3] = {{0.0}};
-        double g[3] = {0.0, 0.0, 0.0};
+        Real h[3][3] = {{static_cast<Real>(0.0)}};
+        Real g[3] = {static_cast<Real>(0.0), static_cast<Real>(0.0), static_cast<Real>(0.0)};
 
         for (size_t i = 0; i < count; ++i) {
-            const double t = static_cast<double>(times_s[i]);
-            const double e = std::exp(-lam * t);
-            const double pred = a * e + c;
-            const double r = pred - static_cast<double>(norm_vals[i]);
+            const Real t = static_cast<Real>(times_s[i]);
+            const Real e = std::exp(-lam * t);
+            const Real pred = a * e + c;
+            const Real r = pred - static_cast<Real>(norm_vals[i]);
 
-            const double j0 = e;
-            const double j1 = -a * t * e;
-            const double j2 = 1.0;
+            const Real j0 = e;
+            const Real j1 = -a * t * e;
+            const Real j2 = static_cast<Real>(1.0);
 
             h[0][0] += j0 * j0;
             h[0][1] += j0 * j1;
@@ -280,60 +296,62 @@ ExpFitParams fit_exponential_gn(
         h[2][1] = h[1][2];
 
         for (int k = 0; k < 3; ++k) {
-            const double diag = (h[k][k] > 1e-4) ? h[k][k] : 1e-4;
+            const Real diag = (h[k][k] > static_cast<Real>(1e-4)) ? h[k][k] : static_cast<Real>(1e-4);
             h[k][k] += mu * diag;
         }
 
-        double delta[3] = {0.0, 0.0, 0.0};
+        Real delta[3] = {static_cast<Real>(0.0), static_cast<Real>(0.0), static_cast<Real>(0.0)};
         if (!solve_3x3(h, g, delta)) {
-            mu *= 10.0;
-            if (mu > 1e6) break;
+            mu *= static_cast<Real>(10.0);
+            if (mu > kMuMax) break;
             continue;
         }
 
-        const double na = clamp_f(static_cast<float>(a + delta[0]), 0.1f, 5.0f);
-        const double nlam = clamp_f(static_cast<float>(lam + delta[1]), 0.05f, 10.0f);
-        const double nc = clamp_f(static_cast<float>(c + delta[2]), -0.5f, 0.5f);
-        const double nsse = compute_sse(times_s, norm_vals, count, na, nlam, nc);
+        const Real na = static_cast<Real>(clamp_f(static_cast<float>(a + delta[0]), 0.1f, 5.0f));
+        const Real nlam = static_cast<Real>(clamp_f(static_cast<float>(lam + delta[1]), 0.05f, 10.0f));
+        const Real nc = static_cast<Real>(clamp_f(static_cast<float>(c + delta[2]), -0.5f, 0.5f));
+        const Real nsse = compute_sse(times_s, norm_vals, count, na, nlam, nc);
 
         if (nsse <= sse) {
-            const double rel_improve = (sse - nsse) / ((sse > 1e-9) ? sse : 1e-9);
-            const double step_norm = std::fabs(na - a) + std::fabs(nlam - lam) + std::fabs(nc - c);
+            const Real denom_sse = (sse > static_cast<Real>(1e-9)) ? sse : static_cast<Real>(1e-9);
+            const Real rel_improve = (sse - nsse) / denom_sse;
+            const Real step_norm = std::fabs(na - a) + std::fabs(nlam - lam) + std::fabs(nc - c);
             a = na;
             lam = nlam;
             c = nc;
             sse = nsse;
-            mu = (mu * 0.3 > 1e-7) ? (mu * 0.3) : 1e-7;
-            if (rel_improve < 1e-7 && step_norm < 1e-5) {
+            const Real next_mu = mu * static_cast<Real>(0.3);
+            mu = (next_mu > kMuMin) ? next_mu : kMuMin;
+            if (rel_improve < kRelImproveEps && step_norm < kStepNormEps) {
                 converged = true;
                 break;
             }
         } else {
-            mu *= 5.0;
-            if (mu > 1e6) break;
+            mu *= static_cast<Real>(5.0);
+            if (mu > kMuMax) break;
         }
     }
 
-    double sum_y = 0.0;
+    Real sum_y = static_cast<Real>(0.0);
     for (size_t i = 0; i < count; ++i) {
-        sum_y += static_cast<double>(norm_vals[i]);
+        sum_y += static_cast<Real>(norm_vals[i]);
     }
-    const double mean_y = sum_y / static_cast<double>(count);
-    double ss_tot = 0.0;
+    const Real mean_y = sum_y / static_cast<Real>(count);
+    Real ss_tot = static_cast<Real>(0.0);
     for (size_t i = 0; i < count; ++i) {
-        const double d = static_cast<double>(norm_vals[i]) - mean_y;
+        const Real d = static_cast<Real>(norm_vals[i]) - mean_y;
         ss_tot += d * d;
     }
 
     res.amplitude = static_cast<float>(a);
     res.rate_per_s = static_cast<float>(lam);
     res.offset = static_cast<float>(c);
-    res.tau_s = static_cast<float>(1.0 / lam);
+    res.tau_s = static_cast<float>(static_cast<Real>(1.0) / lam);
     res.t90_optical_s = res.tau_s * LN10_F;
     res.sse = static_cast<float>(sse);
-    res.r2 = (ss_tot > 1e-9) ? static_cast<float>(1.0 - (sse / ss_tot)) : 0.0f;
+    res.r2 = (ss_tot > static_cast<Real>(1e-9)) ? static_cast<float>(static_cast<Real>(1.0) - (sse / ss_tot)) : 0.0f;
     res.iterations = iter_used;
-    res.converged = converged || (sse >= 0.0);
+    res.converged = converged || (sse >= static_cast<Real>(0.0));
     return res;
 }
 

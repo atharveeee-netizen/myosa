@@ -36,6 +36,34 @@ inline float clamp_unit(float x) {
     if (x < -1.0f) return -1.0f;
     return x;
 }
+
+size_t extract_rec_intensity(
+    const SensorFrame* frames,
+    size_t t0_idx,
+    size_t rec_e,
+    size_t ch_idx,
+    float dark_mean_k,
+    bool enable_spike_rejection,
+    float* rec_intensity,
+    float* scratch_med,
+    float* scratch_dev,
+    uint32_t& out_spikes,
+    float& out_peak_raw
+) {
+    size_t r_idx = 0;
+    for (size_t i = t0_idx; i < rec_e && r_idx < MAX_RECORD_SAMPLES; ++i) {
+        if ((frames[i].flags & FLAG_LED_ON) == 0u) continue;
+        rec_intensity[r_idx++] = static_cast<float>(frames[i].rgbc[ch_idx]);
+    }
+    if (enable_spike_rejection && r_idx >= 3) {
+        out_spikes += reject_optical_spikes_hampel3(rec_intensity, r_idx, scratch_med, scratch_dev);
+    }
+    for (size_t i = 0; i < r_idx; ++i) {
+        if (rec_intensity[i] > out_peak_raw) out_peak_raw = rec_intensity[i];
+        rec_intensity[i] -= dark_mean_k;
+    }
+    return r_idx;
+}
 }  // namespace
 
 void evaluate_trial(
@@ -365,20 +393,19 @@ void evaluate_trial(
         }
 
         // Recovery raw LED-on counts + optional spike rejection before normalization
-        size_t r_idx = 0;
-        for (size_t i = t0_idx; i < rec_e && r_idx < MAX_RECORD_SAMPLES; ++i) {
-            if ((frames[i].flags & FLAG_LED_ON) == 0u) continue;
-            ws.rec_intensity[r_idx++] = static_cast<float>(frames[i].rgbc[k]);
-        }
-        if (cfg.enable_spike_rejection && r_idx >= 3) {
-            ch_spikes += reject_optical_spikes_hampel3(
-                ws.rec_intensity, r_idx, ws.rec_norm, ws.boot_ws.residuals
-            );
-        }
-        for (size_t i = 0; i < r_idx; ++i) {
-            if (ws.rec_intensity[i] > peak_raw) peak_raw = ws.rec_intensity[i];
-            ws.rec_intensity[i] -= dark_mean[k];
-        }
+        const size_t r_idx = extract_rec_intensity(
+            frames,
+            t0_idx,
+            rec_e,
+            k,
+            dark_mean[k],
+            cfg.enable_spike_rejection,
+            ws.rec_intensity,
+            ws.rec_norm,
+            ws.boot_ws.residuals,
+            ch_spikes,
+            peak_raw
+        );
         ch.rejected_spikes = ch_spikes;
         out_result.rejected_spike_count += ch_spikes;
         ch.peak_counts = peak_raw;
@@ -423,6 +450,7 @@ void evaluate_trial(
                 : 999.0f;
             ch.pass_g8 = (ch.r2 >= cfg.min_r2) && (ch.t90_interp_s > 0.05f) && (rel_diff <= cfg.max_t90_rel_diff);
 
+#ifndef QCRT_TARGET_ESP32
             if (ch.pass_g6 && ch.pass_g7 && ch.pass_g8) {
                 const BootstrapInterval ci_res = run_bootstrap_ci(
                     ws.rec_times_s, ws.rec_norm, r_idx,
@@ -441,6 +469,7 @@ void evaluate_trial(
                 ch.ci_block_low_s = ci_blk.low_s;
                 ch.ci_block_high_s = ci_blk.high_s;
             }
+#endif
         }
 
         ch.passed = ch.pass_g6 && ch.pass_g7 && ch.pass_g8;
@@ -469,14 +498,49 @@ void evaluate_trial(
 
     if (out_result.passed) {
         const size_t pk = static_cast<size_t>(best_ch);
-        out_result.has_headline = true;
-        out_result.t90_optical_s = out_result.channels[pk].t90_optical_s;
+        ChannelFitResult& pch = out_result.channels[pk];
+#ifdef QCRT_TARGET_ESP32
+        uint32_t esp_unused_spikes = 0u;
+        float esp_unused_peak = 0.0f;
+        const size_t r_idx = extract_rec_intensity(
+            frames,
+            t0_idx,
+            rec_e,
+            pk,
+            dark_mean[pk],
+            cfg.enable_spike_rejection,
+            ws.rec_intensity,
+            ws.rec_norm,
+            ws.boot_ws.residuals,
+            esp_unused_spikes,
+            esp_unused_peak
+        );
+        if (r_idx >= 6 && std::fabs(pch.i_rel - pch.i_base) > 1.0f) {
+            normalize_recovery(ws.rec_intensity, r_idx, pch.i_base, pch.i_rel, ws.rec_norm);
+        }
+        const float rate_per_s = (pch.tau_s > 1e-4f) ? (1.0f / pch.tau_s) : 0.5f;
+        const BootstrapInterval ci = run_bootstrap_ci(
+            ws.rec_times_s, ws.rec_norm, r_idx,
+            pch.amplitude, rate_per_s, pch.offset,
+            cfg.ci_method, cfg.bootstrap_iterations, cfg.bootstrap_block_len,
+            cfg.bootstrap_seed + static_cast<uint32_t>(pk), &ws.boot_ws
+        );
         if (cfg.ci_method == CiMethod::RESIDUAL) {
-            out_result.fit_ci_low_s = out_result.channels[pk].ci_residual_low_s;
-            out_result.fit_ci_high_s = out_result.channels[pk].ci_residual_high_s;
+            pch.ci_residual_low_s = ci.low_s;
+            pch.ci_residual_high_s = ci.high_s;
         } else {
-            out_result.fit_ci_low_s = out_result.channels[pk].ci_block_low_s;
-            out_result.fit_ci_high_s = out_result.channels[pk].ci_block_high_s;
+            pch.ci_block_low_s = ci.low_s;
+            pch.ci_block_high_s = ci.high_s;
+        }
+#endif
+        out_result.has_headline = true;
+        out_result.t90_optical_s = pch.t90_optical_s;
+        if (cfg.ci_method == CiMethod::RESIDUAL) {
+            out_result.fit_ci_low_s = pch.ci_residual_low_s;
+            out_result.fit_ci_high_s = pch.ci_residual_high_s;
+        } else {
+            out_result.fit_ci_low_s = pch.ci_block_low_s;
+            out_result.fit_ci_high_s = pch.ci_block_high_s;
         }
         const float r2_pk = out_result.channels[pk].r2;
         const float denom_t90 = (out_result.t90_optical_s > 1e-4f) ? out_result.t90_optical_s : 1e-4f;

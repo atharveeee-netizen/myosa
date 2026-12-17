@@ -79,7 +79,10 @@ private:
 };
 
 void run_m3_analyse_benchmark() {
-    if (!g_fsm_mutex || xSemaphoreTake(g_fsm_mutex, pdMS_TO_TICKS(100)) != pdTRUE) return;
+    if (!g_fsm_mutex || xSemaphoreTake(g_fsm_mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
+        Serial.println("[M3_BENCH] busy: g_fsm_mutex unavailable");
+        return;
+    }
     M3SynthHal synth;
     g_fsm.init(g_cfg, &synth);
     synth.trigger();
@@ -152,6 +155,22 @@ void acq_fsm_task(void* arg) {
                         g_dump_trial_id = cmd.trial_id;
                         g_dump_requested = true;
                         break;
+                    case qcrt::BleOpcode::PING: {
+                        uint8_t st_buf[qcrt::STATE_PACKET_BYTES];
+                        const uint32_t cfg_hash = qcrt::compute_config_hash(g_fsm.config());
+                        const size_t n = qcrt::encode_state_packet(
+                            g_fsm.state(),
+                            g_fsm.trial_id(),
+                            cfg_hash,
+                            0u,
+                            g_fsm.live_pressure_hpa(),
+                            g_fsm.last_result().failed_gate_mask,
+                            st_buf,
+                            sizeof(st_buf)
+                        );
+                        if (n > 0) g_hal.ble_notify_state(st_buf, n);
+                        break;
+                    }
                     default:
                         break;
                 }
@@ -229,29 +248,66 @@ void ble_task(void* arg) {
         vTaskDelay(pdMS_TO_TICKS(25));
         if (g_dump_requested && g_hal.ble_is_connected()) {
             g_dump_requested = false;
+            uint32_t tid = 0;
+            size_t total_frames = 0;
             if (xSemaphoreTake(g_fsm_mutex, pdMS_TO_TICKS(30)) == pdTRUE) {
-                const uint32_t tid = (g_dump_trial_id > 0) ? g_dump_trial_id : g_fsm.trial_id();
-                const size_t total_frames = g_fsm.frame_count();
-                const qcrt::SensorFrame* frames = g_fsm.frames();
-                const uint16_t per_chunk = static_cast<uint16_t>(qcrt::DUMP_MAX_FRAMES_PER_CHUNK);
-                const uint16_t total_chunks = static_cast<uint16_t>(
-                    (total_frames + per_chunk - 1u) / per_chunk
-                );
-                uint8_t chunk_buf[160];
-                for (uint16_t c_idx = 0; c_idx < total_chunks; ++c_idx) {
-                    const size_t offset = static_cast<size_t>(c_idx) * per_chunk;
-                    const uint16_t cnt = static_cast<uint16_t>(
-                        ((total_frames - offset) < per_chunk) ? (total_frames - offset) : per_chunk
-                    );
-                    const size_t n = qcrt::encode_dump_chunk(
-                        tid, c_idx, total_chunks, frames + offset, cnt, chunk_buf, sizeof(chunk_buf)
-                    );
-                    if (n > 0) {
-                        g_hal.ble_notify_dump_chunk(chunk_buf, n);
-                        vTaskDelay(pdMS_TO_TICKS(12));
-                    }
-                }
+                tid = (g_dump_trial_id > 0) ? g_dump_trial_id : g_fsm.trial_id();
+                total_frames = g_fsm.frame_count();
                 xSemaphoreGive(g_fsm_mutex);
+            } else {
+                continue;
+            }
+
+            uint8_t chunk_buf[160];
+            if (total_frames == 0u) {
+                const size_t n = qcrt::encode_dump_chunk(
+                    tid, 0u, 1u, nullptr, 0u, chunk_buf, sizeof(chunk_buf)
+                );
+                if (n > 0) g_hal.ble_notify_dump_chunk(chunk_buf, n);
+                continue;
+            }
+
+            const uint16_t per_chunk = static_cast<uint16_t>(qcrt::DUMP_MAX_FRAMES_PER_CHUNK);
+            const uint16_t total_chunks = static_cast<uint16_t>(
+                (total_frames + per_chunk - 1u) / per_chunk
+            );
+            uint8_t chunk_retries = 0;
+            for (uint16_t c_idx = 0; c_idx < total_chunks; ++c_idx) {
+                if (!g_hal.ble_is_connected() || g_dump_requested) break;
+                qcrt::SensorFrame local_frames[qcrt::DUMP_MAX_FRAMES_PER_CHUNK];
+                uint16_t cnt = 0;
+                bool valid_trial = true;
+                if (xSemaphoreTake(g_fsm_mutex, pdMS_TO_TICKS(30)) == pdTRUE) {
+                    const uint32_t cur_tid = (g_dump_trial_id > 0) ? g_dump_trial_id : g_fsm.trial_id();
+                    const size_t cur_total = g_fsm.frame_count();
+                    const qcrt::SensorFrame* frames = g_fsm.frames();
+                    const size_t offset = static_cast<size_t>(c_idx) * per_chunk;
+                    if (cur_tid != tid || cur_total < total_frames || offset >= cur_total) {
+                        valid_trial = false;
+                    } else {
+                        const size_t avail = cur_total - offset;
+                        cnt = static_cast<uint16_t>((avail < per_chunk) ? avail : per_chunk);
+                        for (uint16_t i = 0; i < cnt; ++i) {
+                            local_frames[i] = frames[offset + i];
+                        }
+                    }
+                    xSemaphoreGive(g_fsm_mutex);
+                } else {
+                    if (++chunk_retries < 5u) {
+                        --c_idx;
+                        vTaskDelay(pdMS_TO_TICKS(10));
+                    }
+                    continue;
+                }
+                chunk_retries = 0;
+                if (!valid_trial || cnt == 0u) break;
+                const size_t n = qcrt::encode_dump_chunk(
+                    tid, c_idx, total_chunks, local_frames, cnt, chunk_buf, sizeof(chunk_buf)
+                );
+                if (n > 0) {
+                    g_hal.ble_notify_dump_chunk(chunk_buf, n);
+                    vTaskDelay(pdMS_TO_TICKS(35));
+                }
             }
         }
     }
@@ -274,9 +330,13 @@ void setup() {
     g_fsm.init(g_cfg, &g_hal);
     Serial.println(qcrt::MANDATORY_DISCLAIMER);
 
-    xTaskCreatePinnedToCore(acq_fsm_task, "qcrt_acq_fsm", 4096, nullptr, 3, nullptr, 1);
-    xTaskCreatePinnedToCore(oled_task, "qcrt_oled", 3072, nullptr, 1, nullptr, 0);
-    xTaskCreatePinnedToCore(ble_task, "qcrt_ble", 3072, nullptr, 2, nullptr, 0);
+    xTaskCreatePinnedToCore(acq_fsm_task, "qcrt_acq_fsm", 12288, nullptr, 3, nullptr, 1);
+    xTaskCreatePinnedToCore(oled_task, "qcrt_oled", 4096, nullptr, 1, nullptr, 0);
+    xTaskCreatePinnedToCore(ble_task, "qcrt_ble", 4096, nullptr, 2, nullptr, 0);
+}
+
+size_t getArduinoLoopTaskStackSize(void) {
+    return 12288;
 }
 
 void loop() {

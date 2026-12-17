@@ -266,7 +266,7 @@ def create_app(
             "seed": req.seed,
         }
         next_tid = len(state.storage.list_session_trials(req.session_id)) + 1
-        raw_res = state.device.run_trial(next_tid, state.cfg, params)
+        raw_res = await asyncio.to_thread(state.device.run_trial, next_tid, state.cfg, params)
         frames = raw_res.pop("frames")
         raw_res.pop("windows", None)
         saved = state.storage.save_trial(req.session_id, raw_res, asdict(state.cfg), frames)

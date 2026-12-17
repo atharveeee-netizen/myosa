@@ -48,6 +48,7 @@ async def scan_ble_devices(timeout_s: float = 4.0) -> List[Dict[str, Any]]:
 from .core_bridge import CppCoreBridge
 from .protocol import (
     BLE_CHAR_CONTROL_UUID,
+    BLE_CHAR_DEVINFO_UUID,
     BLE_CHAR_DUMP_UUID,
     BLE_CHAR_FRAME_UUID,
     BLE_CHAR_RESULT_UUID,
@@ -56,6 +57,7 @@ from .protocol import (
     BLE_OP_REQUEST_DUMP,
     BLE_OP_SET_CONFIG,
     BLE_OP_START,
+    decode_dump_chunk_header,
     decode_dump_chunks,
     decode_frame_packet,
     decode_result_packet,
@@ -260,6 +262,10 @@ class BleGattTransport(ABC):
         """Run a full GATT trial: write SET_CONFIG + START, collect notifications, recover gaps via REQUEST_DUMP."""
         raise NotImplementedError
 
+    def read_device_info(self, address: str) -> Optional[Dict[str, Any]]:
+        """Optionally read GATT device info characteristic; mocks return None."""
+        return None
+
 
 _FSM_STATE_NAMES = {
     0: "ready",
@@ -274,7 +280,37 @@ _FSM_STATE_NAMES = {
 
 
 class BleakGattTransport(BleGattTransport):
-    """Real `bleak` GATT client (optional dependency `pip install qcrt[ble]`, verified at M3)."""
+    """Real `bleak` GATT client (optional dependency `pip install qcrt[ble]`, hardware-verified at M3)."""
+
+    @staticmethod
+    async def _resolve_target(address: str) -> Any:
+        cleaned = address.strip()
+        if cleaned.lower() in {"", "auto"} or cleaned.upper() == "WANTWO-QCRT":
+            from bleak import BleakScanner  # type: ignore
+
+            target_name = "WANTWO-qCRT" if cleaned.lower() in {"", "auto"} else cleaned
+            dev = await BleakScanner.find_device_by_name(target_name, timeout=10.0)
+            if dev is None:
+                raise RuntimeError(f"BLE device '{target_name}' not found during scan")
+            return dev
+        return cleaned
+
+    def read_device_info(self, address: str) -> Optional[Dict[str, Any]]:
+        try:
+            from bleak import BleakClient  # type: ignore
+        except ImportError:
+            return None
+
+        async def _read() -> Dict[str, Any]:
+            target = await self._resolve_target(address)
+            async with BleakClient(target, timeout=10.0) as client:
+                raw = bytes(await client.read_gatt_char(BLE_CHAR_DEVINFO_UUID))
+                return {
+                    "ble_address": str(getattr(target, "address", target)),
+                    "devinfo": raw.decode("utf-8", errors="replace").rstrip("\x00"),
+                }
+
+        return asyncio.run(_read())
 
     async def stream_trial(
         self,
@@ -296,8 +332,12 @@ class BleakGattTransport(BleGattTransport):
         frame_packets: List[bytes] = []
         dump_chunks: List[bytes] = []
         result_packets: List[bytes] = []
-        done_evt = asyncio.Event()
+        devinfo_text: Optional[str] = None
+        result_state_evt = asyncio.Event()
+        result_pkt_evt = asyncio.Event()
+        dump_done_evt = asyncio.Event()
         disconnected_evt = asyncio.Event()
+        received_dump_indices: set[int] = set()
         pending_tasks: List[asyncio.Task[Any]] = []
         loop = asyncio.get_running_loop()
 
@@ -307,7 +347,15 @@ class BleakGattTransport(BleGattTransport):
         def on_disconnect(_client: Any) -> None:
             disconnected_evt.set()
 
-        async with BleakClient(address, timeout=15.0, disconnected_callback=on_disconnect) as client:
+        target = await self._resolve_target(address)
+        async with BleakClient(target, timeout=15.0, disconnected_callback=on_disconnect) as client:
+            backend = getattr(client, "_backend", None)
+            if backend is not None and hasattr(backend, "_acquire_mtu"):
+                try:
+                    await backend._acquire_mtu()
+                except Exception:
+                    pass
+
             def on_state_notify(_char: Any, data: bytearray) -> None:
                 b = bytes(data)
                 state_packets.append(b)
@@ -317,7 +365,7 @@ class BleakGattTransport(BleGattTransport):
                     if on_state is not None:
                         _spawn_cb(on_state({"state": state_name, "raw_state": st}))
                     if int(st["state"]) == 7:  # FsmState::RESULT
-                        done_evt.set()
+                        result_state_evt.set()
                 except Exception:
                     pass
 
@@ -333,12 +381,31 @@ class BleakGattTransport(BleGattTransport):
 
             def on_result_notify(_char: Any, data: bytearray) -> None:
                 result_packets.append(bytes(data))
-                done_evt.set()
+                result_pkt_evt.set()
+
+            def on_dump_notify(_char: Any, data: bytearray) -> None:
+                b = bytes(data)
+                dump_chunks.append(b)
+                try:
+                    tid, idx, total, _count = decode_dump_chunk_header(b)
+                    if tid == trial_id and total > 0:
+                        received_dump_indices.add(idx)
+                        if len(received_dump_indices) >= total:
+                            dump_done_evt.set()
+                except Exception:
+                    pass
 
             await client.start_notify(BLE_CHAR_STATE_UUID, on_state_notify)
             await client.start_notify(BLE_CHAR_FRAME_UUID, on_frame_notify)
-            await client.start_notify(BLE_CHAR_DUMP_UUID, lambda _c, d: dump_chunks.append(bytes(d)))
+            await client.start_notify(BLE_CHAR_DUMP_UUID, on_dump_notify)
             await client.start_notify(BLE_CHAR_RESULT_UUID, on_result_notify)
+
+            if hasattr(client, "read_gatt_char"):
+                try:
+                    raw_info = bytes(await client.read_gatt_char(BLE_CHAR_DEVINFO_UUID))
+                    devinfo_text = raw_info.decode("utf-8", errors="replace").rstrip("\x00")
+                except Exception:
+                    devinfo_text = None
 
             await client.write_gatt_char(
                 BLE_CHAR_CONTROL_UUID, encode_control_packet(BLE_OP_SET_CONFIG, trial_id, cfg), response=True
@@ -349,16 +416,15 @@ class BleakGattTransport(BleGattTransport):
 
             wait_timeout = cfg.hold_duration_s + cfg.record_duration_s + 25.0
             waiters = [
-                loop.create_task(done_evt.wait()),
+                loop.create_task(result_pkt_evt.wait()),
+                loop.create_task(result_state_evt.wait()),
                 loop.create_task(disconnected_evt.wait()),
             ]
-            abort_waiter: Optional[asyncio.Task[Any]] = None
             if abort_event is not None:
-                abort_waiter = loop.create_task(abort_event.wait())
-                waiters.append(abort_waiter)
+                waiters.append(loop.create_task(abort_event.wait()))
 
             try:
-                _, pending = await asyncio.wait(
+                _, _pending = await asyncio.wait(
                     waiters,
                     timeout=wait_timeout,
                     return_when=asyncio.FIRST_COMPLETED,
@@ -382,20 +448,36 @@ class BleakGattTransport(BleGattTransport):
             if disconnected_evt.is_set():
                 raise DeviceDisconnectedError("Bluetooth connection lost during measurement")
 
-            if not done_evt.is_set():
+            if not (result_pkt_evt.is_set() or result_state_evt.is_set()):
+                try:
+                    await client.write_gatt_char(
+                        BLE_CHAR_CONTROL_UUID, encode_control_packet(BLE_OP_ABORT, trial_id, cfg), response=True
+                    )
+                except Exception:
+                    pass
                 raise TimeoutError("Timed out waiting for measurement completion")
+
+            if not result_pkt_evt.is_set() and hasattr(client, "read_gatt_char"):
+                try:
+                    await asyncio.wait_for(result_pkt_evt.wait(), timeout=0.5)
+                except asyncio.TimeoutError:
+                    try:
+                        raw_res = bytes(await client.read_gatt_char(BLE_CHAR_RESULT_UUID))
+                        if raw_res:
+                            result_packets.append(raw_res)
+                    except Exception:
+                        pass
 
             decoded_seqs = [decode_frame_packet(p)[1]["seq_no"] for p in frame_packets]
             if detect_sequence_gaps(decoded_seqs):
                 await client.write_gatt_char(
                     BLE_CHAR_CONTROL_UUID, encode_control_packet(BLE_OP_REQUEST_DUMP, trial_id, cfg), response=True
                 )
-                prev_len = len(dump_chunks)
-                for _ in range(15):
-                    await asyncio.sleep(0.05)
-                    if len(dump_chunks) > 0 and len(dump_chunks) == prev_len:
-                        break
-                    prev_len = len(dump_chunks)
+                if not dump_done_evt.is_set():
+                    try:
+                        await asyncio.wait_for(dump_done_evt.wait(), timeout=5.0 if hasattr(client, "read_gatt_char") else 0.75)
+                    except asyncio.TimeoutError:
+                        pass
 
         if pending_tasks:
             await asyncio.gather(*pending_tasks, return_exceptions=True)
@@ -405,6 +487,7 @@ class BleakGattTransport(BleGattTransport):
             "dump_chunks": dump_chunks,
             "state_packets": state_packets,
             "result_packets": result_packets,
+            "devinfo": devinfo_text,
         }
 
     def execute_trial(
@@ -508,12 +591,15 @@ class BleDevice(DeviceInterface):
             dump_tid, recovered = decode_dump_chunks(dump_chunks)
             if dump_tid != trial_id:
                 raise ValueError(f"BLE dump trial_id mismatch: expected {trial_id}, got {dump_tid}")
-            if raw.get("imu_override"):
-                for rf, imu in zip(recovered, raw["imu_override"]):
-                    rf["accel_g"] = imu["accel_g"]
-                    rf["gyro_dps"] = imu["gyro_dps"]
-            frames = recovered
-            recovered_count = len(gaps)
+            if recovered:
+                if raw.get("imu_override"):
+                    for rf, imu in zip(recovered, raw["imu_override"]):
+                        rf["accel_g"] = imu["accel_g"]
+                        rf["gyro_dps"] = imu["gyro_dps"]
+                frames = recovered
+                recovered_count = len(gaps)
+            else:
+                frames = stream_frames
         else:
             frames = stream_frames
             if raw.get("imu_override"):
@@ -521,28 +607,39 @@ class BleDevice(DeviceInterface):
                     rf["accel_g"] = imu["accel_g"]
                     rf["gyro_dps"] = imu["gyro_dps"]
 
+        decoded_results: List[Dict[str, Any]] = []
+        for pkt in raw.get("result_packets", []):
+            dec_res = decode_result_packet(pkt)
+            if dec_res["trial_id"] != trial_id:
+                raise ValueError(f"BLE result trial_id mismatch: expected {trial_id}, got {dec_res['trial_id']}")
+            decoded_results.append(dec_res)
+
         windows = raw.get("windows") or infer_windows_from_frames(frames, cfg)
         res = self.bridge.evaluate_trial(trial_id, cfg, frames, windows)
         res["frames"] = frames
         res["windows"] = windows
         res["crc_verified"] = True
         res["dropped_frames_recovered"] = recovered_count
+        hw_analyse_us: Optional[int] = None
+        if decoded_results:
+            res["device_result"] = decoded_results[-1]
+            for dr in decoded_results:
+                if dr.get("analyse_us"):
+                    hw_analyse_us = int(dr["analyse_us"])
         res["firmware_version"] = FIRMWARE_VERSION
         res["protocol_version"] = PROTOCOL_VERSION
-        hw_analyse_us: Optional[int] = None
-        for rp in raw.get("result_packets", []):
-            try:
-                decoded_res = decode_result_packet(rp)
-                if decoded_res.get("analyse_us"):
-                    hw_analyse_us = int(decoded_res["analyse_us"])
-            except ValueError:
-                pass
         if hw_analyse_us is None and raw.get("analyse_us"):
             val = int(raw["analyse_us"])
             if val > 0:
                 hw_analyse_us = val
         if raw.get("device_status"):
             self.device_status = "Check hood" if str(raw["device_status"]).lower().startswith("check") else "OK"
+        elif raw.get("devinfo"):
+            info_low = str(raw["devinfo"]).lower()
+            if "check hood" in info_low:
+                self.device_status = "Check hood"
+            elif "device_status=ok" in info_low:
+                self.device_status = "OK"
         res["analyse_us"] = hw_analyse_us
         self.last_seen = datetime.datetime.now(datetime.timezone.utc).isoformat()
         return res
