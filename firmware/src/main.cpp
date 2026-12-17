@@ -83,6 +83,7 @@ void run_m3_analyse_benchmark() {
     g_fsm.init(g_cfg, &synth);
     synth.trigger();
     int64_t t_step0 = 0;
+    uint32_t analyse_us = 0;
     float analyse_hw_ms = 0.0f;
     for (int i = 0; i < 900; ++i) {
         const qcrt::FsmState prev_state = g_fsm.state();
@@ -90,15 +91,22 @@ void run_m3_analyse_benchmark() {
         g_fsm.step();
         const qcrt::FsmState next_state = g_fsm.state();
         if (prev_state != qcrt::FsmState::RESULT && next_state == qcrt::FsmState::RESULT) {
-            analyse_hw_ms = static_cast<float>(esp_timer_get_time() - t_step0) * 1e-3f;
+            const int64_t dt_us = esp_timer_get_time() - t_step0;
+            analyse_us = (dt_us > 0) ? static_cast<uint32_t>(dt_us) : 0u;
+            analyse_hw_ms = static_cast<float>(analyse_us) * 1e-3f;
             break;
         }
         synth.step_clock();
     }
     const auto& r = g_fsm.last_result();
     Serial.printf(
-        "[M3_BENCH] passed=%d esp32_analyse_ms=%.2f t90_optical=%.3f fit_CI=[%.3f,%.3f]\n",
-        r.passed ? 1 : 0, analyse_hw_ms, r.t90_optical_s, r.fit_ci_low_s, r.fit_ci_high_s
+        "[M3_BENCH] passed=%d analyse_us=%lu esp32_analyse_ms=%.2f t90_optical=%.3f fit_CI=[%.3f,%.3f]\n",
+        r.passed ? 1 : 0,
+        static_cast<unsigned long>(analyse_us),
+        analyse_hw_ms,
+        r.t90_optical_s,
+        r.fit_ci_low_s,
+        r.fit_ci_high_s
     );
     g_fsm.init(g_cfg, &g_hal);
     xSemaphoreGive(g_fsm_mutex);
@@ -151,7 +159,28 @@ void acq_fsm_task(void* arg) {
         }
 
         if (xSemaphoreTake(g_fsm_mutex, pdMS_TO_TICKS(15)) == pdTRUE) {
+            const qcrt::FsmState prev_st = g_fsm.state();
+            const int64_t t_step_us = esp_timer_get_time();
             g_fsm.step();
+            const qcrt::FsmState next_st = g_fsm.state();
+            if (prev_st != qcrt::FsmState::RESULT && next_st == qcrt::FsmState::RESULT) {
+                const auto& r = g_fsm.last_result();
+                const int64_t step_dt_us = esp_timer_get_time() - t_step_us;
+                const unsigned long hw_analyse_us = static_cast<unsigned long>(
+                    r.analyse_us > 0u ? r.analyse_us : ((step_dt_us > 0) ? step_dt_us : 0)
+                );
+                Serial.printf(
+                    "QCRT_RESULT trial_id=%lu passed=%d quality=%s t90_optical=%.4f fit_ci_low=%.4f fit_ci_high=%.4f analyse_us=%lu config_hash=0x%08lx\n",
+                    static_cast<unsigned long>(r.trial_id),
+                    r.passed ? 1 : 0,
+                    qcrt::quality_label_name(r.quality_label),
+                    r.t90_optical_s,
+                    r.fit_ci_low_s,
+                    r.fit_ci_high_s,
+                    hw_analyse_us,
+                    static_cast<unsigned long>(r.config_hash)
+                );
+            }
             xSemaphoreGive(g_fsm_mutex);
         }
     }

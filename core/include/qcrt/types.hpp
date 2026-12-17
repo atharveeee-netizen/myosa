@@ -143,6 +143,7 @@ struct TrialResult {
     uint32_t sample_count = 0;
     uint32_t rejected_spike_count = 0;
     QualityLabel quality_label = QualityLabel::REJECTED;
+    uint32_t analyse_us = 0;
     float analyse_time_ms = 0.0f;
     ChannelFitResult channels[NUM_CHANNELS];
 };

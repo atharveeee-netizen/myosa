@@ -10,7 +10,7 @@ import sys
 import time
 from collections import Counter
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Sequence
 
 import numpy as np
 
@@ -60,7 +60,41 @@ def _finalize_mst_stats(mst_stats: Dict[str, Dict[str, Any]]) -> Dict[str, Dict[
     return mst_stats
 
 
-def run_benchmark(n_trials: int = 500, n_seeds: int = 3, out_path: Path | None = None) -> dict:
+def evaluate_nfr04_timing(
+    host_mean_ms: float,
+    device_analyse_us: Sequence[int | None] | None = None,
+) -> Dict[str, Any]:
+    """Return NFR-04 timing status labeled 'estimate' unless positive device analyse_us values exist."""
+    valid_us = [int(v) for v in (device_analyse_us or []) if v is not None and int(v) > 0]
+    if valid_us:
+        mean_ms = float(np.mean(valid_us)) / 1000.0
+        return {
+            "nfr04_measurement_label": "measured",
+            "nfr04_measurement_status": "measured on-device via esp_timer_get_time() (analyse_us)",
+            "nfr04_host_mean_eval_ms": host_mean_ms,
+            "nfr04_measured_mean_ms": mean_ms,
+            "nfr04_esp32_unmeasured_estimate_ms": None,
+            "nfr04_budget_ms": 3000.0,
+            "nfr04_pass": mean_ms <= 3000.0,
+        }
+    est_ms = host_mean_ms * 25.0
+    return {
+        "nfr04_measurement_label": "estimate",
+        "nfr04_measurement_status": "estimate (host C+ctypes eval_ms * 25; real hardware esp_timer timing pending M3)",
+        "nfr04_host_mean_eval_ms": host_mean_ms,
+        "nfr04_measured_mean_ms": None,
+        "nfr04_esp32_unmeasured_estimate_ms": est_ms,
+        "nfr04_budget_ms": 3000.0,
+        "nfr04_pass": est_ms <= 3000.0,
+    }
+
+
+def run_benchmark(
+    n_trials: int = 500,
+    n_seeds: int = 3,
+    out_path: Path | None = None,
+    device_analyse_us: Sequence[int | None] | None = None,
+) -> dict:
     bridge = CppCoreBridge()
     cfg = QcrtConfig()
 
@@ -287,8 +321,7 @@ def run_benchmark(n_trials: int = 500, n_seeds: int = 3, out_path: Path | None =
     blk_wilson = wilson_ci_95(blk_hits, len(cov_block))
 
     host_mean_ms = float(np.mean(eval_times_ms))
-    # Explicitly labeled analytical unmeasured estimate (includes Python/ctypes overhead); real timing at M3 via esp_timer_get_time().
-    esp32_unmeasured_estimate_ms = host_mean_ms * 25.0
+    nfr04_info = evaluate_nfr04_timing(host_mean_ms, device_analyse_us)
 
     report = {
         "n_trials_per_seed": n_trials,
@@ -307,11 +340,7 @@ def run_benchmark(n_trials: int = 500, n_seeds: int = 3, out_path: Path | None =
         "nfr02_residual_ci_coverage": res_cov,
         "nfr02_residual_wilson_95": res_wilson,
         "nfr02_pass": 0.90 <= blk_cov <= 0.98,
-        "nfr04_measurement_status": "UNMEASURED ESTIMATE (host C+ctypes eval_ms * 25; hardware esp_timer benchmark runs at Milestone M3)",
-        "nfr04_host_mean_eval_ms": host_mean_ms,
-        "nfr04_esp32_unmeasured_estimate_ms": esp32_unmeasured_estimate_ms,
-        "nfr04_budget_ms": 3000.0,
-        "nfr04_pass": esp32_unmeasured_estimate_ms <= 3000.0,
+        **nfr04_info,
         "h03_spike_ablation": {
             "n_trials": spk_n,
             "pass_rate_with_spike_rejection": spk_pass_on / float(spk_n),
@@ -359,9 +388,10 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--trials", type=int, default=500)
     parser.add_argument("--seeds", type=int, default=3)
+    parser.add_argument("--device-analyse-us", type=int, nargs="*", default=None)
     parser.add_argument("--out", type=Path, default=ROOT / "build" / "bench_report.json")
     args = parser.parse_args()
-    rep = run_benchmark(args.trials, args.seeds, args.out)
+    rep = run_benchmark(args.trials, args.seeds, args.out, device_analyse_us=args.device_analyse_us)
     print(json.dumps(rep, indent=2))
     if not (rep["nfr01_pass"] and rep["nfr02_pass"] and rep["nfr04_pass"]):
         return 1

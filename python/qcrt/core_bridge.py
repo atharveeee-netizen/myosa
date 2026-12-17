@@ -351,6 +351,7 @@ class CppCoreBridge:
             "sample_count": int(c_res.sample_count),
             "rejected_spike_count": int(c_res.rejected_spike_count),
             "quality_label": QUALITY_LABEL_NAMES.get(int(c_res.quality_label), "Rejected"),
+            "analyse_us": None,
             "channels": channels,
             "mandatory_disclaimer": MANDATORY_DISCLAIMER,
         }

@@ -33,3 +33,8 @@
 - [ ] Run `python scripts/run_bench.py --trials 500` and compare `h04_g7_mode_comparison.absolute.per_mst_pass_rate` vs `h04_g7_mode_comparison.cnr.per_mst_pass_rate` across MST 1..10.
 - [ ] On initial physical MYOSA captures across Fitzpatrick/MST skin tones and dimmed optical coupling, record LED-on baseline noise `sigma_base` and verify `cnr = contrast_counts / max(sigma_base, 2.0)` avoids glare false passes without regressing low-contrast sensitivity.
 - [ ] Record human decision in `docs/adr/ADR-005-g7-contrast-to-noise.md` (`absolute` retained as default vs `cnr` promoted via new `ALGO_VERSION` cut).
+
+## 6. On-Device `ANALYSE` Timing Verification (`HUMAN-GATE: H-07`)
+- [ ] Flash firmware (`pio run -d firmware -e esp32_myosa -t upload`) and open Serial at `115200` baud.
+- [ ] Send `'b'` over Serial and verify `[M3_BENCH] passed=1 analyse_us=<us> esp32_analyse_ms=<ms> ...` confirms `analyse_us <= 3000000` (`3.0 s`, `NFR-04`).
+- [ ] Run a live hardware trial over BLE or Serial (`QCRT_RESULT ... analyse_us=<us>`), confirm `GET /api/v1/trials/{id}` persists non-null `analyse_us`, and pass `--device-analyse-us <us>` to `scripts/run_bench.py` so NFR-04 transitions from `estimate` to `measured`.

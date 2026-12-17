@@ -54,6 +54,7 @@ class QcrtStorage:
                 t0_s REAL NOT NULL,
                 missed_samples INTEGER NOT NULL,
                 rejected_spike_count INTEGER NOT NULL DEFAULT 0,
+                analyse_us INTEGER,
                 config_hash TEXT NOT NULL,
                 config_json TEXT NOT NULL,
                 algo_version TEXT NOT NULL DEFAULT '1.0.0',
@@ -115,6 +116,8 @@ class QcrtStorage:
             self._conn.execute("ALTER TABLE trials ADD COLUMN rejected_spike_count INTEGER NOT NULL DEFAULT 0")
         if "quality_label" not in trial_cols:
             self._conn.execute("ALTER TABLE trials ADD COLUMN quality_label TEXT NOT NULL DEFAULT 'Rejected'")
+        if "analyse_us" not in trial_cols:
+            self._conn.execute("ALTER TABLE trials ADD COLUMN analyse_us INTEGER")
         ch_cols = {
             r[1] for r in self._conn.execute("PRAGMA table_info(channel_results)").fetchall()
         }
@@ -184,9 +187,9 @@ class QcrtStorage:
             INSERT INTO trials (
                 session_id, passed, quality_label, failed_gate_mask, primary_failed_gate, primary_channel,
                 t90_optical_s, fit_ci_low_s, fit_ci_high_s, ci_method, ci_label, t0_s,
-                missed_samples, rejected_spike_count, config_hash, config_json, algo_version, firmware_version, protocol_version,
+                missed_samples, rejected_spike_count, analyse_us, config_hash, config_json, algo_version, firmware_version, protocol_version,
                 crc_verified, dropped_frames_recovered, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 session_id,
@@ -203,6 +206,7 @@ class QcrtStorage:
                 float(result["t0_s"]),
                 int(result["missed_samples"]),
                 int(result.get("rejected_spike_count", 0)),
+                int(result["analyse_us"]) if result.get("analyse_us") is not None else None,
                 result["config_hash"],
                 json.dumps(config_snapshot),
                 result.get("algo_version", ALGO_VERSION),
@@ -314,6 +318,7 @@ class QcrtStorage:
             "t0_s": float(t["t0_s"]),
             "missed_samples": int(t["missed_samples"]),
             "rejected_spike_count": int(t["rejected_spike_count"]),
+            "analyse_us": int(t["analyse_us"]) if t["analyse_us"] is not None else None,
             "channels": channels,
             "config_hash": t["config_hash"],
             "algo_version": t["algo_version"],

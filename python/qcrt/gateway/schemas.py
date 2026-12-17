@@ -179,6 +179,7 @@ class TrialResultResponse(BaseModel):
     t0_s: float
     missed_samples: int
     rejected_spike_count: int = 0
+    analyse_us: Optional[int] = None
     channels: Dict[str, ChannelMetricsModel]
     config_hash: str
     algo_version: str = ALGO_VERSION

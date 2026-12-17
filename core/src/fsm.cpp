@@ -90,9 +90,12 @@ void TrialFsm::refresh_ui(uint64_t now_us) {
 }
 
 void TrialFsm::run_analysis(uint64_t start_us) {
+    const uint64_t a_start = hal_ ? hal_->clock_us() : start_us;
     evaluate_trial(trial_id_, cfg_, frames_, frame_count_, win_, last_result_);
-    const uint64_t end_us = hal_ ? hal_->clock_us() : start_us;
-    last_result_.analyse_time_ms = static_cast<float>(end_us - start_us) * 1e-3f;
+    const uint64_t end_us = hal_ ? hal_->clock_us() : a_start;
+    const uint64_t dt_us = (end_us >= a_start) ? (end_us - a_start) : 0ull;
+    last_result_.analyse_us = static_cast<uint32_t>(dt_us);
+    last_result_.analyse_time_ms = static_cast<float>(dt_us) * 1e-3f;
     if (hal_) {
         uint8_t res_buf[RESULT_PACKET_BYTES];
         const size_t n = encode_result_packet(last_result_, res_buf, sizeof(res_buf));

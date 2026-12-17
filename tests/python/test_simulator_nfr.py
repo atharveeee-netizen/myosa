@@ -231,3 +231,21 @@ def test_h04_g7_mode_cnr_and_bench_per_mst_comparison() -> None:
     assert "absolute" in comp and "cnr" in comp
     assert "per_mst_pass_rate" in comp["absolute"]
     assert "per_mst_pass_rate" in comp["cnr"]
+
+
+def test_h07_nfr04_estimate_vs_measured_label_logic() -> None:
+    """H-07: NFR-04 is labeled 'estimate' unless positive on-device analyse_us values exist."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from run_bench import evaluate_nfr04_timing
+
+    est = evaluate_nfr04_timing(25.0, None)
+    assert est["nfr04_measurement_label"] == "estimate"
+    assert est["nfr04_measured_mean_ms"] is None
+
+    est_empty = evaluate_nfr04_timing(25.0, [])
+    assert est_empty["nfr04_measurement_label"] == "estimate"
+
+    meas = evaluate_nfr04_timing(25.0, [412000, 418000])
+    assert meas["nfr04_measurement_label"] == "measured"
+    assert abs(meas["nfr04_measured_mean_ms"] - 415.0) < 1e-6
+    assert meas["nfr04_pass"] is True

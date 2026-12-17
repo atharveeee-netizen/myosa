@@ -58,6 +58,7 @@ from .protocol import (
     BLE_OP_START,
     decode_dump_chunks,
     decode_frame_packet,
+    decode_result_packet,
     decode_state_packet,
     detect_sequence_gaps,
     encode_control_packet,
@@ -523,6 +524,19 @@ class BleDevice(DeviceInterface):
         res["dropped_frames_recovered"] = recovered_count
         res["firmware_version"] = FIRMWARE_VERSION
         res["protocol_version"] = PROTOCOL_VERSION
+        hw_analyse_us: Optional[int] = None
+        for rp in raw.get("result_packets", []):
+            try:
+                decoded_res = decode_result_packet(rp)
+                if decoded_res.get("analyse_us"):
+                    hw_analyse_us = int(decoded_res["analyse_us"])
+            except ValueError:
+                pass
+        if hw_analyse_us is None and raw.get("analyse_us"):
+            val = int(raw["analyse_us"])
+            if val > 0:
+                hw_analyse_us = val
+        res["analyse_us"] = hw_analyse_us
         self.last_seen = datetime.datetime.now(datetime.timezone.utc).isoformat()
         return res
 

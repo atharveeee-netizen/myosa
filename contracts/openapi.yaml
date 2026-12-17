@@ -681,6 +681,9 @@ components:
           type: integer
         rejected_spike_count:
           type: integer
+        analyse_us:
+          type: integer
+          nullable: true
         channels:
           type: object
           additionalProperties:

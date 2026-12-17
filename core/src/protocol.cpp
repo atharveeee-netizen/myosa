@@ -190,6 +190,7 @@ size_t encode_result_packet(
         put_f32_le(cp + 8, res.channels[k].r2);
         put_f32_le(cp + 12, res.channels[k].contrast_counts);
     }
+    put_u32_le(out_buf + 104, res.analyse_us);
     const uint16_t crc = crc16_ccitt(out_buf, RESULT_PACKET_BYTES - 2);
     put_u16_le(out_buf + RESULT_PACKET_BYTES - 2, crc);
     return RESULT_PACKET_BYTES;

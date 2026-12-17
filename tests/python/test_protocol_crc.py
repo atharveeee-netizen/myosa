@@ -278,3 +278,52 @@ def test_u06_ble_streaming_abort_sends_op_abort(monkeypatch: pytest.MonkeyPatch)
 
     asyncio.run(_run_and_abort())
     assert 0x02 in ops  # BLE_OP_ABORT written to control char
+
+
+def test_h07_result_packet_analyse_us_ble_and_storage(tmp_path: Path) -> None:
+    """H-07: Device result packet analyse_us decodes into BleDevice result and SQLite while sim keeps None."""
+    import struct
+    from qcrt.device import BleDevice, BleGattTransport, SimulatedDevice
+    from qcrt.protocol import crc16_ccitt, decode_result_packet
+    from qcrt.storage import QcrtStorage
+
+    cfg = QcrtConfig()
+    sim_dev = SimulatedDevice(seed=701)
+    sim_res = sim_dev.run_trial(1, cfg)
+    assert sim_res.get("analyse_us") is None
+
+    # Construct valid 112-byte RESULT packet with analyse_us = 385120 in reserved offset 104..107
+    body = bytearray(110)
+    body[0] = 1
+    body[1] = 1
+    body[2] = 1
+    body[3] = 3  # Channel C
+    struct.pack_into("<I", body, 8, 99)
+    struct.pack_into("<fffff", body, 16, 3.8, 3.6, 4.0, 7.2, 4.1)
+    struct.pack_into("<I", body, 104, 385120)
+    pkt = bytes(body) + struct.pack("<H", crc16_ccitt(bytes(body)))
+
+    decoded = decode_result_packet(pkt)
+    assert decoded["analyse_us"] == 385120
+
+    sim = simulate_trial(SimScenario(true_tau_s=1.6, seed=702), cfg)
+    pkts = [encode_frame_packet(f, trial_id=99) for f in sim["frames"]]
+
+    class _TimedMockTransport(BleGattTransport):
+        def execute_trial(self, address: str, trial_id: int, cfg: QcrtConfig) -> dict:
+            return {
+                "frame_packets": pkts,
+                "dump_chunks": [],
+                "result_packets": [pkt],
+                "imu_override": sim["frames"],
+                "windows": sim["windows"],
+            }
+
+    ble_dev = BleDevice("AA:BB:CC:DD:EE:07", transport=_TimedMockTransport())
+    res = ble_dev.run_trial(99, cfg)
+    assert res["analyse_us"] == 385120
+
+    st = QcrtStorage(tmp_path / "h07.sqlite3")
+    sid = st.create_session("H07-01", "ble", consent_verified=True)["session_id"]
+    saved = st.save_trial(sid, res, {}, sim["frames"])
+    assert saved["analyse_us"] == 385120

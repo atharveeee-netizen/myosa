@@ -460,6 +460,23 @@ void test_nfr07_edge_branches_and_dump_helpers() {
         assert(!r_rej.passed);
         assert(r_rej.quality_label == qcrt::QualityLabel::REJECTED);
     }
+
+    // H-07: Result packet carries analyse_us in reserved bytes 104..107 without changing 112B CRC layout
+    {
+        qcrt::TrialResult timed{};
+        timed.trial_id = 77;
+        timed.passed = true;
+        timed.analyse_us = 412345u;
+        uint8_t rbuf[qcrt::RESULT_PACKET_BYTES];
+        const size_t rn = qcrt::encode_result_packet(timed, rbuf, sizeof(rbuf));
+        assert(rn == qcrt::RESULT_PACKET_BYTES);
+        const uint32_t decoded_us =
+            static_cast<uint32_t>(rbuf[104]) |
+            (static_cast<uint32_t>(rbuf[105]) << 8) |
+            (static_cast<uint32_t>(rbuf[106]) << 16) |
+            (static_cast<uint32_t>(rbuf[107]) << 24);
+        assert(decoded_us == 412345u);
+    }
 }
 
 }  // namespace

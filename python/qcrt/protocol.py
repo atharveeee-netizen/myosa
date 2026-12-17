@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import struct
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
-from .constants import CI_METHOD_TO_INT, LED_MODE_TO_INT, PROTOCOL_VERSION, QcrtConfig
+from .constants import CHANNELS, CI_METHOD_TO_INT, LED_MODE_TO_INT, PROTOCOL_VERSION, QcrtConfig
 
 BLE_SVC_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b"
 BLE_CHAR_CONTROL_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914c"
@@ -38,6 +38,7 @@ DUMP_HEADER_BYTES = 12
 DUMP_ITEM_FMT = "<IQfHHHHH"
 DUMP_ITEM_BYTES = struct.calcsize(DUMP_ITEM_FMT)
 assert DUMP_ITEM_BYTES == 26
+RESULT_PACKET_BYTES = 112
 
 
 def crc16_ccitt(data: bytes) -> int:
@@ -223,4 +224,40 @@ def decode_state_packet(packet: bytes) -> Dict[str, Any]:
         "elapsed_ms": elapsed_ms,
         "live_pressure_hpa": float(pressure_hpa),
         "failed_gate_mask": gate_mask,
+    }
+
+
+def decode_result_packet(packet: bytes) -> Dict[str, Any]:
+    if len(packet) != RESULT_PACKET_BYTES:
+        raise ValueError(f"Expected {RESULT_PACKET_BYTES} result bytes, got {len(packet)}")
+    ver, passed_u8, has_head_u8, pk_u8, primary_fail_u8, ci_u8, failed_mask = struct.unpack_from("<BBBBBBH", packet, 0)
+    if ver != PROTOCOL_VERSION:
+        raise ValueError("Unsupported result packet version")
+    crc_actual = struct.unpack_from("<H", packet, RESULT_PACKET_BYTES - 2)[0]
+    if crc_actual != crc16_ccitt(packet[:-2]):
+        raise ValueError("Result packet CRC mismatch")
+
+    trial_id, config_hash = struct.unpack_from("<II", packet, 8)
+    t90_opt, ci_lo, ci_hi, t0_s, mean_f = struct.unpack_from("<fffff", packet, 16)
+    missed = struct.unpack_from("<I", packet, 36)[0]
+    analyse_us_raw = struct.unpack_from("<I", packet, 104)[0]
+    analyse_us: Optional[int] = int(analyse_us_raw) if analyse_us_raw > 0 else None
+    pk_name = CHANNELS[pk_u8] if pk_u8 < len(CHANNELS) else None
+
+    return {
+        "trial_id": int(trial_id),
+        "config_hash": f"0x{config_hash:08x}",
+        "passed": bool(passed_u8),
+        "has_headline": bool(has_head_u8),
+        "primary_channel": pk_name,
+        "primary_failed_gate": int(primary_fail_u8),
+        "ci_method": int(ci_u8),
+        "failed_gate_mask": int(failed_mask),
+        "t90_optical_s": float(t90_opt),
+        "fit_ci_low_s": float(ci_lo),
+        "fit_ci_high_s": float(ci_hi),
+        "t0_s": float(t0_s),
+        "mean_hold_force_n": float(mean_f),
+        "missed_samples": int(missed),
+        "analyse_us": analyse_us,
     }

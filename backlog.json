@@ -280,6 +280,7 @@
       "id": "H-06",
       "release": "R4",
       "status": "done",
+      "commit": "054bcd0",
       "title": "Session summary endpoint GET /api/v1/sessions/{id}/summary with OpenAPI v1.0 and contract tests",
       "fr_nfr": ["FR-21", "FR-22"],
       "depends_on": ["H-05"],
@@ -288,8 +289,9 @@
     {
       "id": "H-07",
       "release": "R4",
-      "status": "ready",
+      "status": "awaiting_human_gate",
       "human_gate": true,
+      "human_gate_checklist": "docs/M3_BRINGUP_CHECKLIST.md",
       "title": "On-device ESP32 esp_timer ANALYSE timing (analyse_us) over serial/result, gateway storage, and NFR-04 estimate label rule",
       "fr_nfr": ["NFR-04", "FR-11", "FR-21"],
       "depends_on": ["H-06"],
