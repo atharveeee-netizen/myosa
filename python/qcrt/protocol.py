@@ -5,7 +5,7 @@ from __future__ import annotations
 import struct
 from typing import Any, Dict, List, Tuple
 
-from .constants import CI_METHOD_TO_INT, LED_MODE_TO_INT, PROTOCOL_VERSION, QcrtConfig
+from .constants import CHANNELS, CI_METHOD_TO_INT, GATE_NAMES, LED_MODE_TO_INT, PROTOCOL_VERSION, QcrtConfig
 
 BLE_SVC_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b"
 BLE_CHAR_CONTROL_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914c"
@@ -38,6 +38,14 @@ DUMP_HEADER_BYTES = 12
 DUMP_ITEM_FMT = "<IQfHHHHH"
 DUMP_ITEM_BYTES = struct.calcsize(DUMP_ITEM_FMT)
 assert DUMP_ITEM_BYTES == 26
+
+RESULT_HEADER_FMT = "<BBBBBBHIIfffffI"
+RESULT_CHANNEL_FMT = "<ffff"
+RESULT_PACKET_FMT = "<BBBBBBHIIfffffI" + ("ffff" * 4) + "6xH"
+RESULT_PACKET_BYTES = struct.calcsize(RESULT_PACKET_FMT)
+assert RESULT_PACKET_BYTES == 112
+
+INT_TO_CI_METHOD = {v: k for k, v in CI_METHOD_TO_INT.items()}
 
 
 def crc16_ccitt(data: bytes) -> int:
@@ -130,6 +138,23 @@ def encode_dump_chunks(
     return out
 
 
+def decode_dump_chunk_header(raw: bytes) -> Tuple[int, int, int, int]:
+    """Validate CRC-16 and header of a dump chunk; return (trial_id, chunk_idx, total_chunks, count)."""
+    if len(raw) < DUMP_HEADER_BYTES + 2:
+        raise ValueError(f"Expected >= {DUMP_HEADER_BYTES + 2} dump chunk bytes, got {len(raw)}")
+    expected_crc = crc16_ccitt(raw[:-2])
+    actual_crc = struct.unpack("<H", raw[-2:])[0]
+    if expected_crc != actual_crc:
+        raise ValueError("Dump chunk CRC mismatch")
+    ver, pkt_type, tid, idx, total, count = struct.unpack("<BBIHHH", raw[:DUMP_HEADER_BYTES])
+    if ver != PROTOCOL_VERSION or pkt_type != 0x04:
+        raise ValueError("Invalid dump chunk header")
+    expected_len = DUMP_HEADER_BYTES + count * DUMP_ITEM_BYTES + 2
+    if len(raw) != expected_len:
+        raise ValueError(f"Dump chunk length mismatch: expected {expected_len}, got {len(raw)}")
+    return tid, idx, total, count
+
+
 def decode_dump_chunks(chunks: List[bytes]) -> Tuple[int, List[Dict[str, Any]]]:
     if not chunks:
         raise ValueError("No dump chunks received")
@@ -137,13 +162,7 @@ def decode_dump_chunks(chunks: List[bytes]) -> Tuple[int, List[Dict[str, Any]]]:
     expected_total = None
     trial_id_ref = None
     for raw in chunks:
-        expected_crc = crc16_ccitt(raw[:-2])
-        actual_crc = struct.unpack("<H", raw[-2:])[0]
-        if expected_crc != actual_crc:
-            raise ValueError("Dump chunk CRC mismatch")
-        ver, pkt_type, tid, idx, total, count = struct.unpack("<BBIHHH", raw[:DUMP_HEADER_BYTES])
-        if ver != PROTOCOL_VERSION or pkt_type != 0x04:
-            raise ValueError("Invalid dump chunk header")
+        tid, idx, total, count = decode_dump_chunk_header(raw)
         expected_total = total
         trial_id_ref = tid
         items: List[Dict[str, Any]] = []
@@ -223,4 +242,64 @@ def decode_state_packet(packet: bytes) -> Dict[str, Any]:
         "elapsed_ms": elapsed_ms,
         "live_pressure_hpa": float(pressure_hpa),
         "failed_gate_mask": gate_mask,
+    }
+
+
+def decode_result_packet(packet: bytes) -> Dict[str, Any]:
+    """Decode a 112-byte CRC-protected BLE RESULT notification matching core/protocol.cpp."""
+    if len(packet) != RESULT_PACKET_BYTES:
+        raise ValueError(f"Expected {RESULT_PACKET_BYTES} result bytes, got {len(packet)}")
+    unpacked = struct.unpack(RESULT_PACKET_FMT, packet)
+    (
+        ver,
+        passed_u8,
+        has_headline_u8,
+        primary_ch_u8,
+        primary_gate_u8,
+        ci_method_u8,
+        failed_gate_mask,
+        tid,
+        cfg_hash,
+        t90_optical_s,
+        fit_ci_low_s,
+        fit_ci_high_s,
+        t0_s,
+        mean_hold_force_n,
+        missed_samples,
+    ) = unpacked[:15]
+    crc = unpacked[-1]
+    if ver != PROTOCOL_VERSION:
+        raise ValueError("Unsupported result packet version")
+    expected_crc = crc16_ccitt(packet[:-2])
+    if crc != expected_crc:
+        raise ValueError(f"Result packet CRC mismatch: expected 0x{expected_crc:04x}, got 0x{crc:04x}")
+
+    has_headline = bool(has_headline_u8)
+    channels_data = unpacked[15:-1]
+    channels: Dict[str, Dict[str, float]] = {}
+    for idx, ch_name in enumerate(CHANNELS):
+        base = idx * 4
+        channels[ch_name] = {
+            "tau_s": float(channels_data[base]),
+            "t90_optical_s": float(channels_data[base + 1]),
+            "r2": float(channels_data[base + 2]),
+            "contrast_counts": float(channels_data[base + 3]),
+        }
+
+    return {
+        "trial_id": tid,
+        "passed": bool(passed_u8),
+        "has_headline": has_headline,
+        "primary_channel": CHANNELS[primary_ch_u8] if primary_ch_u8 < len(CHANNELS) else None,
+        "primary_failed_gate": GATE_NAMES.get(primary_gate_u8),
+        "ci_method": INT_TO_CI_METHOD.get(ci_method_u8, "moving_block"),
+        "failed_gate_mask": failed_gate_mask,
+        "config_hash": f"0x{cfg_hash:08x}",
+        "t90_optical_s": float(t90_optical_s) if has_headline else None,
+        "fit_ci_low_s": float(fit_ci_low_s) if has_headline else None,
+        "fit_ci_high_s": float(fit_ci_high_s) if has_headline else None,
+        "t0_s": float(t0_s) if has_headline else None,
+        "mean_hold_force_n": float(mean_hold_force_n),
+        "missed_samples": missed_samples,
+        "channels": channels,
     }
