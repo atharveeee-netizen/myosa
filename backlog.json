@@ -118,6 +118,7 @@
       "id": "U-03",
       "release": "R3",
       "status": "done",
+      "commit": "468b3ca",
       "title": "Design tokens + base clinical components in css/app.css and docs/UI.md",
       "fr_nfr": ["FR-25"],
       "depends_on": ["U-02"],
@@ -126,7 +127,7 @@
     {
       "id": "U-04",
       "release": "R3",
-      "status": "ready",
+      "status": "done",
       "title": "Navigation Measure, Records, Device, Help only; remove Analysis, Calibration, How It Works",
       "fr_nfr": ["FR-25"],
       "depends_on": ["U-03"],

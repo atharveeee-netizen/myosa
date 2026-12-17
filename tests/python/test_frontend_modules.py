@@ -102,3 +102,26 @@ def test_design_tokens_and_ui_doc() -> None:
     assert "64px" in css
     assert "tabular-nums" in css
     assert (ROOT / "docs" / "UI.md").exists(), "Missing docs/UI.md"
+
+
+def test_navigation_and_no_equations() -> None:
+    """U-04: App navigation is strictly Measure, Records, Device, Help with no equations or competition script."""
+    import re
+
+    index_html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    data_views = re.findall(r'data-view="([^"]+)"', index_html)
+    assert data_views == ["measure", "records", "device", "help"], f"Unexpected nav views: {data_views}"
+    for label in ("Measure", "Records", "Device", "Help"):
+        assert label in index_html, f"Missing nav tab label {label}"
+    for removed in (
+        "view-analysis",
+        "view-calibration",
+        "view-how-it-works",
+        "Core Signal Processing Equations",
+        "Live Demonstration Script",
+        "Bland–Altman",
+        "Channel &amp; Crossed-Polarizer Ablation",
+    ):
+        assert removed not in index_html, f"Legacy UI content still present: {removed}"
+    assert not (ROOT / "frontend" / "js" / "views" / "legacy.js").exists()
+    assert (ROOT / "docs" / "competition" / "TABLETOP_AND_EQUATIONS.md").exists()

@@ -92,14 +92,13 @@ def test_fr20_fr21_fr24_fr25_end_to_end_gateway_and_consent_gate(tmp_path: Path)
     )
     assert exp_blocked.status_code == 403
 
-    # Wired Google Stitch frontend (all 5 screens) & UI helper endpoints
+    # Clinical UI navigation routes (Measure, Records, Device, Help)
     for route in (
         "/",
-        "/live-trial-runner/LiveTrialRunner.html",
-        "/trial-history/TrialHistory.html",
-        "/analysis-ablations/AnalysisAblations.html",
-        "/device-calibration/DeviceCalibration.html",
-        "/how-it-works/HowItWorks.html",
+        "/measure",
+        "/records",
+        "/device",
+        "/help",
     ):
         page = client.get(route)
         assert page.status_code == 200

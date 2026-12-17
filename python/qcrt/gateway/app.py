@@ -219,11 +219,10 @@ def create_app(
 
     for _ui_route in (
         "/",
-        "/live-trial-runner/LiveTrialRunner.html",
-        "/trial-history/TrialHistory.html",
-        "/analysis-ablations/AnalysisAblations.html",
-        "/device-calibration/DeviceCalibration.html",
-        "/how-it-works/HowItWorks.html",
+        "/measure",
+        "/records",
+        "/device",
+        "/help",
     ):
         app.add_api_route(_ui_route, _render_ui, methods=["GET"], include_in_schema=False)
 
