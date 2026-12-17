@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
-from ..constants import ALGO_VERSION
+from ..constants import ALGO_VERSION, EXPORT_SCHEMA_VERSION
 
 
 class HealthResponse(BaseModel):
@@ -100,11 +100,15 @@ class TrialAbortResponse(BaseModel):
 
 class CreateSessionRequest(BaseModel):
     subject_code: str = Field(..., pattern=r"^[A-Za-z0-9_-]{1,32}$")
-    source_type: Literal["simulated", "demo", "bench", "ble"]
+    source_type: Literal["simulated", "demo", "bench", "ble", "serial"]
     consent_verified: bool = False
     mst_tone: Optional[int] = Field(default=None, ge=1, le=10)
     hand: Optional[Literal["left", "right"]] = None
     finger: Optional[Literal["thumb", "index", "middle", "ring", "little"]] = None
+    hood_id: Optional[str] = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,32}$")
+    led_mode: Optional[Literal["WHITE", "GREEN_525NM", "OFF"]] = None
+    ambient_light_lux: Optional[float] = Field(default=None, ge=0.0, le=200000.0)
+    operator_id: Optional[str] = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,32}$")
     notes: Optional[str] = Field(default=None, max_length=256)
 
 
@@ -116,6 +120,11 @@ class SessionSummary(BaseModel):
     mst_tone: Optional[int] = None
     hand: Optional[str] = None
     finger: Optional[str] = None
+    hood_id: Optional[str] = None
+    led_mode: Optional[str] = None
+    ambient_light_lux: Optional[float] = None
+    operator_id: Optional[str] = None
+    algo_version: str = ALGO_VERSION
     notes: Optional[str] = None
     created_at: str
     mandatory_disclaimer: str
@@ -197,6 +206,7 @@ class ExportRequest(BaseModel):
 
 
 class ExportResponse(BaseModel):
+    export_schema_version: str = EXPORT_SCHEMA_VERSION
     data_path: str
     datasheet_path: str
     row_count: int

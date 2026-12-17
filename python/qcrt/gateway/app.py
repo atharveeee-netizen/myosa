@@ -234,6 +234,10 @@ def create_app(
             notes=req.notes,
             hand=req.hand,
             finger=req.finger,
+            hood_id=req.hood_id,
+            led_mode=req.led_mode or state.cfg.led_mode,
+            ambient_light_lux=req.ambient_light_lux,
+            operator_id=req.operator_id,
         )
         return SessionSummary(**sess)
 

@@ -457,7 +457,7 @@ components:
           pattern: "^[A-Za-z0-9_-]{1,32}$"
         source_type:
           type: string
-          enum: [simulated, demo, bench, ble]
+          enum: [simulated, demo, bench, ble, serial]
         consent_verified:
           type: boolean
           default: false
@@ -473,6 +473,19 @@ components:
         finger:
           type: string
           enum: [thumb, index, middle, ring, little]
+          nullable: true
+        hood_id:
+          type: string
+          nullable: true
+        led_mode:
+          type: string
+          enum: [WHITE, GREEN_525NM, OFF]
+          nullable: true
+        ambient_light_lux:
+          type: number
+          nullable: true
+        operator_id:
+          type: string
           nullable: true
         notes:
           type: string
@@ -498,6 +511,20 @@ components:
         finger:
           type: string
           nullable: true
+        hood_id:
+          type: string
+          nullable: true
+        led_mode:
+          type: string
+          nullable: true
+        ambient_light_lux:
+          type: number
+          nullable: true
+        operator_id:
+          type: string
+          nullable: true
+        algo_version:
+          type: string
         notes:
           type: string
           nullable: true
@@ -717,8 +744,10 @@ components:
           nullable: true
     ExportResponse:
       type: object
-      required: [data_path, datasheet_path, row_count, mandatory_disclaimer]
+      required: [export_schema_version, data_path, datasheet_path, row_count, mandatory_disclaimer]
       properties:
+        export_schema_version:
+          type: string
         data_path:
           type: string
         datasheet_path:

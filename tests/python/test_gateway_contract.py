@@ -578,3 +578,78 @@ def test_h09_platformio_native_test_env_and_ci() -> None:
     assert "pio run -d firmware -e esp32_myosa" in ci_yml
     assert "pio test -d firmware -e esp32_myosa" not in ci_yml
     assert "pio test -e esp32_myosa" not in ci_yml
+
+
+def test_h10_pilot_metadata_serial_import_versioned_export_and_docs(tmp_path: Path) -> None:
+    """H-10: qcrt import-serial, pilot session metadata, versioned exports, data dictionary, and checklist."""
+    import csv
+    from qcrt.cli import main as cli_main
+    from qcrt.constants import ALGO_VERSION, EXPORT_SCHEMA_VERSION, QcrtConfig
+    from qcrt.simulator import SimScenario, simulate_trial
+
+    assert EXPORT_SCHEMA_VERSION == "1.1.0"
+    cfg = QcrtConfig()
+    sim = simulate_trial(SimScenario(true_tau_s=1.7, mst_tone=5, seed=1010), cfg)
+    lines = ["[BOOT_CHECK] device_status=OK nvs_loaded=1 nvs_saved=1 dark_c=35"]
+    for f in sim["frames"]:
+        lines.append(
+            f"QCRT_FRAME,1,{f['seq_no']},{f['timestamp_us']},{f['pressure_hpa']:.3f},"
+            f"{f['temp_c']:.2f},{f['r']},{f['g']},{f['b']},{f['c']},{f['flags']}"
+        )
+    lines.append(
+        "QCRT_RESULT trial_id=1 passed=1 quality=Good t90_optical=3.9100 "
+        "fit_ci_low=3.8100 fit_ci_high=4.0100 analyse_us=421500 config_hash=0x12345678"
+    )
+    log_path = tmp_path / "serial_capture.log"
+    log_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    db_path = tmp_path / "pilot.sqlite3"
+    rc = cli_main([
+        "import-serial",
+        "--log", str(log_path),
+        "--db", str(db_path),
+        "--subject-code", "PLT-001",
+        "--consent-verified",
+        "--hood-id", "HOOD-A1",
+        "--led-mode", "WHITE",
+        "--ambient-light-lux", "185.5",
+        "--operator-id", "OP-07",
+    ])
+    assert rc == 0
+
+    app = create_app(db_path)
+    with TestClient(app) as client:
+        sessions = client.get("/api/v1/sessions").json()
+        assert len(sessions) == 1
+        s = sessions[0]
+        assert s["hood_id"] == "HOOD-A1"
+        assert s["led_mode"] == "WHITE"
+        assert abs(s["ambient_light_lux"] - 185.5) < 1e-3
+        assert s["operator_id"] == "OP-07"
+        assert s["algo_version"] == ALGO_VERSION
+
+        trials = client.get("/api/v1/trials").json()
+        assert len(trials) == 1
+        assert trials[0]["analyse_us"] == 421500
+        assert trials[0]["algo_version"] == ALGO_VERSION
+
+        exp = client.post(
+            f"/api/v1/exports/{s['session_id']}",
+            json={"format": "csv", "output_dir": str(tmp_path / "pilot_exp")},
+        ).json()
+        assert exp["export_schema_version"] == EXPORT_SCHEMA_VERSION
+        with Path(exp["data_path"]).open("r", encoding="utf-8", newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        assert rows and rows[0]["export_schema_version"] == EXPORT_SCHEMA_VERSION
+        assert rows[0]["hood_id"] == "HOOD-A1"
+        assert rows[0]["operator_id"] == "OP-07"
+        assert rows[0]["led_mode"] == "WHITE"
+        assert float(rows[0]["ambient_light_lux"]) == 185.5
+
+    dd_doc = ROOT / "docs" / "DATA_DICTIONARY.md"
+    pc_doc = ROOT / "docs" / "PILOT_CHECKLIST.md"
+    assert dd_doc.exists() and pc_doc.exists()
+    dd_txt = dd_doc.read_text(encoding="utf-8")
+    assert "export_schema_version" in dd_txt and "hood_id" in dd_txt and "algo_version" in dd_txt
+    pc_txt = pc_doc.read_text(encoding="utf-8")
+    assert "import-serial" in pc_txt and "approved protocol" in pc_txt.lower()

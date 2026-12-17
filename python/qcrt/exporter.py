@@ -10,7 +10,7 @@ from typing import Any, Dict, List
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from .constants import ALGO_VERSION, CHANNELS, MANDATORY_DISCLAIMER
+from .constants import ALGO_VERSION, CHANNELS, EXPORT_SCHEMA_VERSION, MANDATORY_DISCLAIMER
 from .storage import QcrtStorage
 
 
@@ -37,12 +37,18 @@ def export_session_dataset(
     rows: List[Dict[str, Any]] = []
     for t in trials:
         row: Dict[str, Any] = {
+            "export_schema_version": EXPORT_SCHEMA_VERSION,
             "trial_id": t["trial_id"],
             "session_id": session_id,
             "subject_code": session["subject_code"],  # pseudonymized only (NFR-09)
             "source_type": session["source_type"],
             "consent_verified": bool(session["consent_verified"]),
             "mst_tone": session["mst_tone"],
+            "hood_id": session.get("hood_id"),
+            "led_mode": session.get("led_mode"),
+            "ambient_light_lux": session.get("ambient_light_lux"),
+            "operator_id": session.get("operator_id"),
+            "session_algo_version": session.get("algo_version", ALGO_VERSION),
             "passed": bool(t["passed"]),
             "quality_label": t.get("quality_label", "Good" if t["passed"] else "Rejected"),
             "failed_gate_mask": int(t["failed_gate_mask"]),
@@ -99,6 +105,7 @@ def export_session_dataset(
         datasheet_dst.write_text(f"# WANTWO qCRT Dataset\n\n{MANDATORY_DISCLAIMER}\n", encoding="utf-8")
 
     return {
+        "export_schema_version": EXPORT_SCHEMA_VERSION,
         "data_path": str(data_file),
         "datasheet_path": str(datasheet_dst),
         "row_count": len(rows),

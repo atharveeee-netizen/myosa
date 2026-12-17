@@ -314,6 +314,7 @@
       "id": "H-09",
       "release": "R4",
       "status": "done",
+      "commit": "4a82d4b",
       "title": "PlatformIO native test env running C++ core tests (pio test -e native) while keeping ESP32 compile job",
       "fr_nfr": ["FR-40", "NFR-06", "NFR-07"],
       "depends_on": ["H-08"],
@@ -322,7 +323,7 @@
     {
       "id": "H-10",
       "release": "R4",
-      "status": "ready",
+      "status": "done",
       "title": "Pilot data readiness: qcrt import-serial fallback, pilot session metadata fields, versioned export schema, DATA_DICTIONARY.md, PILOT_CHECKLIST.md",
       "fr_nfr": ["FR-20", "FR-21", "FR-24", "FR-42", "NFR-09"],
       "depends_on": ["H-09"],

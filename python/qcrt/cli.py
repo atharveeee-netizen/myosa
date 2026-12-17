@@ -21,6 +21,7 @@ from .calibration import run_calibration_from_csv
 from .constants import MANDATORY_DISCLAIMER
 from .exporter import export_session_dataset
 from .gateway.app import create_app
+from .serial_import import import_serial_log
 from .storage import QcrtStorage
 
 
@@ -59,6 +60,22 @@ def build_parser() -> argparse.ArgumentParser:
     exp_p.add_argument("--session-id", required=True, type=int)
     exp_p.add_argument("--format", choices=["csv", "parquet"], default="csv")
     exp_p.add_argument("--out-dir", required=True, type=Path)
+
+    imp_p = sub.add_parser("import-serial", help="Import firmware Serial capture log into gateway SQLite (H-10)")
+    imp_p.add_argument("--log", required=True, type=Path)
+    imp_p.add_argument("--db", required=True, type=Path)
+    imp_p.add_argument("--session-id", type=int, default=None)
+    imp_p.add_argument("--subject-code", default="SERIAL-001")
+    imp_p.add_argument("--source-type", default="serial", choices=["serial", "bench", "ble"])
+    imp_p.add_argument("--consent-verified", action="store_true", default=False)
+    imp_p.add_argument("--mst-tone", type=int, default=None)
+    imp_p.add_argument("--hand", default=None, choices=["left", "right"])
+    imp_p.add_argument("--finger", default=None, choices=["thumb", "index", "middle", "ring", "little"])
+    imp_p.add_argument("--hood-id", default=None)
+    imp_p.add_argument("--led-mode", default=None, choices=["WHITE", "GREEN_525NM", "OFF"])
+    imp_p.add_argument("--ambient-light-lux", type=float, default=None)
+    imp_p.add_argument("--operator-id", default=None)
+    imp_p.add_argument("--notes", default=None)
 
     return parser
 
@@ -125,6 +142,26 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(res, indent=2))
         finally:
             st.close()
+        return 0
+
+    if args.cmd == "import-serial":
+        imp = import_serial_log(
+            log_path=args.log,
+            db_path=args.db,
+            subject_code=args.subject_code,
+            source_type=args.source_type,
+            consent_verified=bool(args.consent_verified),
+            mst_tone=args.mst_tone,
+            hand=args.hand,
+            finger=args.finger,
+            hood_id=args.hood_id,
+            led_mode=args.led_mode,
+            ambient_light_lux=args.ambient_light_lux,
+            operator_id=args.operator_id,
+            notes=args.notes,
+            session_id=args.session_id,
+        )
+        print(json.dumps(imp, indent=2))
         return 0
 
     return 1

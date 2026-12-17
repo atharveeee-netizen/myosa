@@ -35,6 +35,11 @@ class QcrtStorage:
                 mst_tone INTEGER,
                 hand TEXT,
                 finger TEXT,
+                hood_id TEXT,
+                led_mode TEXT,
+                ambient_light_lux REAL,
+                operator_id TEXT,
+                algo_version TEXT NOT NULL DEFAULT '1.0.0',
                 notes TEXT,
                 created_at TEXT NOT NULL
             );
@@ -107,6 +112,16 @@ class QcrtStorage:
             self._conn.execute("ALTER TABLE sessions ADD COLUMN hand TEXT")
         if "finger" not in existing_cols:
             self._conn.execute("ALTER TABLE sessions ADD COLUMN finger TEXT")
+        if "hood_id" not in existing_cols:
+            self._conn.execute("ALTER TABLE sessions ADD COLUMN hood_id TEXT")
+        if "led_mode" not in existing_cols:
+            self._conn.execute("ALTER TABLE sessions ADD COLUMN led_mode TEXT")
+        if "ambient_light_lux" not in existing_cols:
+            self._conn.execute("ALTER TABLE sessions ADD COLUMN ambient_light_lux REAL")
+        if "operator_id" not in existing_cols:
+            self._conn.execute("ALTER TABLE sessions ADD COLUMN operator_id TEXT")
+        if "algo_version" not in existing_cols:
+            self._conn.execute("ALTER TABLE sessions ADD COLUMN algo_version TEXT NOT NULL DEFAULT '1.0.0'")
         trial_cols = {
             r[1] for r in self._conn.execute("PRAGMA table_info(trials)").fetchall()
         }
@@ -137,15 +152,37 @@ class QcrtStorage:
         notes: Optional[str] = None,
         hand: Optional[str] = None,
         finger: Optional[str] = None,
+        hood_id: Optional[str] = None,
+        led_mode: Optional[str] = None,
+        ambient_light_lux: Optional[float] = None,
+        operator_id: Optional[str] = None,
+        algo_version: str = ALGO_VERSION,
     ) -> Dict[str, Any]:
         now = datetime.now(timezone.utc).isoformat()
         cur = self._conn.cursor()
         cur.execute(
             """
-            INSERT INTO sessions (subject_code, source_type, consent_verified, mst_tone, hand, finger, notes, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO sessions (
+                subject_code, source_type, consent_verified, mst_tone, hand, finger,
+                hood_id, led_mode, ambient_light_lux, operator_id, algo_version, notes, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (subject_code, source_type, 1 if consent_verified else 0, mst_tone, hand, finger, notes, now),
+            (
+                subject_code,
+                source_type,
+                1 if consent_verified else 0,
+                mst_tone,
+                hand,
+                finger,
+                hood_id,
+                led_mode,
+                ambient_light_lux,
+                operator_id,
+                algo_version,
+                notes,
+                now,
+            ),
         )
         self._conn.commit()
         assert cur.lastrowid is not None
@@ -164,6 +201,11 @@ class QcrtStorage:
             "mst_tone": row["mst_tone"],
             "hand": row["hand"],
             "finger": row["finger"],
+            "hood_id": row["hood_id"],
+            "led_mode": row["led_mode"],
+            "ambient_light_lux": float(row["ambient_light_lux"]) if row["ambient_light_lux"] is not None else None,
+            "operator_id": row["operator_id"],
+            "algo_version": row["algo_version"],
             "notes": row["notes"],
             "created_at": row["created_at"],
             "mandatory_disclaimer": MANDATORY_DISCLAIMER,

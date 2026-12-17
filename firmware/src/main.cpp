@@ -161,8 +161,26 @@ void acq_fsm_task(void* arg) {
 
         if (xSemaphoreTake(g_fsm_mutex, pdMS_TO_TICKS(15)) == pdTRUE) {
             const qcrt::FsmState prev_st = g_fsm.state();
+            const size_t prev_cnt = g_fsm.frame_count();
             const int64_t t_step_us = esp_timer_get_time();
             g_fsm.step();
+            const size_t cur_cnt = g_fsm.frame_count();
+            if (cur_cnt > prev_cnt && cur_cnt > 0u) {
+                const auto& fr = g_fsm.frames()[cur_cnt - 1u];
+                Serial.printf(
+                    "QCRT_FRAME,%lu,%lu,%llu,%.3f,%.2f,%u,%u,%u,%u,%u\n",
+                    static_cast<unsigned long>(g_fsm.trial_id()),
+                    static_cast<unsigned long>(fr.seq_no),
+                    static_cast<unsigned long long>(fr.timestamp_us),
+                    fr.pressure_hpa,
+                    fr.temp_c,
+                    static_cast<unsigned>(fr.rgbc[0]),
+                    static_cast<unsigned>(fr.rgbc[1]),
+                    static_cast<unsigned>(fr.rgbc[2]),
+                    static_cast<unsigned>(fr.rgbc[3]),
+                    static_cast<unsigned>(fr.flags)
+                );
+            }
             const qcrt::FsmState next_st = g_fsm.state();
             if (prev_st != qcrt::FsmState::RESULT && next_st == qcrt::FsmState::RESULT) {
                 const auto& r = g_fsm.last_result();
