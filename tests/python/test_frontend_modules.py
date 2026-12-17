@@ -182,3 +182,18 @@ def test_u09_subject_panel_and_no_hardcoded_subject() -> None:
         txt = js_file.read_text(encoding="utf-8")
         assert "SUBJECT_01" not in txt, f"Hardcoded subject found in {js_file}"
         assert "Active trial session" not in txt, f"Hardcoded session note found in {js_file}"
+
+
+def test_u10_records_table_filters_drawer_and_exports() -> None:
+    """U-10: Records uses clinical columns, date/quality filters, detail drawer, CSV + Advanced Parquet, zero gate/CRC KPIs."""
+    index_html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    for col in ("Time", "Subject", "Hand / Finger", "Refill time", "Range", "Quality"):
+        assert f">{col}<" in index_html, f"Missing Records column header: {col}"
+    assert 'id="records-date-filter"' in index_html
+    assert 'id="record-detail-drawer"' in index_html
+    assert 'id="record-drawer-svg"' in index_html
+    assert ">Advanced<" in index_html
+    assert 'id="export-parquet-btn"' in index_html
+    assert 'id="export-history-csv-btn"' in index_html
+    for removed_kpi in ("hist-crc-rate", "hist-pass-rate", "Frame Integrity", "Accepted Quality Rate"):
+        assert removed_kpi not in index_html, f"Removed KPI card still present: {removed_kpi}"

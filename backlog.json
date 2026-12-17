@@ -178,6 +178,7 @@
       "id": "U-09",
       "release": "R3",
       "status": "done",
+      "commit": "0e3450a",
       "title": "Subject panel: validated Subject ID, hand, finger, note, consent confirmation; remove hardcoded IDs",
       "fr_nfr": ["FR-24", "NFR-09"],
       "depends_on": ["U-08"],
@@ -186,7 +187,7 @@
     {
       "id": "U-10",
       "release": "R3",
-      "status": "ready",
+      "status": "done",
       "title": "Records view: Time, Subject, Hand/Finger, Refill time, Range, Quality; filters, detail drawer, CSV & Advanced Parquet export",
       "fr_nfr": ["FR-21", "FR-24"],
       "depends_on": ["U-09"],
