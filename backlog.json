@@ -6,7 +6,11 @@
       "id": "T-01",
       "release": "R0",
       "title": "Author canonical specs (docs/PRD.md, docs/TRD.md, LOOP.md, ADRs, OpenAPI v1.0) and synced .spec/",
-      "fr_nfr": ["FR-22", "FR-41", "FR-42"],
+      "fr_nfr": [
+        "FR-22",
+        "FR-41",
+        "FR-42"
+      ],
       "depends_on": [],
       "verify_cmd": "docs_sync"
     },
@@ -14,48 +18,102 @@
       "id": "T-02",
       "release": "R0",
       "title": "Implement zero-allocation C++17 core (DSP, dual bootstrap, 9 gates, 8-state FSM, BLE CRC codec)",
-      "fr_nfr": ["FR-01", "FR-02", "FR-03", "FR-04", "FR-05", "FR-06", "FR-07", "FR-08", "FR-09", "FR-11", "FR-12", "NFR-06", "NFR-07"],
-      "depends_on": ["T-01"],
+      "fr_nfr": [
+        "FR-01",
+        "FR-02",
+        "FR-03",
+        "FR-04",
+        "FR-05",
+        "FR-06",
+        "FR-07",
+        "FR-08",
+        "FR-09",
+        "FR-11",
+        "FR-12",
+        "NFR-06",
+        "NFR-07"
+      ],
+      "depends_on": [
+        "T-01"
+      ],
       "verify_cmd": "cpp_core"
     },
     {
       "id": "T-03",
       "release": "R0",
       "title": "Write PlatformIO ESP32 firmware & HAL (FreeRTOS tasks, I2C mutex, NimBLE control callbacks; compile-verified only)",
-      "fr_nfr": ["FR-10", "FR-13"],
-      "depends_on": ["T-02"],
+      "fr_nfr": [
+        "FR-10",
+        "FR-13"
+      ],
+      "depends_on": [
+        "T-02"
+      ],
       "verify_cmd": "firmware_check"
     },
     {
       "id": "T-04",
       "release": "R0",
       "title": "Implement Python ground-truth simulator, reference DSP, and C++ golden parity tests",
-      "fr_nfr": ["FR-30", "FR-31", "NFR-03", "NFR-08"],
-      "depends_on": ["T-02"],
+      "fr_nfr": [
+        "FR-30",
+        "FR-31",
+        "NFR-03",
+        "NFR-08"
+      ],
+      "depends_on": [
+        "T-02"
+      ],
       "verify_cmd": "python_sim"
     },
     {
       "id": "T-05",
       "release": "R0",
       "title": "Implement FastAPI gateway, SQLite persistence, BleDevice mock GATT, CRC dump recovery, and export",
-      "fr_nfr": ["FR-20", "FR-21", "FR-22", "FR-23", "FR-24", "FR-25", "NFR-09"],
-      "depends_on": ["T-04"],
+      "fr_nfr": [
+        "FR-20",
+        "FR-21",
+        "FR-22",
+        "FR-23",
+        "FR-24",
+        "FR-25",
+        "NFR-09"
+      ],
+      "depends_on": [
+        "T-04"
+      ],
       "verify_cmd": "python_gateway"
     },
     {
       "id": "T-06",
       "release": "R1",
       "title": "Implement HX711/TMP117 calibration CLI and Bland-Altman/ICC/mixed-effects/ablation analysis CLI",
-      "fr_nfr": ["FR-32", "FR-33"],
-      "depends_on": ["T-04"],
+      "fr_nfr": [
+        "FR-32",
+        "FR-33"
+      ],
+      "depends_on": [
+        "T-04"
+      ],
       "verify_cmd": "python_analysis"
     },
     {
       "id": "T-07",
       "release": "R0",
       "title": "Verify multi-seed NFR-01/02/04 benchmarks, 2-minute APSCON E2E demo, offline frontend, and traceability",
-      "fr_nfr": ["FR-40", "FR-41", "NFR-01", "NFR-02", "NFR-04", "NFR-05"],
-      "depends_on": ["T-03", "T-05", "T-06"],
+      "fr_nfr": [
+        "FR-40",
+        "FR-41",
+        "NFR-01",
+        "NFR-02",
+        "NFR-04",
+        "NFR-05"
+      ],
+      "depends_on": [
+        "T-03",
+        "T-05",
+        "T-06"
+      ],
       "verify_cmd": "full_suite"
     },
     {
@@ -63,8 +121,15 @@
       "release": "R2",
       "kind": "human_gate",
       "title": "Milestone M3 hardware bring-up on physical MYOSA Mini Kit (400 kHz I2C scan, confirm MPU6050 0x69 vs 0x68, GPIO4/OLED_RESET)",
-      "fr_nfr": ["FR-02", "FR-10", "FR-42", "NFR-03"],
-      "depends_on": ["T-03"],
+      "fr_nfr": [
+        "FR-02",
+        "FR-10",
+        "FR-42",
+        "NFR-03"
+      ],
+      "depends_on": [
+        "T-03"
+      ],
       "verify_cmd": "human_gate"
     },
     {
@@ -72,8 +137,12 @@
       "release": "R2",
       "kind": "human_gate",
       "title": "On-device ESP32 esp_timer_get_time() ANALYSE benchmark via Serial command 'b' (confirm <= 3.0 s)",
-      "fr_nfr": ["NFR-04"],
-      "depends_on": ["M3-01"],
+      "fr_nfr": [
+        "NFR-04"
+      ],
+      "depends_on": [
+        "M3-01"
+      ],
       "verify_cmd": "human_gate"
     },
     {
@@ -81,8 +150,15 @@
       "release": "R2",
       "kind": "human_gate",
       "title": "End-to-end live BLE GATT trial from BleDevice/bleak to physical ESP32 MYOSA hardware",
-      "fr_nfr": ["FR-11", "FR-20", "FR-23"],
-      "depends_on": ["M3-01", "T-05"],
+      "fr_nfr": [
+        "FR-11",
+        "FR-20",
+        "FR-23"
+      ],
+      "depends_on": [
+        "M3-01",
+        "T-05"
+      ],
       "verify_cmd": "human_gate"
     },
     {
@@ -90,8 +166,13 @@
       "release": "R1",
       "kind": "human_gate",
       "title": "Bench pneumatic calibration (HX711/BMP180) and sealed-chamber thermal-drift (TMP117) bench study",
-      "fr_nfr": ["FR-33"],
-      "depends_on": ["M3-01", "T-06"],
+      "fr_nfr": [
+        "FR-33"
+      ],
+      "depends_on": [
+        "M3-01",
+        "T-06"
+      ],
       "verify_cmd": "human_gate"
     },
     {
@@ -100,8 +181,12 @@
       "status": "done",
       "commit": "ad7754b",
       "title": "Copy lint: add test_ui_copy.py and scrub developer/competition tokens from frontend/",
-      "fr_nfr": ["FR-25"],
-      "depends_on": ["T-07"],
+      "fr_nfr": [
+        "FR-25"
+      ],
+      "depends_on": [
+        "T-07"
+      ],
       "verify_cmd": "ui_verify"
     },
     {
@@ -110,8 +195,12 @@
       "status": "done",
       "commit": "3d25dac",
       "title": "Restructure frontend into ES module architecture (css/app.css, js/{api,state,strings}.js, views/)",
-      "fr_nfr": ["FR-25"],
-      "depends_on": ["U-01"],
+      "fr_nfr": [
+        "FR-25"
+      ],
+      "depends_on": [
+        "U-01"
+      ],
       "verify_cmd": "ui_verify"
     },
     {
@@ -120,8 +209,12 @@
       "status": "done",
       "commit": "468b3ca",
       "title": "Design tokens + base clinical components in css/app.css and docs/UI.md",
-      "fr_nfr": ["FR-25"],
-      "depends_on": ["U-02"],
+      "fr_nfr": [
+        "FR-25"
+      ],
+      "depends_on": [
+        "U-02"
+      ],
       "verify_cmd": "ui_verify"
     },
     {
@@ -130,8 +223,12 @@
       "status": "done",
       "commit": "978076e",
       "title": "Navigation Measure, Records, Device, Help only; remove Analysis, Calibration, How It Works",
-      "fr_nfr": ["FR-25"],
-      "depends_on": ["U-03"],
+      "fr_nfr": [
+        "FR-25"
+      ],
+      "depends_on": [
+        "U-03"
+      ],
       "verify_cmd": "ui_verify"
     },
     {
@@ -140,8 +237,13 @@
       "status": "done",
       "commit": "d8d55bd",
       "title": "Backend hardware-first API: BLE default, --demo simulator gate, /device/scan, /trials/start, /trials/{id}/abort, WS events, OpenAPI",
-      "fr_nfr": ["FR-20", "FR-22"],
-      "depends_on": ["U-04"],
+      "fr_nfr": [
+        "FR-20",
+        "FR-22"
+      ],
+      "depends_on": [
+        "U-04"
+      ],
       "verify_cmd": "ui_verify"
     },
     {
@@ -150,8 +252,13 @@
       "status": "done",
       "commit": "299532c",
       "title": "BleDevice live streaming frames, abort, disconnect, and dump recovery with 4 mock-GATT tests",
-      "fr_nfr": ["FR-20", "FR-23"],
-      "depends_on": ["U-05"],
+      "fr_nfr": [
+        "FR-20",
+        "FR-23"
+      ],
+      "depends_on": [
+        "U-05"
+      ],
       "verify_cmd": "ui_verify"
     },
     {
@@ -160,8 +267,13 @@
       "status": "done",
       "commit": "17677e7",
       "title": "Remove /tools/bench and /tools/calibrate from normal app; add --service calibration screen under Device",
-      "fr_nfr": ["FR-32", "FR-33"],
-      "depends_on": ["U-06"],
+      "fr_nfr": [
+        "FR-32",
+        "FR-33"
+      ],
+      "depends_on": [
+        "U-06"
+      ],
       "verify_cmd": "ui_verify"
     },
     {
@@ -170,8 +282,13 @@
       "status": "done",
       "commit": "c8c1159",
       "title": "Measure screen with all 10 states, green target gauge, live chart, Result card, Details disclosure, and plain gate messages",
-      "fr_nfr": ["FR-08", "FR-25"],
-      "depends_on": ["U-07"],
+      "fr_nfr": [
+        "FR-08",
+        "FR-25"
+      ],
+      "depends_on": [
+        "U-07"
+      ],
       "verify_cmd": "ui_verify"
     },
     {
@@ -180,8 +297,13 @@
       "status": "done",
       "commit": "0e3450a",
       "title": "Subject panel: validated Subject ID, hand, finger, note, consent confirmation; remove hardcoded IDs",
-      "fr_nfr": ["FR-24", "NFR-09"],
-      "depends_on": ["U-08"],
+      "fr_nfr": [
+        "FR-24",
+        "NFR-09"
+      ],
+      "depends_on": [
+        "U-08"
+      ],
       "verify_cmd": "ui_verify"
     },
     {
@@ -190,8 +312,13 @@
       "status": "done",
       "commit": "57c73d8",
       "title": "Records view: Time, Subject, Hand/Finger, Refill time, Range, Quality; filters, detail drawer, CSV & Advanced Parquet export",
-      "fr_nfr": ["FR-21", "FR-24"],
-      "depends_on": ["U-09"],
+      "fr_nfr": [
+        "FR-21",
+        "FR-24"
+      ],
+      "depends_on": [
+        "U-09"
+      ],
       "verify_cmd": "ui_verify"
     },
     {
@@ -200,8 +327,12 @@
       "status": "done",
       "commit": "e1bf853",
       "title": "Device view: BLE scan, select, connect/disconnect, status chip, firmware version, last seen, slim connection footer",
-      "fr_nfr": ["FR-20"],
-      "depends_on": ["U-10"],
+      "fr_nfr": [
+        "FR-20"
+      ],
+      "depends_on": [
+        "U-10"
+      ],
       "verify_cmd": "ui_verify"
     },
     {
@@ -210,8 +341,12 @@
       "status": "done",
       "commit": "b47f3d8",
       "title": "Plain-language errors, empty states, friendly HTTP/WS error mapping, and automatic BLE reconnect loop",
-      "fr_nfr": ["FR-20"],
-      "depends_on": ["U-11"],
+      "fr_nfr": [
+        "FR-20"
+      ],
+      "depends_on": [
+        "U-11"
+      ],
       "verify_cmd": "ui_verify"
     },
     {
@@ -220,8 +355,12 @@
       "status": "done",
       "commit": "29da1c6",
       "title": "Hardware-first README, USER_GUIDE.md, DEPLOYMENT.md, CHANGELOG, and scripts/ui_screenshots.py (1280x800 & 768x1024)",
-      "fr_nfr": ["FR-42"],
-      "depends_on": ["U-12"],
+      "fr_nfr": [
+        "FR-42"
+      ],
+      "depends_on": [
+        "U-12"
+      ],
       "verify_cmd": "ui_verify"
     },
     {
@@ -230,8 +369,15 @@
       "status": "done",
       "commit": "4cea595",
       "title": "Algorithm freeze: add ALGO_VERSION to C++ core, result, config_hash, exports, API, and docs/ALGORITHM_FREEZE.md",
-      "fr_nfr": ["FR-12", "FR-22", "FR-24", "FR-31"],
-      "depends_on": ["U-13"],
+      "fr_nfr": [
+        "FR-12",
+        "FR-22",
+        "FR-24",
+        "FR-31"
+      ],
+      "depends_on": [
+        "U-13"
+      ],
       "verify_cmd": "full_suite"
     },
     {
@@ -240,8 +386,14 @@
       "status": "done",
       "commit": "c8c8636",
       "title": "Adversarial simulator scenarios (MST 9-10 low contrast, tremor, slow release, mid clipping, 3-frame burst, compounds) and per-MST CLI bench report",
-      "fr_nfr": ["FR-30", "NFR-01", "NFR-02"],
-      "depends_on": ["H-01"],
+      "fr_nfr": [
+        "FR-30",
+        "NFR-01",
+        "NFR-02"
+      ],
+      "depends_on": [
+        "H-01"
+      ],
       "verify_cmd": "full_suite"
     },
     {
@@ -250,8 +402,15 @@
       "status": "done",
       "commit": "7b2c521",
       "title": "Median-of-3 Hampel-style optical spike rejection before normalization in C++ core and Python reference DSP",
-      "fr_nfr": ["FR-06", "FR-31", "NFR-01", "NFR-06"],
-      "depends_on": ["H-02"],
+      "fr_nfr": [
+        "FR-06",
+        "FR-31",
+        "NFR-01",
+        "NFR-06"
+      ],
+      "depends_on": [
+        "H-02"
+      ],
       "verify_cmd": "full_suite"
     },
     {
@@ -262,8 +421,14 @@
       "human_gate": true,
       "human_gate_checklist": "docs/M3_BRINGUP_CHECKLIST.md",
       "title": "G7 contrast-to-noise option (g7_mode=absolute|cnr, default absolute) with ADR-005 and per-MST bench comparison",
-      "fr_nfr": ["FR-08", "FR-09", "FR-30"],
-      "depends_on": ["H-03"],
+      "fr_nfr": [
+        "FR-08",
+        "FR-09",
+        "FR-30"
+      ],
+      "depends_on": [
+        "H-03"
+      ],
       "verify_cmd": "full_suite"
     },
     {
@@ -272,8 +437,15 @@
       "status": "done",
       "commit": "cce008e",
       "title": "Deterministic quality_label (Good, Fair, Rejected) from provisional TRD rules, API, export, and UI label display",
-      "fr_nfr": ["FR-08", "FR-21", "FR-24", "FR-25"],
-      "depends_on": ["H-04"],
+      "fr_nfr": [
+        "FR-08",
+        "FR-21",
+        "FR-24",
+        "FR-25"
+      ],
+      "depends_on": [
+        "H-04"
+      ],
       "verify_cmd": "full_suite"
     },
     {
@@ -282,8 +454,13 @@
       "status": "done",
       "commit": "054bcd0",
       "title": "Session summary endpoint GET /api/v1/sessions/{id}/summary with OpenAPI v1.0 and contract tests",
-      "fr_nfr": ["FR-21", "FR-22"],
-      "depends_on": ["H-05"],
+      "fr_nfr": [
+        "FR-21",
+        "FR-22"
+      ],
+      "depends_on": [
+        "H-05"
+      ],
       "verify_cmd": "full_suite"
     },
     {
@@ -294,8 +471,14 @@
       "human_gate": true,
       "human_gate_checklist": "docs/M3_BRINGUP_CHECKLIST.md",
       "title": "On-device ESP32 esp_timer ANALYSE timing (analyse_us) over serial/result, gateway storage, and NFR-04 estimate label rule",
-      "fr_nfr": ["NFR-04", "FR-11", "FR-21"],
-      "depends_on": ["H-06"],
+      "fr_nfr": [
+        "NFR-04",
+        "FR-11",
+        "FR-21"
+      ],
+      "depends_on": [
+        "H-06"
+      ],
       "verify_cmd": "full_suite"
     },
     {
@@ -306,8 +489,14 @@
       "human_gate": true,
       "human_gate_checklist": "docs/M3_BRINGUP_CHECKLIST.md",
       "title": "Startup dark/offset self-check outside FSM with NVS storage and OK / Check hood device status (mock-HAL tests)",
-      "fr_nfr": ["FR-05", "FR-13", "FR-20"],
-      "depends_on": ["H-07"],
+      "fr_nfr": [
+        "FR-05",
+        "FR-13",
+        "FR-20"
+      ],
+      "depends_on": [
+        "H-07"
+      ],
       "verify_cmd": "full_suite"
     },
     {
@@ -316,8 +505,14 @@
       "status": "done",
       "commit": "4a82d4b",
       "title": "PlatformIO native test env running C++ core tests (pio test -e native) while keeping ESP32 compile job",
-      "fr_nfr": ["FR-40", "NFR-06", "NFR-07"],
-      "depends_on": ["H-08"],
+      "fr_nfr": [
+        "FR-40",
+        "NFR-06",
+        "NFR-07"
+      ],
+      "depends_on": [
+        "H-08"
+      ],
       "verify_cmd": "full_suite"
     },
     {
@@ -326,8 +521,16 @@
       "status": "done",
       "commit": "e7c8c26",
       "title": "Pilot data readiness: qcrt import-serial fallback, pilot session metadata fields, versioned export schema, DATA_DICTIONARY.md, PILOT_CHECKLIST.md",
-      "fr_nfr": ["FR-20", "FR-21", "FR-24", "FR-42", "NFR-09"],
-      "depends_on": ["H-09"],
+      "fr_nfr": [
+        "FR-20",
+        "FR-21",
+        "FR-24",
+        "FR-42",
+        "NFR-09"
+      ],
+      "depends_on": [
+        "H-09"
+      ],
       "verify_cmd": "full_suite"
     },
     {
@@ -336,8 +539,12 @@
       "status": "done",
       "commit": "4096f5a",
       "title": "Measurable optical mount specification in docs/HOOD_SPEC.md with EOI geometry and mentor open questions",
-      "fr_nfr": ["FR-42"],
-      "depends_on": ["H-10"],
+      "fr_nfr": [
+        "FR-42"
+      ],
+      "depends_on": [
+        "H-10"
+      ],
       "verify_cmd": "full_suite"
     },
     {
@@ -346,8 +553,14 @@
       "status": "done",
       "commit": "95cae0f",
       "title": "Update PRD, TRD, TRACE.md, ADRs, README status matrix, and CHANGELOG for hardware & pilot readiness",
-      "fr_nfr": ["FR-40", "FR-41", "FR-42"],
-      "depends_on": ["H-11"],
+      "fr_nfr": [
+        "FR-40",
+        "FR-41",
+        "FR-42"
+      ],
+      "depends_on": [
+        "H-11"
+      ],
       "verify_cmd": "full_suite"
     },
     {
@@ -356,8 +569,13 @@
       "status": "done",
       "commit": "acb53db",
       "title": "Remove hardcoded calibration rows; accept manual, paste, and CSV (>=5 rows across 1-6 N); save with timestamp/operator/device ID",
-      "fr_nfr": ["FR-33", "FR-21"],
-      "depends_on": ["H-12"],
+      "fr_nfr": [
+        "FR-33",
+        "FR-21"
+      ],
+      "depends_on": [
+        "H-12"
+      ],
       "verify_cmd": "full_suite"
     },
     {
@@ -366,8 +584,13 @@
       "status": "done",
       "commit": "13882a8",
       "title": "Remove static VIEW_META badges/tags; bind header chips dynamically to connection, trial state, and demo-only chip",
-      "fr_nfr": ["FR-22", "FR-25"],
-      "depends_on": ["X-01"],
+      "fr_nfr": [
+        "FR-22",
+        "FR-25"
+      ],
+      "depends_on": [
+        "X-01"
+      ],
       "verify_cmd": "full_suite"
     },
     {
@@ -376,8 +599,13 @@
       "status": "done",
       "commit": "99238e7",
       "title": "Keep pressure gauge, countdown, instruction, 6-step guide, and result card visible without scrolling at 1280x800 and 768x1024",
-      "fr_nfr": ["FR-01", "FR-03"],
-      "depends_on": ["X-02"],
+      "fr_nfr": [
+        "FR-01",
+        "FR-03"
+      ],
+      "depends_on": [
+        "X-02"
+      ],
       "verify_cmd": "full_suite"
     },
     {
@@ -386,8 +614,14 @@
       "status": "done",
       "commit": "01a1d7c",
       "title": "Return incomplete status without evaluating on dropped dump/frames; replace private bleak _backend/_acquire_mtu with client.mtu_size",
-      "fr_nfr": ["FR-11", "FR-20", "FR-23"],
-      "depends_on": ["X-03"],
+      "fr_nfr": [
+        "FR-11",
+        "FR-20",
+        "FR-23"
+      ],
+      "depends_on": [
+        "X-03"
+      ],
       "verify_cmd": "full_suite"
     },
     {
@@ -396,8 +630,15 @@
       "status": "done",
       "commit": "68ebaec",
       "title": "Check device vs host result agreement (t90<=0.05s, gate mask, ALGO_VERSION), mark needs review on mismatch, document in TRD",
-      "fr_nfr": ["FR-06", "FR-08", "FR-12", "FR-21"],
-      "depends_on": ["X-04"],
+      "fr_nfr": [
+        "FR-06",
+        "FR-08",
+        "FR-12",
+        "FR-21"
+      ],
+      "depends_on": [
+        "X-04"
+      ],
       "verify_cmd": "full_suite"
     },
     {
@@ -406,26 +647,42 @@
       "status": "done",
       "commit": "b4225b8",
       "title": "Remove fsm.step() fallback for analyse_us; gate QCRT_FRAME serial output behind QCRT_SERIAL_LOG in esp32_myosa_serial out of mutex path",
-      "fr_nfr": ["FR-02", "NFR-03", "NFR-04"],
-      "depends_on": ["X-05"],
+      "fr_nfr": [
+        "FR-02",
+        "NFR-03",
+        "NFR-04"
+      ],
+      "depends_on": [
+        "X-05"
+      ],
       "verify_cmd": "full_suite"
     },
     {
       "id": "X-07",
       "release": "R5",
-      "status": "ready",
+      "status": "done",
       "title": "Gate editable settings behind --service, show read-only summary in normal mode, lock changes once session has trials, log config_hash history",
-      "fr_nfr": ["FR-12", "FR-21"],
-      "depends_on": ["X-06"],
-      "verify_cmd": "full_suite"
+      "fr_nfr": [
+        "FR-12",
+        "FR-21"
+      ],
+      "depends_on": [
+        "X-06"
+      ],
+      "verify_cmd": "full_suite",
+      "commit": "7950326"
     },
     {
       "id": "X-08",
       "release": "R5",
       "status": "ready",
       "title": "Regenerate docs/screens screenshots for every state in demo and mock hardware modes showing Good/Fair/Rejected labels; update UI_REPORT.md",
-      "fr_nfr": ["FR-42"],
-      "depends_on": ["X-07"],
+      "fr_nfr": [
+        "FR-42"
+      ],
+      "depends_on": [
+        "X-07"
+      ],
       "verify_cmd": "full_suite"
     },
     {
@@ -433,8 +690,16 @@
       "release": "R5",
       "status": "ready",
       "title": "Add hardware-first E2E test over mock GATT transport: scan, connect, start, WS frames, result, save, Records, CSV export",
-      "fr_nfr": ["FR-20", "FR-21", "FR-22", "FR-23", "FR-24"],
-      "depends_on": ["X-08"],
+      "fr_nfr": [
+        "FR-20",
+        "FR-21",
+        "FR-22",
+        "FR-23",
+        "FR-24"
+      ],
+      "depends_on": [
+        "X-08"
+      ],
       "verify_cmd": "full_suite"
     },
     {
@@ -442,8 +707,12 @@
       "release": "R5",
       "status": "ready",
       "title": "Add Playwright browser smoke tests and make ui-test target: console errors, demo banner, disclaimer, above-fold checks, keyboard, axe-core",
-      "fr_nfr": ["FR-40"],
-      "depends_on": ["X-09"],
+      "fr_nfr": [
+        "FR-40"
+      ],
+      "depends_on": [
+        "X-09"
+      ],
       "verify_cmd": "full_suite"
     },
     {
@@ -451,8 +720,13 @@
       "release": "R5",
       "status": "ready",
       "title": "Rename CI demo step, isolate competition content in docs/competition/, update README status matrix, TRACE.md, CHANGELOG, and KNOWN_LIMITATIONS.md",
-      "fr_nfr": ["FR-40", "FR-42"],
-      "depends_on": ["X-10"],
+      "fr_nfr": [
+        "FR-40",
+        "FR-42"
+      ],
+      "depends_on": [
+        "X-10"
+      ],
       "verify_cmd": "full_suite"
     }
   ]

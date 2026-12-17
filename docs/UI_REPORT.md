@@ -20,6 +20,7 @@
 | `U-11` | `e1bf853` | Built **Device** scan/select/connect/disconnect workflow displaying connection status chip, firmware version, last seen, and slim connection-only + disclaimer footer. |
 | `U-12` | `b47f3d8` | Added `friendlyError()` mapping (never surfacing HTTP status codes, raw data, or stack traces), plain-language empty states (`"Nothing recorded yet"`), and WebSocket + BLE automatic reconnect loop. |
 | `U-13` | `29da1c6` | Published hardware-first `README.md`, `docs/USER_GUIDE.md`, `docs/DEPLOYMENT.md` (Windows laptop + Raspberry Pi), `CHANGELOG.md`, and `scripts/ui_screenshots.py`. |
+| `X-08` | pending | Regenerated all `docs/screens/` for both demo and hardware (mock transport) modes; confirmed quality labels show Good, Fair, or Rejected. |
 
 ## 2. Generated UI Screenshots (`docs/screens/`)
 
