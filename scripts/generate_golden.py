@@ -18,7 +18,6 @@ from qcrt.simulator import SimScenario, simulate_trial
 
 def generate_and_verify(out_dir: Path | None = None) -> dict:
     bridge = CppCoreBridge()
-    cfg = QcrtConfig()
     cases = [
         ("nominal_tau_1_5_mst4", SimScenario(true_tau_s=1.5, mst_tone=4, seed=101)),
         ("fast_tau_1_0_mst2", SimScenario(true_tau_s=1.0, mst_tone=2, seed=102)),

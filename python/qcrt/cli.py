@@ -54,6 +54,12 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.cmd == "serve":
+        if args.host not in ("127.0.0.1", "localhost", "::1"):
+            print(
+                f"[SECURITY WARNING] Binding unauthenticated qCRT gateway to non-loopback host '{args.host}'. "
+                "This server has no authentication; bind to 127.0.0.1 or place behind an authenticated TLS reverse proxy.",
+                file=sys.stderr,
+            )
         app = create_app(args.db)
         uvicorn.run(app, host=args.host, port=args.port)
         return 0

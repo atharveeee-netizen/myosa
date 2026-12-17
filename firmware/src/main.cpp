@@ -1,24 +1,235 @@
 #include "qcrt/fsm.hpp"
+#include "qcrt/protocol.hpp"
 #include "qcrt/types.hpp"
 
 #ifdef ARDUINO
 #include <Arduino.h>
+#include <cmath>
+#include <esp_timer.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+#include <freertos/task.h>
 #include "myosa_hal.hpp"
 
-static qcrt::MyosaHal g_hal;
-static qcrt::TrialFsm g_fsm;
+namespace {
+qcrt::MyosaHal g_hal;
+qcrt::TrialFsm g_fsm;
+qcrt::Config g_cfg{};
+SemaphoreHandle_t g_fsm_mutex = nullptr;
+volatile bool g_dump_requested = false;
+volatile uint32_t g_dump_trial_id = 0;
+
+class M3SynthHal final : public qcrt::Hal {
+public:
+    uint64_t clock_us() override { return synthetic_us_; }
+    void step_clock() { synthetic_us_ += 27778ull; }
+    bool read_optical_rgbc(uint16_t out_rgbc[qcrt::NUM_CHANNELS], bool& out_valid) override {
+        out_valid = true;
+        const float t_s = static_cast<float>(synthetic_us_ - start_us_) * 1e-6f;
+        const float dark[4] = {18.0f, 22.0f, 15.0f, 35.0f};
+        if (!led_on_) {
+            for (int k = 0; k < 4; ++k) out_rgbc[k] = static_cast<uint16_t>(dark[k]);
+            return true;
+        }
+        const float base[4] = {2100.0f, 2600.0f, 1650.0f, 4400.0f};
+        const float blanch[4] = {780.0f, 1280.0f, 540.0f, 1850.0f};
+        const float t_hold = 2.2f;
+        const float t_rel = 7.3f;
+        float frac = 0.0f;
+        if (t_s >= t_hold && t_s < t_rel) frac = 1.0f - std::exp(-(t_s - t_hold) / 0.8f);
+        else if (t_s >= t_rel) frac = std::exp(-(t_s - t_rel) / 1.8f);
+        for (int k = 0; k < 4; ++k) out_rgbc[k] = static_cast<uint16_t>(dark[k] + base[k] + frac * blanch[k]);
+        return true;
+    }
+    bool read_pressure_temp(float& out_p, float& out_t, bool& out_fresh) override {
+        out_fresh = true;
+        out_t = 28.5f;
+        const float t_s = static_cast<float>(synthetic_us_ - start_us_) * 1e-6f;
+        const float target_hpa = 4.2f / 0.071f;
+        float g_hpa = 1.5f;
+        if (t_s >= 2.15f && t_s < 7.3f) g_hpa = target_hpa;
+        else if (t_s >= 7.3f && t_s < 7.38f) g_hpa = 0.25f * target_hpa;
+        out_p = 1013.25f + g_hpa;
+        return true;
+    }
+    bool read_imu(float out_a[3], float out_g[3]) override {
+        out_a[0] = 0.0f; out_a[1] = 0.0f; out_a[2] = 1.0f;
+        out_g[0] = 0.0f; out_g[1] = 0.0f; out_g[2] = 0.0f;
+        return true;
+    }
+    void set_led(qcrt::LedMode, bool on) override { led_on_ = on; }
+    bool button_pressed_edge() override {
+        const bool p = pending_;
+        pending_ = false;
+        return p;
+    }
+    void oled_update(qcrt::FsmState, float, float, float, const qcrt::TrialResult*) override {}
+    void ble_notify_state(const uint8_t*, size_t) override {}
+    void ble_notify_frame(const uint8_t*, size_t) override {}
+    void ble_notify_result(const uint8_t*, size_t) override {}
+
+    void trigger() { pending_ = true; start_us_ = static_cast<uint64_t>(esp_timer_get_time()); synthetic_us_ = start_us_; }
+
+private:
+    uint64_t start_us_ = 0;
+    uint64_t synthetic_us_ = 0;
+    bool led_on_ = false;
+    bool pending_ = false;
+};
+
+void run_m3_analyse_benchmark() {
+    if (!g_fsm_mutex || xSemaphoreTake(g_fsm_mutex, pdMS_TO_TICKS(100)) != pdTRUE) return;
+    M3SynthHal synth;
+    g_fsm.init(g_cfg, &synth);
+    synth.trigger();
+    int64_t t_step0 = 0;
+    float analyse_hw_ms = 0.0f;
+    for (int i = 0; i < 900; ++i) {
+        const qcrt::FsmState prev_state = g_fsm.state();
+        t_step0 = esp_timer_get_time();
+        g_fsm.step();
+        const qcrt::FsmState next_state = g_fsm.state();
+        if (prev_state != qcrt::FsmState::RESULT && next_state == qcrt::FsmState::RESULT) {
+            analyse_hw_ms = static_cast<float>(esp_timer_get_time() - t_step0) * 1e-3f;
+            break;
+        }
+        synth.step_clock();
+    }
+    const auto& r = g_fsm.last_result();
+    Serial.printf(
+        "[M3_BENCH] passed=%d esp32_analyse_ms=%.2f t90_optical=%.3f fit_CI=[%.3f,%.3f]\n",
+        r.passed ? 1 : 0, analyse_hw_ms, r.t90_optical_s, r.fit_ci_low_s, r.fit_ci_high_s
+    );
+    g_fsm.init(g_cfg, &g_hal);
+    xSemaphoreGive(g_fsm_mutex);
+}
+
+void acq_fsm_task(void* arg) {
+    (void)arg;
+    TickType_t last_wake = xTaskGetTickCount();
+    const TickType_t period_ticks = pdMS_TO_TICKS(28);  // ~36 Hz optical/FSM cadence
+
+    for (;;) {
+        vTaskDelayUntil(&last_wake, period_ticks);
+        qcrt::ControlCommand cmd{};
+        while (g_hal.pop_control_command(cmd)) {
+            if (xSemaphoreTake(g_fsm_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
+                switch (cmd.opcode) {
+                    case qcrt::BleOpcode::START:
+                        if (g_fsm.state() == qcrt::FsmState::RESULT) {
+                            g_fsm.abort_trial();
+                        }
+                        if (g_fsm.state() == qcrt::FsmState::IDLE) {
+                            const uint32_t next_id = (cmd.trial_id > 0) ? cmd.trial_id : (g_fsm.trial_id() + 1u);
+                            g_fsm.start_trial(next_id);
+                        }
+                        break;
+                    case qcrt::BleOpcode::ABORT:
+                        g_fsm.abort_trial();
+                        break;
+                    case qcrt::BleOpcode::SET_CONFIG:
+                        if (cmd.has_config_payload && g_fsm.state() == qcrt::FsmState::IDLE) {
+                            g_cfg.hold_duration_s = cmd.hold_duration_s;
+                            g_cfg.record_duration_s = cmd.record_duration_s;
+                            g_cfg.led_mode = cmd.led_mode;
+                            g_cfg.ci_method = cmd.ci_method;
+                            g_cfg.enable_g9_cold_hands = cmd.enable_g9_cold_hands;
+                            if (qcrt::validate_config(g_cfg)) {
+                                g_fsm.set_config(g_cfg);
+                            }
+                        }
+                        break;
+                    case qcrt::BleOpcode::REQUEST_DUMP:
+                        g_dump_trial_id = cmd.trial_id;
+                        g_dump_requested = true;
+                        break;
+                    default:
+                        break;
+                }
+                xSemaphoreGive(g_fsm_mutex);
+            }
+        }
+
+        if (xSemaphoreTake(g_fsm_mutex, pdMS_TO_TICKS(15)) == pdTRUE) {
+            g_fsm.step();
+            xSemaphoreGive(g_fsm_mutex);
+        }
+    }
+}
+
+void oled_task(void* arg) {
+    (void)arg;
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(150));
+        if (xSemaphoreTake(g_fsm_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
+            const qcrt::FsmState st = g_fsm.state();
+            const float force_n = g_fsm.live_force_n();
+            const qcrt::TrialResult res_copy = g_fsm.last_result();
+            xSemaphoreGive(g_fsm_mutex);
+
+            if (st != qcrt::FsmState::RECORD) {  // FR-10: strict silent OLED during RECORD
+                const qcrt::TrialResult* ptr = (st == qcrt::FsmState::RESULT) ? &res_copy : nullptr;
+                g_hal.oled_update(st, force_n, g_cfg.force_min_n, g_cfg.force_max_n, ptr);
+            }
+        }
+    }
+}
+
+void ble_task(void* arg) {
+    (void)arg;
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(25));
+        if (g_dump_requested && g_hal.ble_is_connected()) {
+            g_dump_requested = false;
+            if (xSemaphoreTake(g_fsm_mutex, pdMS_TO_TICKS(30)) == pdTRUE) {
+                const uint32_t tid = (g_dump_trial_id > 0) ? g_dump_trial_id : g_fsm.trial_id();
+                const size_t total_frames = g_fsm.frame_count();
+                const qcrt::SensorFrame* frames = g_fsm.frames();
+                const uint16_t per_chunk = static_cast<uint16_t>(qcrt::DUMP_MAX_FRAMES_PER_CHUNK);
+                const uint16_t total_chunks = static_cast<uint16_t>(
+                    (total_frames + per_chunk - 1u) / per_chunk
+                );
+                uint8_t chunk_buf[160];
+                for (uint16_t c_idx = 0; c_idx < total_chunks; ++c_idx) {
+                    const size_t offset = static_cast<size_t>(c_idx) * per_chunk;
+                    const uint16_t cnt = static_cast<uint16_t>(
+                        ((total_frames - offset) < per_chunk) ? (total_frames - offset) : per_chunk
+                    );
+                    const size_t n = qcrt::encode_dump_chunk(
+                        tid, c_idx, total_chunks, frames + offset, cnt, chunk_buf, sizeof(chunk_buf)
+                    );
+                    if (n > 0) {
+                        g_hal.ble_notify_dump_chunk(chunk_buf, n);
+                        vTaskDelay(pdMS_TO_TICKS(12));
+                    }
+                }
+                xSemaphoreGive(g_fsm_mutex);
+            }
+        }
+    }
+}
+}  // namespace
 
 void setup() {
     Serial.begin(115200);
-    qcrt::Config cfg{};
-    g_hal.begin(cfg);
-    g_fsm.init(cfg, &g_hal);
+    g_fsm_mutex = xSemaphoreCreateMutex();
+    g_hal.begin(g_cfg);
+    g_fsm.init(g_cfg, &g_hal);
     Serial.println(qcrt::MANDATORY_DISCLAIMER);
+
+    xTaskCreatePinnedToCore(acq_fsm_task, "qcrt_acq_fsm", 4096, nullptr, 3, nullptr, 1);
+    xTaskCreatePinnedToCore(oled_task, "qcrt_oled", 3072, nullptr, 1, nullptr, 0);
+    xTaskCreatePinnedToCore(ble_task, "qcrt_ble", 3072, nullptr, 2, nullptr, 0);
 }
 
 void loop() {
-    g_fsm.step();
-    delay(1);
+    if (Serial.available() > 0) {
+        const int ch = Serial.read();
+        if (ch == 'b' || ch == 'B') {
+            run_m3_analyse_benchmark();
+        }
+    }
+    vTaskDelay(pdMS_TO_TICKS(100));
 }
 
 #else

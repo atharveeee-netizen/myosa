@@ -18,7 +18,7 @@
 - [ ] Scan at `100 kHz` first and confirm ACKs at:
   - `0x39` (APDS9960 RGBC; IDs `0xAB`, `0x9C`, `0xA8`, or `0x9E`)
   - `0x77` (BMP180 Barometer; chip ID `0x55`)
-  - `0x69` (MPU6050 IMU on MYOSA `AccelAndGyro`, or `0x68` fallback)
+  - `0x69` (MPU6050 IMU on MYOSA `AccelAndGyro`; changed from EOI Proposal Table 2 `0x68` and **unverified until kit arrives at M3**, with `0x68` runtime fallback)
   - `0x3C` (SSD1306 OLED)
 - [ ] Switch bus to `400 kHz` (`Wire.setClock(400000)`), run 1,000 back-to-back multi-sensor reads, and verify `0` NACKs.
 - [ ] Measure total I2C transaction time per 36 Hz frame and confirm `<= 3.0 ms`.

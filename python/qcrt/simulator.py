@@ -43,21 +43,25 @@ class SimScenario:
 
 
 def _skin_tone_optical_profile(mst_tone: int, led_mode: str) -> Tuple[Dict[str, float], Dict[str, float]]:
-    """Model per-channel reflectance baseline and blanch contrast across MST 1..10 and LED mode."""
+    """Model per-channel reflectance baseline and blanch contrast across MST 1..10 and LED mode.
+
+    On lighter skin (MST 1..6), broadband Clear (C) dominates contrast; on mid-dark skin (MST 7..9),
+    epidermal melanin strongly attenuates short/broadband flux so Green (G) leads; on very dark skin
+    (MST 10), Red (R) retains higher deep dermal blanch contrast than attenuated C/B/G (Finding F2).
+    """
     tone_clamped = max(1, min(10, int(mst_tone)))
-    # Higher MST tone increases melanin absorption -> stronger reduction in B/G, gentler in R
     melanin_factor = (tone_clamped - 1) / 9.0
     base = {
-        "R": 2400.0 * (1.0 - 0.30 * melanin_factor),
-        "G": 2900.0 * (1.0 - 0.50 * melanin_factor),
-        "B": 1900.0 * (1.0 - 0.62 * melanin_factor),
-        "C": 4800.0 * (1.0 - 0.44 * melanin_factor),
+        "R": 2500.0 * (1.0 - 0.22 * melanin_factor),
+        "G": 2900.0 * (1.0 - 0.44 * melanin_factor),
+        "B": 1900.0 * (1.0 - 0.68 * melanin_factor),
+        "C": 4800.0 * (1.0 - 0.52 * melanin_factor),
     }
     blanch = {
-        "R": 850.0 * (1.0 - 0.22 * melanin_factor),
-        "G": 1450.0 * (1.0 - 0.42 * melanin_factor),
-        "B": 620.0 * (1.0 - 0.55 * melanin_factor),
-        "C": 2100.0 * (1.0 - 0.38 * melanin_factor),
+        "R": 1120.0 * (1.0 - 0.08 * melanin_factor),
+        "G": 1480.0 * (1.0 - 0.34 * melanin_factor),
+        "B": 620.0 * (1.0 - 0.68 * melanin_factor),
+        "C": 2100.0 * (1.0 - 0.72 * (melanin_factor ** 1.15)),
     }
     if led_mode == "GREEN_525NM":
         # Finding F3: 525 nm green LED starves R and B channels
@@ -117,7 +121,6 @@ def simulate_trial(
     rec_n = int(round(scenario.record_duration_s * fs))
     post_dark_n = cfg.dark_frame_count
 
-    total_n = pre_dark_n + base_led_n + press_n + hold_n + release_frames + rec_n + post_dark_n
     # Correlated AR(1) optical drift per channel (Finding F5)
     ar_state = np.zeros(4, dtype=np.float64)
 
@@ -160,12 +163,15 @@ def simulate_trial(
                 noise = rng.normal(0.0, scenario.read_noise_counts)
                 cnt = mean_cnt + noise
             else:
+                # Superficial glare leakage adds unmodulated DC flux and slightly damps dermal modulation
                 glare = scenario.glare_leak_frac * 3500.0
-                signal = dark_counts[ch] + base_opt[ch] + blanch_frac * blanch_opt[ch] + glare
+                mod_scale = max(0.25, 1.0 - 0.45 * scenario.glare_leak_frac)
+                signal = dark_counts[ch] + base_opt[ch] + (blanch_frac * blanch_opt[ch] * mod_scale) + glare
                 sigma_ar = scenario.drift_ar_sigma_frac * max(blanch_opt[ch], 50.0)
                 ar_state[idx] = scenario.drift_ar_rho * ar_state[idx] + rng.normal(0.0, sigma_ar)
                 shot_std = scenario.shot_noise_scale * math.sqrt(max(signal, 1.0))
-                cnt = signal + ar_state[idx] + rng.normal(0.0, shot_std + scenario.read_noise_counts)
+                glare_jitter = scenario.glare_leak_frac * 95.0
+                cnt = signal + ar_state[idx] + rng.normal(0.0, shot_std + scenario.read_noise_counts + glare_jitter)
                 if fault == "G6":
                     cnt = 8800.0  # saturates >= 80% of 9225 FS
             rgbc_vals[ch.lower()] = int(np.clip(round(cnt), 0, 65535))

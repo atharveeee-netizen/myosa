@@ -1,9 +1,21 @@
 #pragma once
 
-#include "qcrt/hal.hpp"
 #include "qcrt/config.hpp"
+#include "qcrt/hal.hpp"
+#include "qcrt/protocol.hpp"
 
 namespace qcrt {
+
+struct ControlCommand {
+    BleOpcode opcode = BleOpcode::PING;
+    uint32_t trial_id = 0;
+    float hold_duration_s = 5.0f;
+    float record_duration_s = 10.0f;
+    LedMode led_mode = LedMode::WHITE;
+    CiMethod ci_method = CiMethod::MOVING_BLOCK;
+    bool enable_g9_cold_hands = false;
+    bool has_config_payload = false;
+};
 
 class MyosaHal final : public Hal {
 public:
@@ -27,6 +39,13 @@ public:
     void ble_notify_state(const uint8_t* payload, size_t len) override;
     void ble_notify_frame(const uint8_t* payload, size_t len) override;
     void ble_notify_result(const uint8_t* payload, size_t len) override;
+    void ble_notify_dump_chunk(const uint8_t* payload, size_t len);
+
+    bool pop_control_command(ControlCommand& out_cmd);
+    bool ble_is_connected() const;
+    uint16_t ble_mtu() const;
+    bool lock_i2c(uint32_t timeout_ms = 20);
+    void unlock_i2c();
 
 private:
     enum class BmpStage : uint8_t { IDLE = 0, WAIT_TEMP = 1, WAIT_PRESS = 2 };

@@ -306,6 +306,62 @@ void test_fr11_crc_and_frame_packet_roundtrip() {
     // Corrupt bit -> CRC fails
     buf[10] ^= 0x01u;
     assert(!qcrt::decode_frame_packet(buf, n, tid, dec));
+    assert(!qcrt::decode_frame_packet(buf, 4, tid, dec));
+
+    // Chunked dump encode + decode validation
+    uint8_t chunk[256];
+    const size_t cn = qcrt::encode_dump_chunk(777u, 0, 1, &f, 1, chunk, sizeof(chunk));
+    assert(cn == qcrt::DUMP_CHUNK_HEADER_BYTES + 26u + 2u);
+    assert(qcrt::encode_dump_chunk(777u, 0, 1, &f, 1, chunk, 10) == 0);
+}
+
+void test_nfr07_edge_branches_and_dump_helpers() {
+    // Exercise types/config validation error branches and FSM/protocol edge paths for NFR-07 coverage
+    assert(std::strcmp(qcrt::state_name(qcrt::FsmState::ANALYSE), "ANALYSE") == 0);
+    assert(std::strcmp(qcrt::state_name(static_cast<qcrt::FsmState>(99)), "UNKNOWN") == 0);
+    for (uint8_t g = 1; g <= 9; ++g) {
+        assert(qcrt::gate_name(g)[0] == 'G');
+    }
+    assert(std::strcmp(qcrt::gate_name(0), "NONE") == 0);
+    assert(qcrt::first_failed_gate(0) == 0);
+    assert(qcrt::first_failed_gate(qcrt::GATE_G4_MOTION) == 4);
+    assert(std::strcmp(qcrt::channel_name(qcrt::ChannelId::R), "R") == 0);
+    assert(std::strcmp(qcrt::channel_name(qcrt::ChannelId::G), "G") == 0);
+    assert(std::strcmp(qcrt::channel_name(qcrt::ChannelId::B), "B") == 0);
+    assert(std::strcmp(qcrt::channel_name(qcrt::ChannelId::NONE), "NONE") == 0);
+
+    qcrt::Config bad{};
+    bad.piston_area_cm2 = 0.0f;
+    assert(!qcrt::validate_config(bad));
+    bad = qcrt::Config{};
+    bad.force_max_n = 2.0f;
+    assert(!qcrt::validate_config(bad));
+    bad = qcrt::Config{};
+    bad.hold_duration_s = 0.5f;
+    assert(!qcrt::validate_config(bad));
+    bad = qcrt::Config{};
+    bad.integration_cycles = 0;
+    assert(!qcrt::validate_config(bad));
+    bad = qcrt::Config{};
+    bad.bootstrap_iterations = 999;
+    assert(!qcrt::validate_config(bad));
+    bad = qcrt::Config{};
+    bad.bootstrap_block_len = 0;
+    assert(!qcrt::validate_config(bad));
+
+    // Residual bootstrap CI branch + Green 525 nm primary selection
+    qcrt::Config cfg_res{};
+    cfg_res.ci_method = qcrt::CiMethod::RESIDUAL;
+    cfg_res.led_mode = qcrt::LedMode::GREEN_525NM;
+    auto st = make_nominal_trial(1.8f, 4.2f, 5.0f);
+    qcrt::TrialResult res{};
+    qcrt::evaluate_trial(55, cfg_res, st.frames, st.count, st.win, res);
+    assert(res.passed);
+    assert(res.fit_ci_low_s > 0.0f);
+
+    // Invalid frame count early exit
+    qcrt::evaluate_trial(56, cfg_res, st.frames, 5, st.win, res);
+    assert(!res.passed);
 }
 
 }  // namespace
@@ -314,6 +370,7 @@ int main() {
     test_fr01_to_fr09_nominal_and_gates();
     test_fr01_fsm_hal_and_oled_silent_in_record();
     test_fr11_crc_and_frame_packet_roundtrip();
+    test_nfr07_edge_branches_and_dump_helpers();
     std::printf("[PASS] All C++ core tests passed.\n");
     return 0;
 }

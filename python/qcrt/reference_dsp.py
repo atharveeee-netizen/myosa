@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List
 
 import numpy as np
 from scipy.optimize import least_squares
@@ -119,7 +119,6 @@ def evaluate_trial_reference(
         if gauge_p[i] < 0.5 * p_hold_mean:
             coarse_idx = i
             break
-    t0_coarse_s = float(frame_times[coarse_idx])
     opt_c = np.array([max(0.0, f["c"] - dark_mean["C"]) for f in frames], dtype=np.float64)
     t0_idx = coarse_idx
     if coarse_idx + 2 < rec_e:

@@ -5,7 +5,29 @@ from __future__ import annotations
 import struct
 from typing import Any, Dict, List, Tuple
 
-from .constants import PROTOCOL_VERSION
+from .constants import CI_METHOD_TO_INT, LED_MODE_TO_INT, PROTOCOL_VERSION, QcrtConfig
+
+BLE_SVC_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b"
+BLE_CHAR_CONTROL_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914c"
+BLE_CHAR_STATE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914d"
+BLE_CHAR_FRAME_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914e"
+BLE_CHAR_RESULT_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914f"
+BLE_CHAR_DUMP_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c3319150"
+BLE_CHAR_DEVINFO_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c3319151"
+
+BLE_OP_START = 0x01
+BLE_OP_ABORT = 0x02
+BLE_OP_SET_CONFIG = 0x03
+BLE_OP_REQUEST_DUMP = 0x04
+BLE_OP_PING = 0x05
+
+STATE_PACKET_FMT = "<BBIIIfHHH"
+STATE_PACKET_BYTES = struct.calcsize(STATE_PACKET_FMT)
+assert STATE_PACKET_BYTES == 24
+
+CONTROL_PACKET_FMT = "<BBIffBBBBH"
+CONTROL_PACKET_BYTES = struct.calcsize(CONTROL_PACKET_FMT)
+assert CONTROL_PACKET_BYTES == 20
 
 FRAME_PACKET_FMT = "<BBIIQfHHHHhHH"
 FRAME_PACKET_BYTES = struct.calcsize(FRAME_PACKET_FMT)
@@ -160,3 +182,45 @@ def detect_sequence_gaps(seq_numbers: List[int]) -> List[int]:
     seen = set(seq_numbers)
     lo, hi = min(seq_numbers), max(seq_numbers)
     return [s for s in range(lo, hi + 1) if s not in seen]
+
+
+def encode_control_packet(
+    opcode: int,
+    trial_id: int = 0,
+    cfg: QcrtConfig | None = None,
+) -> bytes:
+    """Encode a 20-byte CRC-protected BLE CONTROL write packet matching MyosaHal."""
+    c = cfg or QcrtConfig()
+    body = struct.pack(
+        "<BBIffBBBB",
+        PROTOCOL_VERSION,
+        int(opcode),
+        int(trial_id),
+        float(c.hold_duration_s),
+        float(c.record_duration_s),
+        int(LED_MODE_TO_INT[c.led_mode]),
+        int(CI_METHOD_TO_INT[c.ci_method]),
+        1 if c.enable_g9_cold_hands else 0,
+        0,
+    )
+    return body + struct.pack("<H", crc16_ccitt(body))
+
+
+def decode_state_packet(packet: bytes) -> Dict[str, Any]:
+    if len(packet) != STATE_PACKET_BYTES:
+        raise ValueError(f"Expected {STATE_PACKET_BYTES} state bytes, got {len(packet)}")
+    ver, state_u8, tid, cfg_hash, elapsed_ms, pressure_hpa, gate_mask, _res, crc = struct.unpack(
+        STATE_PACKET_FMT, packet
+    )
+    if ver != PROTOCOL_VERSION:
+        raise ValueError("Unsupported state packet version")
+    if crc != crc16_ccitt(packet[:-2]):
+        raise ValueError("State packet CRC mismatch")
+    return {
+        "state": state_u8,
+        "trial_id": tid,
+        "config_hash": f"0x{cfg_hash:08x}",
+        "elapsed_ms": elapsed_ms,
+        "live_pressure_hpa": float(pressure_hpa),
+        "failed_gate_mask": gate_mask,
+    }

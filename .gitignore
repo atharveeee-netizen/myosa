@@ -8,6 +8,13 @@ __pycache__/
 .mypy_cache/
 *.sqlite3
 exports/
+state.json
+.coverage
+coverage.xml
+*.gcno
+*.gcda
+*.gcov
+lcov.info
 .venv/
 .DS_Store
 Thumbs.db

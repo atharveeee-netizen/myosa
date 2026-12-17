@@ -4,7 +4,11 @@
 #ifdef ARDUINO
 #include <Arduino.h>
 #include <Wire.h>
+#include <cstring>
 #include <esp_timer.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <freertos/semphr.h>
 #include <NimBLEDevice.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
@@ -43,6 +47,84 @@ NimBLECharacteristic* g_char_frame = nullptr;
 NimBLECharacteristic* g_char_result = nullptr;
 NimBLECharacteristic* g_char_dump = nullptr;
 NimBLECharacteristic* g_char_devinfo = nullptr;
+SemaphoreHandle_t g_i2c_mutex = nullptr;
+QueueHandle_t g_cmd_queue = nullptr;
+volatile bool g_ble_connected = false;
+volatile uint16_t g_ble_mtu = 23;
+
+uint16_t read_u16_le(const uint8_t* p) {
+    return static_cast<uint16_t>(p[0]) | (static_cast<uint16_t>(p[1]) << 8);
+}
+
+uint32_t read_u32_le(const uint8_t* p) {
+    return static_cast<uint32_t>(p[0]) |
+           (static_cast<uint32_t>(p[1]) << 8) |
+           (static_cast<uint32_t>(p[2]) << 16) |
+           (static_cast<uint32_t>(p[3]) << 24);
+}
+
+float read_f32_le(const uint8_t* p) {
+    const uint32_t bits = read_u32_le(p);
+    float v = 0.0f;
+    std::memcpy(&v, &bits, sizeof(v));
+    return v;
+}
+
+class QcrtServerCallbacks final : public NimBLEServerCallbacks {
+public:
+    void onConnect(NimBLEServer* pServer, ble_gap_conn_desc* desc) override {
+        g_ble_connected = true;
+        if (pServer && desc) {
+            pServer->updateConnParams(desc->conn_handle, 12, 24, 0, 200);
+        }
+    }
+    void onMTUChange(uint16_t mtu, ble_gap_conn_desc* desc) override {
+        (void)desc;
+        g_ble_mtu = mtu;
+    }
+    void onDisconnect(NimBLEServer* pServer) override {
+        (void)pServer;
+        g_ble_connected = false;
+        g_ble_mtu = 23;
+        NimBLEDevice::startAdvertising();
+    }
+};
+
+class QcrtControlCallbacks final : public NimBLECharacteristicCallbacks {
+public:
+    void onWrite(NimBLECharacteristic* pCharacteristic) override {
+        if (!pCharacteristic || !g_cmd_queue) return;
+        const auto val = pCharacteristic->getValue();
+        const size_t n = val.size();
+        const uint8_t* data = val.data();
+        if (n == 0 || !data) return;
+
+        ControlCommand cmd{};
+        if (n == 1) {
+            cmd.opcode = static_cast<BleOpcode>(data[0]);
+            xQueueSend(g_cmd_queue, &cmd, 0);
+            return;
+        }
+        // Full CRC-protected control frame: [ver(1), opcode(1), trial_id(4), hold_s(4), rec_s(4), led(1), ci(1), g9(1), flags(1), crc16(2)] = 20B
+        if (n >= 20 && data[0] == PROTOCOL_VERSION) {
+            const uint16_t exp_crc = crc16_ccitt(data, 18);
+            const uint16_t act_crc = read_u16_le(data + 18);
+            if (exp_crc != act_crc) return;
+            cmd.opcode = static_cast<BleOpcode>(data[1]);
+            cmd.trial_id = read_u32_le(data + 2);
+            cmd.hold_duration_s = read_f32_le(data + 6);
+            cmd.record_duration_s = read_f32_le(data + 10);
+            cmd.led_mode = static_cast<LedMode>(data[14]);
+            cmd.ci_method = static_cast<CiMethod>(data[15]);
+            cmd.enable_g9_cold_hands = (data[16] != 0u);
+            cmd.has_config_payload = (cmd.opcode == BleOpcode::SET_CONFIG);
+            xQueueSend(g_cmd_queue, &cmd, 0);
+        }
+    }
+};
+
+QcrtServerCallbacks g_server_cb;
+QcrtControlCallbacks g_control_cb;
 
 // BMP180 calibration EEPROM
 int16_t ac1 = 408, ac2 = -72, ac3 = -14383, b1 = 6190, b2 = 4, mb = -32768, mc = -8711, md = 2868;
@@ -91,6 +173,9 @@ bool is_valid_apds_id(uint8_t id) {
 }  // namespace
 
 bool MyosaHal::begin(const Config& cfg) {
+    if (!g_i2c_mutex) g_i2c_mutex = xSemaphoreCreateMutex();
+    if (!g_cmd_queue) g_cmd_queue = xQueueCreate(8, sizeof(ControlCommand));
+
     pinMode(hw::PIN_BTN, INPUT_PULLUP);
     pinMode(hw::PIN_LED_EN, OUTPUT);
     digitalWrite(hw::PIN_LED_EN, LOW);
@@ -144,11 +229,16 @@ bool MyosaHal::begin(const Config& cfg) {
         g_oled.display();
     }
 
-    // NimBLE GATT Setup (FR-11)
+    // NimBLE GATT Setup with MTU 247 + control write & reconnect callbacks (FR-11)
     NimBLEDevice::init(hw::BLE_DEVICE_NAME);
+    NimBLEDevice::setMTU(247);
     NimBLEServer* srv = NimBLEDevice::createServer();
+    srv->setCallbacks(&g_server_cb);
     NimBLEService* svc = srv->createService(hw::BLE_SVC_UUID);
-    svc->createCharacteristic(hw::BLE_CHAR_CONTROL_UUID, NIMBLE_PROPERTY::WRITE);
+    NimBLECharacteristic* ctrl = svc->createCharacteristic(
+        hw::BLE_CHAR_CONTROL_UUID, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR
+    );
+    ctrl->setCallbacks(&g_control_cb);
     g_char_state = svc->createCharacteristic(hw::BLE_CHAR_STATE_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
     g_char_frame = svc->createCharacteristic(hw::BLE_CHAR_FRAME_UUID, NIMBLE_PROPERTY::NOTIFY);
     g_char_result = svc->createCharacteristic(hw::BLE_CHAR_RESULT_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
@@ -161,21 +251,52 @@ bool MyosaHal::begin(const Config& cfg) {
     return apds_ready_ && bmp_ready_ && mpu_ready_;
 }
 
+bool MyosaHal::lock_i2c(uint32_t timeout_ms) {
+    if (!g_i2c_mutex) return true;
+    return xSemaphoreTake(g_i2c_mutex, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
+}
+
+void MyosaHal::unlock_i2c() {
+    if (g_i2c_mutex) xSemaphoreGive(g_i2c_mutex);
+}
+
+bool MyosaHal::pop_control_command(ControlCommand& out_cmd) {
+    if (!g_cmd_queue) return false;
+    return xQueueReceive(g_cmd_queue, &out_cmd, 0) == pdTRUE;
+}
+
+bool MyosaHal::ble_is_connected() const {
+    return g_ble_connected;
+}
+
+uint16_t MyosaHal::ble_mtu() const {
+    return g_ble_mtu;
+}
+
 uint64_t MyosaHal::clock_us() {
     return static_cast<uint64_t>(esp_timer_get_time());
 }
 
 bool MyosaHal::read_optical_rgbc(uint16_t out_rgbc[NUM_CHANNELS], bool& out_valid) {
     out_valid = false;
+    if (!lock_i2c(15)) return false;
     uint8_t st = 0;
-    if (!i2c_read8(hw::I2C_ADDR_APDS9960, APDS_REG_STATUS, st)) return false;
-    if ((st & 0x01u) == 0u) return true;  // AVALID not ready yet
+    if (!i2c_read8(hw::I2C_ADDR_APDS9960, APDS_REG_STATUS, st)) {
+        unlock_i2c();
+        return false;
+    }
+    if ((st & 0x01u) == 0u) {
+        unlock_i2c();
+        return true;  // AVALID not ready yet
+    }
     if ((st & 0x80u) != 0u) {
         // Clear ALS saturation latch while still reading counts so Gate G6 observes clipping
         i2c_cmd(hw::I2C_ADDR_APDS9960, APDS_REG_CICLEAR);
     }
     uint8_t raw[8] = {0};
-    if (!i2c_read_bytes(hw::I2C_ADDR_APDS9960, APDS_REG_CDATAL, raw, sizeof(raw))) return false;
+    const bool ok = i2c_read_bytes(hw::I2C_ADDR_APDS9960, APDS_REG_CDATAL, raw, sizeof(raw));
+    unlock_i2c();
+    if (!ok) return false;
     const uint16_t c = static_cast<uint16_t>(raw[0] | (raw[1] << 8));
     const uint16_t r = static_cast<uint16_t>(raw[2] | (raw[3] << 8));
     const uint16_t g = static_cast<uint16_t>(raw[4] | (raw[5] << 8));
@@ -188,6 +309,11 @@ bool MyosaHal::read_optical_rgbc(uint16_t out_rgbc[NUM_CHANNELS], bool& out_vali
 bool MyosaHal::read_pressure_temp(float& out_pressure_hpa, float& out_temp_c, bool& out_fresh) {
     out_fresh = false;
     const uint64_t now = clock_us();
+    if (!lock_i2c(15)) {
+        out_pressure_hpa = last_pressure_hpa_;
+        out_temp_c = last_temp_c_;
+        return true;
+    }
     if (bmp_stage_ == BmpStage::IDLE) {
         if (i2c_write8(hw::I2C_ADDR_BMP180, BMP_REG_CTRL, 0x2E)) {
             bmp_stage_ = BmpStage::WAIT_TEMP;
@@ -247,6 +373,7 @@ bool MyosaHal::read_pressure_temp(float& out_pressure_hpa, float& out_temp_c, bo
         }
         bmp_stage_ = BmpStage::IDLE;
     }
+    unlock_i2c();
     out_pressure_hpa = last_pressure_hpa_;
     out_temp_c = last_temp_c_;
     return true;
@@ -254,7 +381,10 @@ bool MyosaHal::read_pressure_temp(float& out_pressure_hpa, float& out_temp_c, bo
 
 bool MyosaHal::read_imu(float out_accel_g[3], float out_gyro_dps[3]) {
     uint8_t raw[14] = {0};
-    if (!i2c_read_bytes(mpu_addr_, MPU_REG_ACCEL_OUT, raw, sizeof(raw))) return false;
+    if (!lock_i2c(15)) return false;
+    const bool ok = i2c_read_bytes(mpu_addr_, MPU_REG_ACCEL_OUT, raw, sizeof(raw));
+    unlock_i2c();
+    if (!ok) return false;
     auto s16 = [&](int i) { return static_cast<int16_t>((raw[i] << 8) | raw[i + 1]); };
     out_accel_g[0] = static_cast<float>(s16(0)) / 16384.0f;
     out_accel_g[1] = static_cast<float>(s16(2)) / 16384.0f;
@@ -289,6 +419,7 @@ void MyosaHal::oled_update(
     const TrialResult* result_or_null
 ) {
     if (!g_oled_ready || state == FsmState::RECORD) return;  // FR-10: silent in RECORD
+    if (!lock_i2c(10)) return;
     g_oled.clearDisplay();
     g_oled.setTextSize(1);
     g_oled.setCursor(0, 0);
@@ -327,26 +458,34 @@ void MyosaHal::oled_update(
     g_oled.setCursor(0, 54);
     g_oled.print("NON-DIAGNOSTIC");
     g_oled.display();
+    unlock_i2c();
 }
 
 void MyosaHal::ble_notify_state(const uint8_t* payload, size_t len) {
-    if (g_char_state && payload && len > 0) {
+    if (g_ble_connected && g_char_state && payload && len > 0) {
         g_char_state->setValue(const_cast<uint8_t*>(payload), len);
         g_char_state->notify();
     }
 }
 
 void MyosaHal::ble_notify_frame(const uint8_t* payload, size_t len) {
-    if (g_char_frame && payload && len > 0) {
+    if (g_ble_connected && g_char_frame && payload && len > 0) {
         g_char_frame->setValue(const_cast<uint8_t*>(payload), len);
         g_char_frame->notify();
     }
 }
 
 void MyosaHal::ble_notify_result(const uint8_t* payload, size_t len) {
-    if (g_char_result && payload && len > 0) {
+    if (g_ble_connected && g_char_result && payload && len > 0) {
         g_char_result->setValue(const_cast<uint8_t*>(payload), len);
         g_char_result->notify();
+    }
+}
+
+void MyosaHal::ble_notify_dump_chunk(const uint8_t* payload, size_t len) {
+    if (g_ble_connected && g_char_dump && payload && len > 0) {
+        g_char_dump->setValue(const_cast<uint8_t*>(payload), len);
+        g_char_dump->indicate();
     }
 }
 

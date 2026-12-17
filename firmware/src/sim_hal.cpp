@@ -10,11 +10,32 @@ void SimHal::configure_scenario(float true_tau_s, float press_force_n, float hol
     press_force_n_ = press_force_n;
     hold_s_ = hold_s;
     inject_tremor_ = inject_tremor;
+    rng_state_ = 0x13579BDFu;
+    for (size_t k = 0; k < NUM_CHANNELS; ++k) ar_drift_[k] = 0.0f;
+}
+
+float SimHal::next_unit_normal() {
+    auto next_u32 = [&]() -> uint32_t {
+        uint32_t x = rng_state_;
+        if (x == 0u) x = 0x13579BDFu;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        rng_state_ = x;
+        return x;
+    };
+    // Deterministic xorshift32 + Box-Muller transform for realistic SimHal noise
+    const float u1 = static_cast<float>((next_u32() & 0xFFFFFFu) + 1u) / 16777217.0f;
+    const float u2 = static_cast<float>(next_u32() & 0xFFFFFFu) / 16777216.0f;
+    const float mag = std::sqrt(-2.0f * std::log(u1));
+    return mag * std::cos(6.2831853f * u2);
 }
 
 void SimHal::trigger_button() {
     button_pending_ = true;
     start_trial_us_ = clock_us_;
+    rng_state_ = 0x13579BDFu;
+    for (size_t k = 0; k < NUM_CHANNELS; ++k) ar_drift_[k] = 0.0f;
 }
 
 void SimHal::advance_to_next_tick() {
@@ -31,7 +52,10 @@ bool SimHal::read_optical_rgbc(uint16_t out_rgbc[NUM_CHANNELS], bool& out_valid)
 
     const float dark[4] = {18.0f, 22.0f, 15.0f, 35.0f};
     if (!led_on_ || led_mode_ == LedMode::OFF) {
-        for (int k = 0; k < 4; ++k) out_rgbc[k] = static_cast<uint16_t>(dark[k]);
+        for (int k = 0; k < 4; ++k) {
+            const float val = dark[k] + 2.0f * next_unit_normal();
+            out_rgbc[k] = static_cast<uint16_t>(val < 0.0f ? 0.0f : val);
+        }
         return true;
     }
 
@@ -50,7 +74,10 @@ bool SimHal::read_optical_rgbc(uint16_t out_rgbc[NUM_CHANNELS], bool& out_valid)
     }
 
     for (int k = 0; k < 4; ++k) {
-        const float val = dark[k] + base[k] + frac * blanch[k];
+        const float sig = dark[k] + base[k] + frac * blanch[k];
+        ar_drift_[k] = 0.65f * ar_drift_[k] + (0.0045f * blanch[k]) * next_unit_normal();
+        const float shot_read = (0.25f * std::sqrt(sig) + 2.0f) * next_unit_normal();
+        const float val = sig + ar_drift_[k] + shot_read;
         out_rgbc[k] = static_cast<uint16_t>(val < 0.0f ? 0.0f : (val > 65535.0f ? 65535.0f : val));
     }
     return true;
@@ -68,9 +95,11 @@ bool SimHal::read_pressure_temp(float& out_pressure_hpa, float& out_temp_c, bool
 
     float gauge_hpa = 1.5f;
     if (t_s >= t_press_start && t_s < t_rel) {
-        gauge_hpa = target_hpa;
+        gauge_hpa = target_hpa + 0.45f * next_unit_normal();
     } else if (t_s >= t_rel && t_s < t_rel + 0.08f) {
-        gauge_hpa = 0.25f * target_hpa;
+        gauge_hpa = 0.25f * target_hpa + 0.35f * next_unit_normal();
+    } else {
+        gauge_hpa = 1.5f + 0.25f * next_unit_normal();
     }
     out_pressure_hpa = p_amb + gauge_hpa;
     return true;
@@ -86,12 +115,12 @@ bool SimHal::read_imu(float out_accel_g[3], float out_gyro_dps[3]) {
         out_gyro_dps[1] = 18.0f * std::cos(phase);
         out_gyro_dps[2] = 10.0f;
     } else {
-        out_accel_g[0] = 0.01f;
-        out_accel_g[1] = -0.01f;
-        out_accel_g[2] = 1.00f;
-        out_gyro_dps[0] = 0.2f;
-        out_gyro_dps[1] = -0.1f;
-        out_gyro_dps[2] = 0.1f;
+        out_accel_g[0] = 0.008f * next_unit_normal();
+        out_accel_g[1] = 0.008f * next_unit_normal();
+        out_accel_g[2] = 1.00f + 0.004f * next_unit_normal();
+        out_gyro_dps[0] = 0.35f * next_unit_normal();
+        out_gyro_dps[1] = 0.35f * next_unit_normal();
+        out_gyro_dps[2] = 0.20f * next_unit_normal();
     }
     return true;
 }

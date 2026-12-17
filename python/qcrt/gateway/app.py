@@ -10,7 +10,9 @@ from typing import Any, Dict, List, Optional, Set
 
 import numpy as np
 from fastapi import FastAPI, HTTPException, Response, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
 
 from ..analysis import bland_altman, compute_icc
 from ..calibration import calibrate_bench_rows
@@ -54,8 +56,22 @@ class GatewayState:
             self.ws_clients.discard(ws)
 
 
-def create_app(db_path: Path | str = "qcrt_gateway.sqlite3") -> FastAPI:
+def create_app(
+    db_path: Path | str = "qcrt_gateway.sqlite3",
+    cors_origins: Optional[List[str]] = None,
+) -> FastAPI:
     app = FastAPI(title="WANTWO qCRT Gateway API", version="1.0.0")
+    allowed_origins = cors_origins if cors_origins is not None else [
+        "http://127.0.0.1:8000",
+        "http://localhost:8000",
+    ]
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=allowed_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type"],
+    )
     state = GatewayState(db_path)
     app.state.qcrt = state
 
@@ -183,7 +199,11 @@ def create_app(db_path: Path | str = "qcrt_gateway.sqlite3") -> FastAPI:
         finally:
             state.ws_clients.discard(ws)
 
-    frontend_index = Path(__file__).resolve().parents[3] / "frontend" / "index.html"
+    frontend_dir = Path(__file__).resolve().parents[3] / "frontend"
+    frontend_index = frontend_dir / "index.html"
+    assets_dir = frontend_dir / "assets"
+    if assets_dir.exists():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
 
     def _render_ui() -> HTMLResponse:
         if not frontend_index.exists():

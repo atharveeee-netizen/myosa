@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Literal, Optional
+from typing import Dict, Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -45,11 +45,11 @@ class DeviceInfoResponse(BaseModel):
 
 
 class CreateSessionRequest(BaseModel):
-    subject_code: str = Field(..., pattern=r"^[A-Za-z0-9_-]{2,32}$")
+    subject_code: str = Field(..., pattern=r"^[A-Za-z0-9_-]{1,32}$")
     source_type: Literal["simulated", "bench", "ble"]
     consent_verified: bool = False
     mst_tone: Optional[int] = Field(default=None, ge=1, le=10)
-    notes: Optional[str] = None
+    notes: Optional[str] = Field(default=None, max_length=256)
 
 
 class SessionSummary(BaseModel):
@@ -64,9 +64,9 @@ class SessionSummary(BaseModel):
 
 class RunTrialRequest(BaseModel):
     session_id: int
-    scenario: str = "nominal"
-    true_tau_s: float = 1.5
-    fault: Optional[str] = None
+    scenario: str = Field(default="nominal", pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    true_tau_s: float = Field(default=1.5, ge=0.3, le=15.0)
+    fault: Optional[str] = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,32}$")
     seed: int = 42
 
 

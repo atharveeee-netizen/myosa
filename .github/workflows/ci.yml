@@ -17,31 +17,46 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install Python dependencies
+      - name: Install Python dependencies and coverage tools
         run: |
           python -m pip install --upgrade pip
-          pip install -e "./python[dev]"
+          pip install -e "./python[dev]" gcovr
 
-      - name: Build C++17 core, shared lib, and run native tests
+      - name: Check canonical doc sync and traceability matrix
         run: |
+          python scripts/sync_docs.py --check
+          python scripts/generate_trace.py --check
+
+      - name: Lint Python sources and check types
+        run: |
+          python -m ruff check python tests scripts
+          python -m mypy python/qcrt --ignore-missing-imports
+
+      - name: Build C++17 core with gcov and enforce NFR-07 >= 90% core line coverage
+        run: |
+          python scripts/build_core.py --coverage
+          gcovr --root . --filter "core/src/" --fail-under-line 90 --txt
           python scripts/build_core.py
 
       - name: Verify C++ / Python golden vector parity
         run: |
           python scripts/generate_golden.py
 
-      - name: Run mypy typecheck and pytest suite
+      - name: Run pytest suite with coverage
         run: |
-          mypy python/qcrt --ignore-missing-imports
-          pytest tests/python -v
+          pytest tests/python -v --cov=qcrt --cov-report=term-missing
 
       - name: Run 2-minute APSCON E2E demo on simulator
         run: |
           python scripts/run_e2e_demo.py
 
-      - name: Run NFR-01/02/04 500-trial simulator benchmark
+      - name: Run multi-seed NFR-01/02/04 simulator benchmark
         run: |
-          python scripts/run_bench.py --trials 500
+          python scripts/run_bench.py --trials 500 --seeds 3
+
+      - name: Run declarative SYZYGY backlog verification
+        run: |
+          python scripts/syzygy_loop.py
 
   esp32-firmware-compile:
     runs-on: ubuntu-latest

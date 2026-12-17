@@ -44,7 +44,10 @@ private:
     float press_force_n_ = 4.2f;
     float hold_s_ = 5.0f;
     bool inject_tremor_ = false;
+    uint32_t rng_state_ = 0x13579BDFu;
+    float ar_drift_[NUM_CHANNELS] = {0.0f, 0.0f, 0.0f, 0.0f};
     bool button_pending_ = false;
+    float next_unit_normal();
     bool led_on_ = false;
     LedMode led_mode_ = LedMode::WHITE;
     bool oled_in_record_ = false;

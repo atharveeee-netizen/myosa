@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Cross-platform builder for C++17 qcrt_core shared library, test_core, and firmware_native."""
+"""Cross-platform builder for C++17 qcrt_core shared library, test_core, firmware_native, and optional gcov coverage."""
 
 from __future__ import annotations
 
-import os
+import argparse
 import platform
 import shutil
 import subprocess
@@ -76,7 +76,7 @@ def build_with_msvc(vcvars: Path) -> Path:
     return dll_out
 
 
-def build_with_unix_cxx(compiler: str) -> Path:
+def build_with_unix_cxx(compiler: str, coverage: bool = False) -> Path:
     BUILD_DIR.mkdir(parents=True, exist_ok=True)
     ext = ".dylib" if platform.system() == "Darwin" else ".so"
     shared_out = BUILD_DIR / f"libqcrt_core{ext}"
@@ -86,12 +86,13 @@ def build_with_unix_cxx(compiler: str) -> Path:
     fw_inc = str(ROOT / "firmware" / "include")
     srcs = [str(p) for p in CORE_SOURCES]
 
+    opt_flags = ["-O0", "-g", "--coverage"] if coverage else ["-O2"]
     _run_cmd([
         compiler, "-std=c++17", "-O2", "-Wall", "-Wextra", "-fPIC", "-shared",
         f"-I{inc}", *srcs, str(CORE_DIR / "src" / "capi.cpp"), "-o", str(shared_out),
     ])
     _run_cmd([
-        compiler, "-std=c++17", "-O2", "-Wall", "-Wextra",
+        compiler, "-std=c++17", *opt_flags, "-Wall", "-Wextra",
         f"-I{inc}", f"-I{fw_inc}", *srcs,
         str(ROOT / "firmware" / "src" / "sim_hal.cpp"),
         str(ROOT / "tests" / "cpp" / "test_core.cpp"),
@@ -108,13 +109,20 @@ def build_with_unix_cxx(compiler: str) -> Path:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Build C++17 qcrt_core and native firmware/test binaries.")
+    parser.add_argument("--coverage", action="store_true", help="Instrument C++ test_core with gcov/lcov (GCC/Clang only)")
+    args = parser.parse_args()
+
     system = platform.system()
     if system == "Windows":
         vcvars = _find_vcvars64()
-        if vcvars is not None:
+        if vcvars is not None and not args.coverage:
             lib = build_with_msvc(vcvars)
         elif shutil.which("g++"):
-            lib = build_with_unix_cxx("g++")
+            lib = build_with_unix_cxx("g++", coverage=args.coverage)
+        elif vcvars is not None:
+            print("[build_core] --coverage requires g++/gcov; falling back to MSVC release build.")
+            lib = build_with_msvc(vcvars)
         else:
             raise RuntimeError("No C++17 compiler found on Windows (MSVC or g++).")
         test_bin = BUILD_DIR / "test_core.exe"
@@ -123,7 +131,7 @@ def main() -> int:
         compiler = shutil.which("g++") or shutil.which("clang++")
         if not compiler:
             raise RuntimeError("No C++17 compiler found (g++ or clang++).")
-        lib = build_with_unix_cxx(compiler)
+        lib = build_with_unix_cxx(compiler, coverage=args.coverage)
         test_bin = BUILD_DIR / "test_core"
         fw_bin = BUILD_DIR / "firmware_native"
 

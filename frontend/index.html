@@ -4,145 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>WANTWO qCRT — Telemetry &amp; Bench Suite</title>
-  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
-globalThis.tailwind = globalThis.tailwind || {};
-globalThis.tailwind.config = {
-  darkMode: 'class',
-  theme: {
-    extend: {
-      colors: {
-        'light-primary': '#000000',
-        'light-on-primary': '#FFFFFF',
-        'light-primary-container': '#1B1B1E',
-        'light-on-primary-container': '#858387',
-        'light-secondary': '#5F5E5F',
-        'light-on-secondary': '#FFFFFF',
-        'light-secondary-container': '#E5E1E3',
-        'light-on-secondary-container': '#656465',
-        'light-tertiary': '#000000',
-        'light-on-tertiary': '#FFFFFF',
-        'light-tertiary-container': '#1D1B16',
-        'light-on-tertiary-container': '#88837C',
-        'light-error': '#BA1A1A',
-        'light-on-error': '#FFFFFF',
-        'light-error-container': '#FFDAD6',
-        'light-on-error-container': '#93000A',
-        'light-background': '#FDF8F8',
-        'light-on-background': '#1C1B1C',
-        'light-surface': '#FDF8F8',
-        'light-surface-dim': '#DDD9D9',
-        'light-surface-bright': '#FDF8F8',
-        'light-surface-container-lowest': '#FFFFFF',
-        'light-surface-container-low': '#F7F3F2',
-        'light-surface-container': '#F1EDED',
-        'light-surface-container-high': '#EBE7E7',
-        'light-surface-container-highest': '#E5E2E1',
-        'light-on-surface': '#1C1B1C',
-        'light-surface-variant': '#E4E1E7',
-        'light-on-surface-variant': '#47464B',
-        'light-outline': '#77767B',
-        'light-outline-variant': '#C8C5CB',
-        'light-inverse-surface': '#313030',
-        'light-inverse-on-surface': '#F4F0EF',
-        'light-inverse-primary': '#C8C5CA',
-        'dark-primary': '#C8C5CA',
-        'dark-on-primary': '#303033',
-        'dark-primary-container': '#18181B',
-        'dark-on-primary-container': '#828184',
-        'dark-secondary': '#C9C6C7',
-        'dark-on-secondary': '#313031',
-        'dark-secondary-container': '#474648',
-        'dark-on-secondary-container': '#B7B4B6',
-        'dark-tertiary': '#CBC6BD',
-        'dark-on-tertiary': '#33302A',
-        'dark-tertiary-container': '#1A1813',
-        'dark-on-tertiary-container': '#85817A',
-        'dark-error': '#FFB4AB',
-        'dark-on-error': '#690005',
-        'dark-error-container': '#93000A',
-        'dark-on-error-container': '#FFDAD6',
-        'dark-background': '#141313',
-        'dark-on-background': '#E5E2E1',
-        'dark-surface': '#141313',
-        'dark-surface-dim': '#141313',
-        'dark-surface-bright': '#3A3939',
-        'dark-surface-container-lowest': '#0E0E0E',
-        'dark-surface-container-low': '#1C1B1C',
-        'dark-surface-container': '#201F20',
-        'dark-surface-container-high': '#2B2A2A',
-        'dark-surface-container-highest': '#353435',
-        'dark-on-surface': '#E5E2E1',
-        'dark-surface-variant': '#47464B',
-        'dark-on-surface-variant': '#C8C5CB',
-        'dark-outline': '#919095',
-        'dark-outline-variant': '#47464B',
-        'dark-inverse-surface': '#E5E2E1',
-        'dark-inverse-on-surface': '#313030',
-        'dark-inverse-primary': '#5F5E61',
-      },
-      borderRadius: {
-        'sm': '2px',
-        'DEFAULT': '4px',
-        'md': '6px',
-        'lg': '8px',
-        'xl': '12px',
-        'full': '9999px',
-      },
-      spacing: {
-        'gutter-xs': '4px',
-        'gutter-sm': '8px',
-        'gutter-md': '16px',
-        'gutter-lg': '20px',
-        'gutter-xl': '24px',
-        'section': '32px',
-        'page-margin': '24px',
-      },
-      fontFamily: {
-        'display': ['"Archivo"', 'sans-serif'],
-        'headline': ['"Archivo"', 'sans-serif'],
-        'title': ['"Archivo"', 'sans-serif'],
-        'body': ['"Recursive"', 'sans-serif'],
-        'label': ['"Recursive"', 'sans-serif'],
-        'mono': ['"Source Code Pro"', 'monospace'],
-      },
-      fontSize: {
-        'display-lg': ['44px', { lineHeight: '48px', letterSpacing: '-0.75px', fontWeight: '700' }],
-        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
-        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '600' }],
-        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
-        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
-        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
-        'body-md': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
-        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
-        'label-sm': ['11px', { lineHeight: '15px', letterSpacing: '0.2px', fontWeight: '500' }],
-        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
-        'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
-      },
-      transitionDuration: {
-        'state-change': '100ms',
-        'surface-enter': '200ms',
-        'surface-exit': '140ms',
-      },
-      transitionDelay: {
-        'state-change': '0ms',
-        'surface-enter': '0ms',
-        'surface-exit': '0ms',
-      },
-      transitionTimingFunction: {
-        'state-change': 'ease-out',
-        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
-        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
-      },
-    },
-  },
-};
-if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
-</script>
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&amp;family=Recursive:wght@400;500;600&amp;family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/fonts/fonts.css">
+  <link rel="stylesheet" href="/assets/tailwind.css">
   <style>
-    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .material-symbols-outlined { font-family: 'Material Symbols Outlined'; font-style: normal; font-size: 24px; display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -1004,10 +869,23 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
       const legendEl = document.getElementById('waveform-legend');
       const secList = ['C', 'R', 'G', 'B'].filter((c) => c !== pkLower.toUpperCase());
-      legendEl.innerHTML = `
-        <span class="inline-flex items-center gap-1.5"><span class="inline-block w-4 h-0.5 bg-light-primary"></span><span>${pkLower.toUpperCase()} (Primary)</span></span>
-        ${secList.map((c) => `<span class="inline-flex items-center gap-1.5 text-light-on-surface-variant"><span class="inline-block w-4 border-t border-light-on-surface-variant"></span><span>${c}</span></span>`).join('')}
-      `;
+      legendEl.replaceChildren();
+      const mkLegendItem = (text, primary) => {
+        const wrap = document.createElement('span');
+        wrap.className = primary
+          ? 'inline-flex items-center gap-1.5'
+          : 'inline-flex items-center gap-1.5 text-light-on-surface-variant';
+        const swatch = document.createElement('span');
+        swatch.className = primary
+          ? 'inline-block w-4 h-0.5 bg-light-primary'
+          : 'inline-block w-4 border-t border-light-on-surface-variant';
+        const lbl = document.createElement('span');
+        lbl.textContent = text;
+        wrap.append(swatch, lbl);
+        return wrap;
+      };
+      legendEl.append(mkLegendItem(`${pkLower.toUpperCase()} (Primary)`, true));
+      secList.forEach((c) => legendEl.append(mkLegendItem(c, false)));
 
       const lineEl = document.getElementById('t90-marker-line');
       const txtEl = document.getElementById('t90-marker-text');
@@ -1026,7 +904,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
     function renderGates(trial) {
       const mask = trial ? trial.failed_gate_mask : 0;
-      gatesGrid.innerHTML = '';
+      gatesGrid.replaceChildren();
       GATE_META.forEach((meta) => {
         let status = 'PASS';
         if (meta.id === 'G9' && !state.g9Enabled) status = 'OFF';
@@ -1045,7 +923,19 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             ? 'bg-light-surface-container-low border-light-outline-variant text-light-on-surface-variant'
             : 'bg-light-surface-container-lowest border-light-outline-variant hover:bg-light-surface-container-low text-light-on-surface'
         }`;
-        card.innerHTML = `<div class="flex items-center justify-between w-full gap-2"><span class="font-mono text-mono-md font-semibold">${meta.id} · ${meta.name}</span><span class="font-mono text-mono-sm font-semibold">${status}</span></div><span class="font-mono text-mono-sm tabular-nums opacity-90">${summary}</span>`;
+        const topRow = document.createElement('div');
+        topRow.className = 'flex items-center justify-between w-full gap-2';
+        const titleSpan = document.createElement('span');
+        titleSpan.className = 'font-mono text-mono-md font-semibold';
+        titleSpan.textContent = `${meta.id} · ${meta.name}`;
+        const statusSpan = document.createElement('span');
+        statusSpan.className = 'font-mono text-mono-sm font-semibold';
+        statusSpan.textContent = status;
+        topRow.append(titleSpan, statusSpan);
+        const sumSpan = document.createElement('span');
+        sumSpan.className = 'font-mono text-mono-sm tabular-nums opacity-90';
+        sumSpan.textContent = summary;
+        card.append(topRow, sumSpan);
         card.addEventListener('click', () => {
           document.getElementById('drawer-title').textContent = `${meta.id} · ${meta.name}`;
           document.getElementById('drawer-status').textContent = status;
@@ -1110,7 +1000,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       }
 
       const tbody = document.getElementById('channel-table-body');
-      tbody.innerHTML = '';
+      tbody.replaceChildren();
       ['C', 'G', 'R', 'B'].forEach((chName) => {
         const ch = trial.channels[chName];
         if (!ch) return;
@@ -1119,7 +1009,21 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         const ciHi = trial.ci_method === 'residual' ? ch.ci_residual_high_s : ch.ci_block_high_s;
         const tr = document.createElement('tr');
         if (isPrimary) tr.className = 'bg-light-surface-container-low';
-        tr.innerHTML = `<td class="px-3 py-2.5"><span class="font-mono text-mono-md text-light-on-surface ${isPrimary ? 'font-semibold' : ''}">${chName}${isPrimary ? ' ★' : ''}</span></td><td class="px-3 py-2.5 tabular-nums"><span class="font-mono text-mono-md">${ch.t90_optical_s.toFixed(2)} s</span></td><td class="px-3 py-2.5 tabular-nums"><span class="font-mono text-mono-sm text-light-on-surface-variant">[${ciLo.toFixed(2)}, ${ciHi.toFixed(2)}]</span></td><td class="px-3 py-2.5 tabular-nums"><span class="font-mono text-mono-md">${ch.r2.toFixed(3)}</span></td>`;
+        const mkCell = (text, tdCls, spanCls) => {
+          const td = document.createElement('td');
+          td.className = tdCls;
+          const sp = document.createElement('span');
+          sp.className = spanCls;
+          sp.textContent = text;
+          td.appendChild(sp);
+          return td;
+        };
+        tr.append(
+          mkCell(`${chName}${isPrimary ? ' ★' : ''}`, 'px-3 py-2.5', `font-mono text-mono-md text-light-on-surface ${isPrimary ? 'font-semibold' : ''}`),
+          mkCell(`${ch.t90_optical_s.toFixed(2)} s`, 'px-3 py-2.5 tabular-nums', 'font-mono text-mono-md'),
+          mkCell(`[${ciLo.toFixed(2)}, ${ciHi.toFixed(2)}]`, 'px-3 py-2.5 tabular-nums', 'font-mono text-mono-sm text-light-on-surface-variant'),
+          mkCell(ch.r2.toFixed(3), 'px-3 py-2.5 tabular-nums', 'font-mono text-mono-md'),
+        );
         tbody.appendChild(tr);
       });
       renderGates(trial);
@@ -1166,7 +1070,13 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     function renderHistoryRows() {
       const q = document.getElementById('trial-search').value.trim().toLowerCase();
       const tbody = document.getElementById('history-tbody');
-      tbody.innerHTML = '';
+      tbody.replaceChildren();
+      const mkTd = (text, cls) => {
+        const td = document.createElement('td');
+        td.className = cls;
+        td.textContent = text;
+        return td;
+      };
       state.allTrials.filter((t) => {
         if (state.historyFilter === 'pass' && !t.passed) return false;
         if (state.historyFilter === 'fail' && t.passed) return false;
@@ -1177,16 +1087,23 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         const isFail = !t.passed;
         const tr = document.createElement('tr');
         tr.className = 'hover:bg-light-surface-container-low cursor-pointer transition-colors duration-state-change';
-        tr.innerHTML = `
-          <td class="px-4 py-3 font-mono text-mono-md text-light-on-surface tabular-nums">#${String(t.trial_id).padStart(3, '0')}</td>
-          <td class="px-4 py-3 font-mono text-mono-md text-light-on-surface">${t.subject_code}${t.mst_tone ? ` (MST-${String(t.mst_tone).padStart(2, '0')})` : ''}</td>
-          <td class="px-4 py-3 font-body text-body-md text-light-on-surface-variant">${t.source_type}</td>
-          <td class="px-4 py-3 font-mono text-mono-md text-light-on-surface">${t.primary_channel || '—'}</td>
-          <td class="px-4 py-3 font-mono text-mono-md text-light-on-surface tabular-nums font-semibold">${t.t90_optical_s != null ? t.t90_optical_s.toFixed(2) + ' s' : 'NO t90'}</td>
-          <td class="px-4 py-3 font-mono text-mono-sm text-light-on-surface-variant tabular-nums">${t.fit_ci_low_s != null ? `[${t.fit_ci_low_s.toFixed(2)}, ${t.fit_ci_high_s.toFixed(2)}] s` : 'Rejected'}</td>
-          <td class="px-4 py-3"><span class="inline-flex items-center px-2 py-0.5 rounded font-mono text-mono-sm ${isFail ? 'bg-light-error-container text-light-on-error-container' : 'bg-light-surface-container-high text-light-on-surface border border-light-outline-variant'}">${isFail ? `FAIL ${t.primary_failed_gate}` : '9/9'}</span></td>
-          <td class="px-4 py-3 font-mono text-mono-sm text-light-on-surface-variant tabular-nums">${t.crc_verified ? 'OK' : 'ERR'} · ${t.config_hash}</td>
-        `;
+        const subjText = `${t.subject_code}${t.mst_tone ? ` (MST-${String(t.mst_tone).padStart(2, '0')})` : ''}`;
+        const gateTd = document.createElement('td');
+        gateTd.className = 'px-4 py-3';
+        const gateBadge = document.createElement('span');
+        gateBadge.className = `inline-flex items-center px-2 py-0.5 rounded font-mono text-mono-sm ${isFail ? 'bg-light-error-container text-light-on-error-container' : 'bg-light-surface-container-high text-light-on-surface border border-light-outline-variant'}`;
+        gateBadge.textContent = isFail ? `FAIL ${t.primary_failed_gate || ''}` : '9/9';
+        gateTd.appendChild(gateBadge);
+        tr.append(
+          mkTd(`#${String(t.trial_id).padStart(3, '0')}`, 'px-4 py-3 font-mono text-mono-md text-light-on-surface tabular-nums'),
+          mkTd(subjText, 'px-4 py-3 font-mono text-mono-md text-light-on-surface'),
+          mkTd(String(t.source_type || ''), 'px-4 py-3 font-body text-body-md text-light-on-surface-variant'),
+          mkTd(t.primary_channel || '—', 'px-4 py-3 font-mono text-mono-md text-light-on-surface'),
+          mkTd(t.t90_optical_s != null ? `${t.t90_optical_s.toFixed(2)} s` : 'NO t90', 'px-4 py-3 font-mono text-mono-md text-light-on-surface tabular-nums font-semibold'),
+          mkTd(t.fit_ci_low_s != null ? `[${t.fit_ci_low_s.toFixed(2)}, ${t.fit_ci_high_s.toFixed(2)}] s` : 'Rejected', 'px-4 py-3 font-mono text-mono-sm text-light-on-surface-variant tabular-nums'),
+          gateTd,
+          mkTd(`${t.crc_verified ? 'OK' : 'ERR'} · ${t.config_hash}`, 'px-4 py-3 font-mono text-mono-sm text-light-on-surface-variant tabular-nums'),
+        );
         tr.addEventListener('click', async () => {
           const frames = await apiJson(`/api/v1/trials/${t.trial_id}/frames`);
           renderTrial(t, frames);
@@ -1250,11 +1167,18 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
           const span = Math.max(0.25, Math.max(Math.abs(ba.loa_upper - ba.bias_d_bar), Math.abs(ba.bias_d_bar - ba.loa_lower)) * 1.35);
           const ptsG = document.getElementById('ba-points');
-          ptsG.innerHTML = rep.bland_altman_points.map((p) => {
+          const mkSvgCircle = (cx, cy, r) => {
+            const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            c.setAttribute('cx', String(cx));
+            c.setAttribute('cy', String(cy));
+            c.setAttribute('r', String(r));
+            return c;
+          };
+          ptsG.replaceChildren(...rep.bland_altman_points.map((p) => {
             const cx = 55 + Math.max(0, Math.min(1, (p.mean - 2.0) / 12.0)) * 345;
             const cy = 105 - Math.max(-1, Math.min(1, (p.diff - ba.bias_d_bar) / span)) * 62;
-            return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3"></circle>`;
-          }).join('');
+            return mkSvgCircle(cx.toFixed(1), cy.toFixed(1), 3);
+          }));
         }
 
         const xs = [80, 165, 250, 335, 420, 500];
@@ -1263,19 +1187,36 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           return [xs[i], y];
         });
         document.getElementById('tau-err-polyline').setAttribute('points', pts.map((p) => `${p[0]},${p[1].toFixed(1)}`).join(' '));
-        document.getElementById('tau-err-dots').innerHTML = pts.map((p) => `<circle cx="${p[0]}" cy="${p[1].toFixed(1)}" r="4"></circle>`).join('');
+        const tauDotsEl = document.getElementById('tau-err-dots');
+        tauDotsEl.replaceChildren(...pts.map((p) => {
+          const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          c.setAttribute('cx', String(p[0]));
+          c.setAttribute('cy', p[1].toFixed(1));
+          c.setAttribute('r', '4');
+          return c;
+        }));
 
         const abBody = document.getElementById('ablation-tbody');
-        abBody.innerHTML = rep.ablation_rows.map((r, idx) => `
-          <tr class="${idx === 0 ? 'bg-light-surface-container-low' : ''}">
-            <td class="px-4 py-2.5 font-mono text-mono-md text-light-on-surface font-semibold">${r.configuration}</td>
-            <td class="px-4 py-2.5 font-mono text-mono-md">${r.mst_cohort}</td>
-            <td class="px-4 py-2.5 font-mono text-mono-md">${r.primary_channel}</td>
-            <td class="px-4 py-2.5 font-mono text-mono-md tabular-nums">${Math.round(r.contrast_counts)}</td>
-            <td class="px-4 py-2.5 font-mono text-mono-md tabular-nums">${r.r2.toFixed(3)}</td>
-            <td class="px-4 py-2.5 font-mono text-mono-md tabular-nums">${r.rel_tau_err_pct.toFixed(2)}%</td>
-          </tr>
-        `).join('');
+        abBody.replaceChildren();
+        rep.ablation_rows.forEach((r, idx) => {
+          const tr = document.createElement('tr');
+          if (idx === 0) tr.className = 'bg-light-surface-container-low';
+          const mkCell = (text, cls) => {
+            const td = document.createElement('td');
+            td.className = cls;
+            td.textContent = text;
+            return td;
+          };
+          tr.append(
+            mkCell(String(r.configuration), 'px-4 py-2.5 font-mono text-mono-md text-light-on-surface font-semibold'),
+            mkCell(String(r.mst_cohort), 'px-4 py-2.5 font-mono text-mono-md'),
+            mkCell(String(r.primary_channel), 'px-4 py-2.5 font-mono text-mono-md'),
+            mkCell(String(Math.round(r.contrast_counts)), 'px-4 py-2.5 font-mono text-mono-md tabular-nums'),
+            mkCell(r.r2.toFixed(3), 'px-4 py-2.5 font-mono text-mono-md tabular-nums'),
+            mkCell(`${r.rel_tau_err_pct.toFixed(2)}%`, 'px-4 py-2.5 font-mono text-mono-md tabular-nums'),
+          );
+          abBody.appendChild(tr);
+        });
       } catch (e) {
         showBanner(`Benchmark failed: ${e.message}`);
       } finally {
@@ -1316,9 +1257,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           return `${fToX(f).toFixed(1)},${pToY(p).toFixed(1)}`;
         }).join(' ');
         document.getElementById('cal-line').setAttribute('points', linePts);
-        document.getElementById('cal-dots').innerHTML = fpRows.map((pt) =>
-          `<circle cx="${fToX(pt.hx711_force_n).toFixed(1)}" cy="${pToY(pt.bmp180_gauge_hpa).toFixed(1)}" r="3.5"></circle>`
-        ).join('');
+        const calDots = document.getElementById('cal-dots');
+        calDots.replaceChildren(...fpRows.map((pt) => {
+          const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          c.setAttribute('cx', fToX(pt.hx711_force_n).toFixed(1));
+          c.setAttribute('cy', pToY(pt.bmp180_gauge_hpa).toFixed(1));
+          c.setAttribute('r', '3.5');
+          return c;
+        }));
       } catch (e) {
         showBanner(`Calibration failed: ${e.message}`);
       }

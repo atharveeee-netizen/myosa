@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+title: "WANTWO qCRT: Quantitative Capillary Refill Time Meter (MYOSA Event 7.0)"
+message: "If you use this software, simulator, or dataset tooling, please cite it using these metadata."
+type: software
+authors:
+  - name: "Team WANTWO (RRU)"
+  - given-names: "Atharve"
+    family-names: "Dahima"
+repository-code: "https://github.com/atharveeee-netizen/myosa"
+license: Apache-2.0
+version: "0.1.0"
+date-released: "2026-12-17"
+keywords:
+  - capillary-refill-time
+  - esp32
+  - myosa
+  - medical-instrumentation
+  - embedded-cpp
+  - bootstrap

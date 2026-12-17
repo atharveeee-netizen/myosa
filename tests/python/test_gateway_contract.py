@@ -162,3 +162,37 @@ def test_fr40_fr41_fr42_repo_artifacts_present() -> None:
         "docs/adr/ADR-001-t90-optical-and-primary-channel.md",
     ):
         assert (ROOT / rel).exists(), f"Missing {rel}"
+
+
+def test_offline_assets_cors_and_xss_input_validation(tmp_path: Path) -> None:
+    """Verify vendored offline CSS/fonts, explicit CORS policy, and stored XSS protections."""
+    fe_html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    assert "cdn.tailwindcss.com" not in fe_html
+    assert "fonts.googleapis.com" not in fe_html
+    assert "/assets/tailwind.css" in fe_html
+    assert "/assets/fonts/fonts.css" in fe_html
+    assert ".innerHTML" not in fe_html
+
+    app = create_app(tmp_path / "sec.sqlite3")
+    client = TestClient(app)
+
+    css = client.get("/assets/tailwind.css")
+    assert css.status_code == 200
+    assert len(css.content) > 5000
+
+    fonts_css = client.get("/assets/fonts/fonts.css")
+    assert fonts_css.status_code == 200
+    assert "/assets/fonts/" in fonts_css.text
+
+    # Reject script injection in subject_code (HTTP 422)
+    xss = client.post(
+        "/api/v1/sessions",
+        json={"subject_code": "<script>alert(1)</script>", "source_type": "simulated"},
+    )
+    assert xss.status_code == 422
+
+    # Explicit loopback CORS only
+    ok_cors = client.get("/api/v1/health", headers={"Origin": "http://127.0.0.1:8000"})
+    assert ok_cors.headers.get("access-control-allow-origin") == "http://127.0.0.1:8000"
+    bad_cors = client.get("/api/v1/health", headers={"Origin": "https://untrusted.example"})
+    assert "access-control-allow-origin" not in bad_cors.headers

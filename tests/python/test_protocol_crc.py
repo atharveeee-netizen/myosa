@@ -11,12 +11,15 @@ sys.path.insert(0, str(ROOT / "python"))
 import pytest
 from qcrt.constants import QcrtConfig
 from qcrt.core_bridge import CppCoreBridge
-from qcrt.device import SimulatedDevice
+from qcrt.device import BleDevice, BleGattTransport, SimulatedDevice
 from qcrt.protocol import (
+    BLE_OP_START,
     crc16_ccitt,
     decode_dump_chunks,
     decode_frame_packet,
+    decode_state_packet,
     detect_sequence_gaps,
+    encode_control_packet,
     encode_dump_chunks,
     encode_frame_packet,
 )
@@ -62,3 +65,37 @@ def test_fr23_dropped_notification_recovery_via_trial_dump() -> None:
     assert res["crc_verified"] is True
     assert res["dropped_frames_recovered"] == len(gaps)
     assert res["passed"] is True
+
+
+def test_fr11_fr20_fr23_ble_device_mock_gatt_and_control_crc() -> None:
+    """FR-11, FR-20, FR-23: Verify BleDevice over mock GATT notifications, gap dump recovery, and control CRC."""
+    cfg = QcrtConfig()
+    ctrl = encode_control_packet(BLE_OP_START, trial_id=88, cfg=cfg)
+    assert len(ctrl) == 20
+    assert crc16_ccitt(ctrl[:-2]) == int.from_bytes(ctrl[-2:], "little")
+
+    sim = simulate_trial(SimScenario(true_tau_s=1.6, mst_tone=4, seed=403), cfg)
+    frames = sim["frames"]
+
+    class _MockGattTransport(BleGattTransport):
+        def execute_trial(self, address: str, trial_id: int, cfg: QcrtConfig) -> dict:
+            assert address == "AA:BB:CC:DD:EE:FF"
+            stream = [encode_frame_packet(f, trial_id) for i, f in enumerate(frames) if i % 12 != 3]
+            dumps = encode_dump_chunks(trial_id, frames)
+            return {
+                "frame_packets": stream,
+                "dump_chunks": dumps,
+                "imu_override": [{"accel_g": f["accel_g"], "gyro_dps": f["gyro_dps"]} for f in frames],
+            }
+
+    ble_dev = BleDevice("AA:BB:CC:DD:EE:FF", transport=_MockGattTransport())
+    res = ble_dev.run_trial(88, cfg)
+    assert res["crc_verified"] is True
+    assert res["dropped_frames_recovered"] > 0
+    assert res["passed"] is True
+    assert res["t90_optical_s"] is not None
+    # Verify C++ state packet CRC decode parity
+    bridge = CppCoreBridge()
+    assert bridge.config_hash(cfg) == ble_dev.device_info(cfg)["config_hash"]
+    with pytest.raises(ValueError, match="state bytes"):
+        decode_state_packet(b"short")
