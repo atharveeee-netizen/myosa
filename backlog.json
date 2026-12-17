@@ -208,6 +208,7 @@
       "id": "U-12",
       "release": "R3",
       "status": "done",
+      "commit": "b47f3d8",
       "title": "Plain-language errors, empty states, friendly HTTP/WS error mapping, and automatic BLE reconnect loop",
       "fr_nfr": ["FR-20"],
       "depends_on": ["U-11"],
@@ -216,7 +217,7 @@
     {
       "id": "U-13",
       "release": "R3",
-      "status": "ready",
+      "status": "done",
       "title": "Hardware-first README, USER_GUIDE.md, DEPLOYMENT.md, CHANGELOG, and scripts/ui_screenshots.py (1280x800 & 768x1024)",
       "fr_nfr": ["FR-42"],
       "depends_on": ["U-12"],

@@ -293,6 +293,7 @@ class QcrtStorage:
             "protocol_version": int(t["protocol_version"]),
             "crc_verified": bool(t["crc_verified"]),
             "dropped_frames_recovered": int(t["dropped_frames_recovered"]),
+            "created_at": t["created_at"],
             "mandatory_disclaimer": MANDATORY_DISCLAIMER,
         }
 

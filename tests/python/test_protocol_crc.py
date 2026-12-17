@@ -108,7 +108,6 @@ def _build_fake_bleak_env(
     hang_for_abort: bool = False,
 ) -> tuple[type, list[int]]:
     """Build a fake BleakClient class mimicking bleak GATT notifications and callbacks."""
-    import asyncio
     from qcrt.protocol import (
         BLE_CHAR_DUMP_UUID,
         BLE_CHAR_FRAME_UUID,

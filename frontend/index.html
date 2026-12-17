@@ -125,7 +125,7 @@
           <span id="subject-validation-text">Enter Subject ID</span>
         </span>
       </div>
-      <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div class="subject-grid">
         <div class="field">
           <label for="subject-id-input" class="field-label">Subject ID *</label>
           <input id="subject-id-input" type="text" maxlength="32" pattern="^[A-Za-z0-9_-]{1,32}$" placeholder="e.g. P-001" autocomplete="off" class="field-input id-code">
@@ -173,7 +173,7 @@
       <p id="measure-state-hint" class="card-subtitle">
         Open the Device tab to scan and connect your Bluetooth optical sensor.
       </p>
-      <ol id="fsm-steps" class="grid grid-cols-4 md:grid-cols-8 gap-2" aria-label="Measurement steps">
+      <ol id="fsm-steps" class="fsm-grid" aria-label="Measurement steps">
         <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-slate-200" data-step="IDLE"><span class="text-sm font-semibold">Ready</span></li>
         <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-slate-200" data-step="BASELINE"><span class="text-sm font-semibold">Baseline</span></li>
         <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-slate-200" data-step="PRESS"><span class="text-sm font-semibold">Press</span></li>

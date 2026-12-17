@@ -248,3 +248,32 @@ def test_u12_plain_errors_empty_states_and_auto_reconnect() -> None:
         assert "res.status" not in txt or "friendlyError" in txt
         assert "HTTP $" not in txt
         assert "Request error (" not in txt
+
+
+def test_u13_docs_and_screenshot_script() -> None:
+    """U-13: User guide, Windows/RPi deployment docs, screenshot script, and docs/screens captures exist."""
+    assert (ROOT / "docs" / "USER_GUIDE.md").exists()
+    assert (ROOT / "docs" / "DEPLOYMENT.md").exists()
+    deploy_doc = (ROOT / "docs" / "DEPLOYMENT.md").read_text(encoding="utf-8")
+    assert "Windows" in deploy_doc and "Raspberry Pi" in deploy_doc
+    user_doc = (ROOT / "docs" / "USER_GUIDE.md").read_text(encoding="utf-8")
+    assert "Non-diagnostic perfusion indicator" in user_doc
+    assert "Clean" in user_doc or "clean" in user_doc
+    assert (ROOT / "scripts" / "ui_screenshots.py").exists()
+
+    screens_dir = ROOT / "docs" / "screens"
+    assert screens_dir.exists()
+    for vp in ("1280x800", "768x1024"):
+        for st in (
+            "no_device",
+            "ready",
+            "resting",
+            "pressing",
+            "holding",
+            "releasing",
+            "recording",
+            "result",
+            "rejected",
+            "error",
+        ):
+            assert (screens_dir / f"measure_{st}_{vp}.png").exists(), f"Missing screenshot measure_{st}_{vp}.png"
