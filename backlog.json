@@ -349,6 +349,105 @@
       "fr_nfr": ["FR-40", "FR-41", "FR-42"],
       "depends_on": ["H-11"],
       "verify_cmd": "full_suite"
+    },
+    {
+      "id": "X-01",
+      "release": "R5",
+      "status": "ready",
+      "title": "Remove hardcoded calibration rows; accept manual, paste, and CSV (>=5 rows across 1-6 N); save with timestamp/operator/device ID",
+      "fr_nfr": ["FR-33", "FR-21"],
+      "depends_on": ["H-12"],
+      "verify_cmd": "full_suite"
+    },
+    {
+      "id": "X-02",
+      "release": "R5",
+      "status": "ready",
+      "title": "Remove static VIEW_META badges/tags; bind header chips dynamically to connection, trial state, and demo-only chip",
+      "fr_nfr": ["FR-22", "FR-25"],
+      "depends_on": ["X-01"],
+      "verify_cmd": "full_suite"
+    },
+    {
+      "id": "X-03",
+      "release": "R5",
+      "status": "ready",
+      "title": "Keep pressure gauge, countdown, instruction, 6-step guide, and result card visible without scrolling at 1280x800 and 768x1024",
+      "fr_nfr": ["FR-01", "FR-03"],
+      "depends_on": ["X-02"],
+      "verify_cmd": "full_suite"
+    },
+    {
+      "id": "X-04",
+      "release": "R5",
+      "status": "ready",
+      "title": "Return incomplete status without evaluating on dropped dump/frames; replace private bleak _backend/_acquire_mtu with client.mtu_size",
+      "fr_nfr": ["FR-11", "FR-20", "FR-23"],
+      "depends_on": ["X-03"],
+      "verify_cmd": "full_suite"
+    },
+    {
+      "id": "X-05",
+      "release": "R5",
+      "status": "ready",
+      "title": "Check device vs host result agreement (t90<=0.05s, gate mask, ALGO_VERSION), mark needs review on mismatch, document in TRD",
+      "fr_nfr": ["FR-06", "FR-08", "FR-12", "FR-21"],
+      "depends_on": ["X-04"],
+      "verify_cmd": "full_suite"
+    },
+    {
+      "id": "X-06",
+      "release": "R5",
+      "status": "ready",
+      "title": "Remove fsm.step() fallback for analyse_us; gate QCRT_FRAME serial output behind QCRT_SERIAL_LOG in esp32_myosa_serial out of mutex path",
+      "fr_nfr": ["FR-02", "NFR-03", "NFR-04"],
+      "depends_on": ["X-05"],
+      "verify_cmd": "full_suite"
+    },
+    {
+      "id": "X-07",
+      "release": "R5",
+      "status": "ready",
+      "title": "Gate editable settings behind --service, show read-only summary in normal mode, lock changes once session has trials, log config_hash history",
+      "fr_nfr": ["FR-12", "FR-21"],
+      "depends_on": ["X-06"],
+      "verify_cmd": "full_suite"
+    },
+    {
+      "id": "X-08",
+      "release": "R5",
+      "status": "ready",
+      "title": "Regenerate docs/screens screenshots for every state in demo and mock hardware modes showing Good/Fair/Rejected labels; update UI_REPORT.md",
+      "fr_nfr": ["FR-42"],
+      "depends_on": ["X-07"],
+      "verify_cmd": "full_suite"
+    },
+    {
+      "id": "X-09",
+      "release": "R5",
+      "status": "ready",
+      "title": "Add hardware-first E2E test over mock GATT transport: scan, connect, start, WS frames, result, save, Records, CSV export",
+      "fr_nfr": ["FR-20", "FR-21", "FR-22", "FR-23", "FR-24"],
+      "depends_on": ["X-08"],
+      "verify_cmd": "full_suite"
+    },
+    {
+      "id": "X-10",
+      "release": "R5",
+      "status": "ready",
+      "title": "Add Playwright browser smoke tests and make ui-test target: console errors, demo banner, disclaimer, above-fold checks, keyboard, axe-core",
+      "fr_nfr": ["FR-40"],
+      "depends_on": ["X-09"],
+      "verify_cmd": "full_suite"
+    },
+    {
+      "id": "X-11",
+      "release": "R5",
+      "status": "ready",
+      "title": "Rename CI demo step, isolate competition content in docs/competition/, update README status matrix, TRACE.md, CHANGELOG, and KNOWN_LIMITATIONS.md",
+      "fr_nfr": ["FR-40", "FR-42"],
+      "depends_on": ["X-10"],
+      "verify_cmd": "full_suite"
     }
   ]
 }
