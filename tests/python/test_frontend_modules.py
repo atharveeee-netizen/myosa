@@ -197,3 +197,30 @@ def test_u10_records_table_filters_drawer_and_exports() -> None:
     assert 'id="export-history-csv-btn"' in index_html
     for removed_kpi in ("hist-crc-rate", "hist-pass-rate", "Frame Integrity", "Accepted Quality Rate"):
         assert removed_kpi not in index_html, f"Removed KPI card still present: {removed_kpi}"
+
+
+def test_u11_device_scan_select_connect_and_slim_footer() -> None:
+    """U-11: Device view supports scan, select, connect/disconnect, status chip, fw version, last seen; slim footer."""
+    index_html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    device_js = (ROOT / "frontend" / "js" / "views" / "device.js").read_text(encoding="utf-8")
+
+    for el_id in (
+        'id="device-scan-btn"',
+        'id="device-select"',
+        'id="device-connect-btn"',
+        'id="device-disconnect-btn"',
+        'id="device-status-chip"',
+        'id="device-fw-version"',
+        'id="device-last-seen"',
+    ):
+        assert el_id in index_html, f"Missing Device UI element: {el_id}"
+
+    assert "/api/v1/device/scan" in device_js
+    assert "/api/v1/device/connect" in device_js
+    assert "/api/v1/device/disconnect" in device_js
+
+    footer_chunk = index_html[index_html.index("<footer") :]
+    assert 'id="gateway-status-label"' in footer_chunk
+    assert 'id="footer-disclaimer"' in footer_chunk
+    assert "36 Hz" not in footer_chunk
+    assert "cfg:" not in footer_chunk

@@ -87,6 +87,8 @@ async function initGateway() {
     if (demoBanner) demoBanner.hidden = !state.demoMode;
     const presetWrap = document.getElementById('demo-preset-wrap');
     if (presetWrap) presetWrap.hidden = !state.demoMode;
+    const demoBtn = document.getElementById('device-demo-btn');
+    if (demoBtn) demoBtn.hidden = !state.demoMode;
     const svcCard = document.getElementById('service-calibration-card');
     if (svcCard) svcCard.hidden = !state.serviceMode;
 

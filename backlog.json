@@ -188,6 +188,7 @@
       "id": "U-10",
       "release": "R3",
       "status": "done",
+      "commit": "57c73d8",
       "title": "Records view: Time, Subject, Hand/Finger, Refill time, Range, Quality; filters, detail drawer, CSV & Advanced Parquet export",
       "fr_nfr": ["FR-21", "FR-24"],
       "depends_on": ["U-09"],
@@ -196,7 +197,7 @@
     {
       "id": "U-11",
       "release": "R3",
-      "status": "ready",
+      "status": "done",
       "title": "Device view: BLE scan, select, connect/disconnect, status chip, firmware version, last seen, slim connection footer",
       "fr_nfr": ["FR-20"],
       "depends_on": ["U-10"],

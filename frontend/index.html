@@ -356,19 +356,36 @@
       <article class="card">
         <header class="card-header">
           <div>
-            <h2 class="card-title">Sensor Connection</h2>
-            <p class="card-subtitle">Select how the gateway reads sensor frames</p>
+            <h2 class="card-title">Bluetooth Sensor</h2>
+            <p class="card-subtitle">Scan, select, and connect your MYOSA measurement device</p>
           </div>
-          <span id="device-mode-label" class="id-code">Mode: --</span>
+          <span id="device-status-chip" class="status-chip status-chip--warn" role="status">
+            <span id="device-status-icon" class="material-symbols-outlined" aria-hidden="true">bluetooth_disabled</span>
+            <span id="device-status-text">Not connected</span>
+          </span>
         </header>
-        <div class="flex flex-wrap gap-2" role="group" aria-label="Device connection mode">
-          <button type="button" data-mode="ble" class="mode-btn btn btn-secondary">Bluetooth Device</button>
-          <button type="button" data-mode="demo" class="mode-btn btn btn-secondary">Demo Mode</button>
-          <button type="button" data-mode="file_replay" class="mode-btn btn btn-secondary">Replay Capture</button>
+
+        <div class="flex flex-wrap gap-2">
+          <button id="device-scan-btn" type="button" class="btn btn-primary">
+            <span class="material-symbols-outlined" aria-hidden="true">bluetooth_searching</span>
+            <span>Scan</span>
+          </button>
+          <button id="device-connect-btn" type="button" class="btn btn-secondary">Connect</button>
+          <button id="device-disconnect-btn" type="button" hidden class="btn btn-danger">Disconnect</button>
+          <button id="device-demo-btn" type="button" hidden class="btn btn-secondary">Use Demo Sensor</button>
         </div>
-        <div class="pt-3 border-t border-light-outline-variant text-sm text-slate-600 flex flex-wrap justify-between gap-2">
-          <span id="hardware-cfg-label" class="id-code">cfg: 0x--------</span>
-          <span id="cfg-hash-label" class="id-code">0x--------</span>
+
+        <div class="field">
+          <label for="device-select" class="field-label">Discovered Sensors</label>
+          <select id="device-select" class="field-select">
+            <option value="">No sensors found yet — click Scan</option>
+          </select>
+        </div>
+
+        <div class="flex flex-col gap-2 pt-3 border-t border-slate-200 text-sm">
+          <div class="flex justify-between"><span>Status details</span><span id="device-mode-label" class="id-code">Disconnected</span></div>
+          <div class="flex justify-between"><span>Firmware version</span><span id="device-fw-version" class="id-code">--</span></div>
+          <div class="flex justify-between"><span>Last seen</span><span id="device-last-seen" class="tabular-nums">--</span></div>
         </div>
       </article>
 

@@ -1,69 +1,142 @@
 /**
- * Device status, mode switching, and parameter updates.
+ * Bluetooth device discovery, connection control, and measurement settings.
  */
 
 import { apiRequest } from '../api.js';
 import { showBanner, state } from '../state.js';
 import { STRINGS } from '../strings.js';
 
-export function syncModeButtons(activeMode) {
-  const normalized = (activeMode === 'ble' || activeMode === 'file_replay') ? activeMode : 'demo';
-  document.querySelectorAll('.mode-btn').forEach((b) => {
-    const active = b.dataset.mode === normalized;
-    b.className = active
-      ? 'mode-btn px-2.5 py-1 rounded-sm bg-light-primary text-light-on-primary font-label text-label-sm transition-colors duration-state-change'
-      : 'mode-btn px-2.5 py-1 rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm transition-colors duration-state-change';
-  });
+function formatLastSeen(isoStr) {
+  if (!isoStr) return 'Never';
+  try {
+    return new Date(isoStr).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  } catch (_) {
+    return isoStr;
+  }
 }
 
 export function updateDeviceFooter(info) {
   state.deviceInfo = info;
-  const ledSelect = document.getElementById('cfg-led-mode');
-  const ledMode = ledSelect ? ledSelect.value : 'WHITE';
-  const isDemo = info.mode !== 'ble' && info.mode !== 'file_replay';
+  const isConnected = Boolean(info.connected);
+  const isDemo = Boolean(info.demo_mode) && info.mode !== 'ble' && info.mode !== 'file_replay';
+
   const demoBanner = document.getElementById('demo-mode-banner');
   if (demoBanner) demoBanner.hidden = !isDemo;
-  const uiMode = isDemo ? 'demo' : info.mode;
+
+  const chip = document.getElementById('device-status-chip');
+  const icon = document.getElementById('device-status-icon');
+  const chipText = document.getElementById('device-status-text');
+  if (chip && icon && chipText) {
+    if (isConnected) {
+      chip.className = 'status-chip status-chip--ok';
+      icon.textContent = isDemo ? 'science' : 'bluetooth_connected';
+      chipText.textContent = isDemo ? 'Demo sensor active' : 'Connected';
+    } else {
+      chip.className = 'status-chip status-chip--warn';
+      icon.textContent = 'bluetooth_disabled';
+      chipText.textContent = 'Disconnected';
+    }
+  }
 
   const modeLabel = document.getElementById('device-mode-label');
-  if (modeLabel) modeLabel.textContent = `Mode: ${uiMode} · fw ${info.firmware_version}`;
-  const hwLabel = document.getElementById('hardware-cfg-label');
-  if (hwLabel) hwLabel.textContent = `cfg: ${info.config_hash} · ${ledMode}`;
-  const cfgHash = document.getElementById('cfg-hash-label');
-  if (cfgHash) cfgHash.textContent = info.config_hash;
+  if (modeLabel) {
+    modeLabel.textContent = isConnected
+      ? `${info.name || info.mode} (${info.address || 'local'})`
+      : 'Disconnected';
+  }
+  const fwEl = document.getElementById('device-fw-version');
+  if (fwEl) fwEl.textContent = isConnected ? info.firmware_version || '--' : '--';
+  const lsEl = document.getElementById('device-last-seen');
+  if (lsEl) lsEl.textContent = formatLastSeen(info.last_seen);
 
-  const statusLabel = STRINGS.modeStatusLabels[uiMode] || STRINGS.modeStatusLabels.demo;
-  document.querySelectorAll('.i2c-status').forEach((el) => {
-    el.textContent = statusLabel;
-  });
-  syncModeButtons(info.mode);
+  const connBtn = document.getElementById('device-connect-btn');
+  const discBtn = document.getElementById('device-disconnect-btn');
+  if (connBtn) connBtn.hidden = isConnected;
+  if (discBtn) discBtn.hidden = !isConnected;
+
+  const footerDot = document.getElementById('gateway-status-dot');
+  const footerLbl = document.getElementById('gateway-status-label');
+  if (footerDot) {
+    footerDot.style.background = isConnected ? 'var(--status-ok)' : 'var(--status-warn)';
+  }
+  if (footerLbl) {
+    footerLbl.textContent = isConnected
+      ? (isDemo ? 'Connected (Demo)' : `Connected: ${info.name || info.address || 'Sensor'}`)
+      : 'Sensor disconnected';
+  }
+}
+
+export async function scanBluetoothDevices() {
+  const scanBtn = document.getElementById('device-scan-btn');
+  const sel = document.getElementById('device-select');
+  if (scanBtn) scanBtn.disabled = true;
+  showBanner('');
+  try {
+    const res = await apiRequest('/api/v1/device/scan');
+    if (sel) {
+      sel.replaceChildren();
+      const devices = res.devices || [];
+      if (devices.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'No sensors found nearby — check power and retry Scan';
+        sel.appendChild(opt);
+      } else {
+        devices.forEach((d) => {
+          const opt = document.createElement('option');
+          opt.value = d.address;
+          const rssiText = d.rssi != null ? ` · Signal ${d.rssi} dBm` : '';
+          opt.textContent = `${d.name} (${d.address})${rssiText}`;
+          sel.appendChild(opt);
+        });
+      }
+    }
+  } catch (e) {
+    showBanner(e.message || STRINGS.gatewayOfflineHint);
+  } finally {
+    if (scanBtn) scanBtn.disabled = false;
+  }
+}
+
+export async function connectSelectedDevice(explicitAddress = null) {
+  const sel = document.getElementById('device-select');
+  const address = explicitAddress || (sel ? sel.value : '');
+  if (!address) {
+    showBanner('Scan and select a sensor before connecting.');
+    return null;
+  }
+  const mode = address === 'DEMO-VIRTUAL' ? 'demo' : 'ble';
+  try {
+    const info = await apiRequest('/api/v1/device/connect', {
+      method: 'POST',
+      body: JSON.stringify({ mode, address_or_path: address, seed: 42 }),
+    });
+    updateDeviceFooter(info);
+    return info;
+  } catch (e) {
+    showBanner(e.message || 'Could not connect to sensor.');
+    return null;
+  }
+}
+
+export async function disconnectActiveDevice() {
+  try {
+    const info = await apiRequest('/api/v1/device/disconnect', { method: 'POST' });
+    updateDeviceFooter(info);
+  } catch (e) {
+    showBanner(e.message);
+  }
 }
 
 export function bindDeviceEvents() {
-  document.querySelectorAll('.mode-btn').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const mode = btn.dataset.mode;
-      let addr = null;
-      if (mode === 'ble') addr = prompt('Enter MYOSA BLE MAC address:', 'AA:BB:CC:DD:EE:FF');
-      if (mode === 'file_replay') addr = prompt('Enter replay file path:', 'capture.dat');
-      if (mode !== 'demo' && !addr) {
-        if (state.deviceInfo) syncModeButtons(state.deviceInfo.mode);
-        return;
-      }
-      try {
-        const info = await apiRequest('/api/v1/device/connect', {
-          method: 'POST',
-          body: JSON.stringify({ mode, address_or_path: addr, seed: 42 }),
-        });
-        updateDeviceFooter(info);
-        const label = STRINGS.modeNames[info.mode] || STRINGS.modeNames.demo;
-        showBanner(`Connected device mode: ${label}`);
-      } catch (e) {
-        if (state.deviceInfo) syncModeButtons(state.deviceInfo.mode);
-        showBanner(`Device connect failed: ${e.message}`);
-      }
-    });
-  });
+  const scanBtn = document.getElementById('device-scan-btn');
+  const connBtn = document.getElementById('device-connect-btn');
+  const discBtn = document.getElementById('device-disconnect-btn');
+  const demoBtn = document.getElementById('device-demo-btn');
+  if (scanBtn) scanBtn.addEventListener('click', scanBluetoothDevices);
+  if (connBtn) connBtn.addEventListener('click', () => connectSelectedDevice());
+  if (discBtn) discBtn.addEventListener('click', disconnectActiveDevice);
+  if (demoBtn) demoBtn.addEventListener('click', () => connectSelectedDevice('DEMO-VIRTUAL'));
 
   const saveCfgBtn = document.getElementById('save-cfg-btn');
   if (saveCfgBtn) {
@@ -83,9 +156,9 @@ export function bindDeviceEvents() {
           }),
         });
         if (state.deviceInfo) updateDeviceFooter({ ...state.deviceInfo, config_hash: ack.config_hash });
-        showBanner(`Configuration updated (${ack.config_hash})`);
+        showBanner('Measurement settings saved.', false);
       } catch (e) {
-        showBanner(`Config error: ${e.message}`);
+        showBanner(e.message);
       }
     });
   }
@@ -108,7 +181,7 @@ export function bindDeviceEvents() {
         document.getElementById('svc-cal-r2').textContent = rep.linearity_r2.toFixed(4);
         document.getElementById('svc-cal-margin').textContent = `+${rep.valve_margin_hpa.toFixed(1)} hPa`;
       } catch (e) {
-        showBanner(`Service calibration unavailable: ${e.message}`);
+        showBanner(e.message);
       }
     });
   }
