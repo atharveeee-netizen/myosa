@@ -675,7 +675,7 @@
     {
       "id": "X-08",
       "release": "R5",
-      "status": "ready",
+      "status": "done",
       "title": "Regenerate docs/screens screenshots for every state in demo and mock hardware modes showing Good/Fair/Rejected labels; update UI_REPORT.md",
       "fr_nfr": [
         "FR-42"
@@ -683,7 +683,8 @@
       "depends_on": [
         "X-07"
       ],
-      "verify_cmd": "full_suite"
+      "verify_cmd": "full_suite",
+      "commit": "f44e5cd"
     },
     {
       "id": "X-09",
