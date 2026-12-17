@@ -152,6 +152,12 @@ Thresholds `quality_good_min_r2`, `quality_good_max_ci_rel_width`, and `quality_
 
 ---
 
+### 4.3 Serial Telemetry & Timing Honesty (`X-06`)
+- **RESULT (`QCRT_RESULT` / `0x914F`):** Reports `r.analyse_us` from `esp_timer` inside the `ANALYSE` state directly; `0` means unmeasured and is normalized to `None`/`null` in Python/SQLite (never substituted from full `fsm.step()` duration).
+- **Per-Frame Serial Stream (`QCRT_FRAME`):** Disabled in the default production build (`[env:esp32_myosa]`) and enabled only in `[env:esp32_myosa_serial]` via `-DQCRT_SERIAL_LOG=1`, draining a lock-free queue on a low-priority Core 0 task (`serial_log_task`) outside `g_fsm_mutex`.
+
+---
+
 ## 9. Device vs Host Evaluation Agreement & Authoritative Source (`X-05`)
 
 During hardware BLE trials (`BleDevice._finalize_raw_trial`), both the firmware (`device_result`, transmitted over GATT `RESULT`) and the host (`CppCoreBridge::evaluate_trial`, executed on the lossless recovered `frames` series in double precision) evaluate the captured trial. Every trial with a `device_result` packet runs a deterministic parity check across three criteria:

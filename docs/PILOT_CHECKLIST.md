@@ -26,7 +26,7 @@
 
 ## 3. Capture & Serial-Log Fallback Recovery (`qcrt import-serial`)
 - [ ] Observe live BLE trial acquisition cleanly through **Measure**; confirm trials persist `algo_version`, `config_hash`, `quality_label`, and hardware `analyse_us` (when reported).
-- [ ] If Bluetooth link drops or is unavailable during a bench/pilot capture, save the raw Serial monitor capture (`QCRT_FRAME,...` and `QCRT_RESULT ...` lines) to `<capture>.log` and ingest it into the gateway store via:
+- [ ] If Bluetooth link drops or is unavailable during a bench/pilot capture, flash or run the serial-logging firmware build (`pio run -d firmware -e esp32_myosa_serial`, which enables `-DQCRT_SERIAL_LOG=1` on a low-priority queue outside the acquisition mutex), save the raw Serial monitor capture (`QCRT_FRAME,...` and `QCRT_RESULT ...` lines) to `<capture>.log`, and ingest it into the gateway store via:
   ```bash
   qcrt import-serial --log <capture>.log --db pilot_data.sqlite3 --subject-code <SUBJ> --hood-id <HOOD> --led-mode WHITE --operator-id <OP> [--consent-verified]
   ```

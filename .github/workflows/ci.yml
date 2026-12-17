@@ -73,3 +73,4 @@ jobs:
           pip install platformio
           pio test -d firmware -e native
           pio run -d firmware -e esp32_myosa
+          pio run -d firmware -e esp32_myosa_serial

@@ -8,6 +8,7 @@
 #include <cmath>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
 #include "myosa_hal.hpp"
@@ -19,6 +20,20 @@ qcrt::Config g_cfg{};
 SemaphoreHandle_t g_fsm_mutex = nullptr;
 volatile bool g_dump_requested = false;
 volatile uint32_t g_dump_trial_id = 0;
+
+#ifdef QCRT_SERIAL_LOG
+struct SerialFrameLog {
+    uint32_t trial_id;
+    uint32_t seq_no;
+    uint64_t timestamp_us;
+    float pressure_hpa;
+    float temp_c;
+    uint16_t rgbc[qcrt::NUM_CHANNELS];
+    uint8_t flags;
+};
+
+QueueHandle_t g_serial_frame_queue = nullptr;
+#endif
 
 class M3SynthHal final : public qcrt::Hal {
 public:
@@ -178,46 +193,62 @@ void acq_fsm_task(void* arg) {
             }
         }
 
+        bool has_new_result = false;
+        qcrt::TrialResult result_snap{};
+#ifdef QCRT_SERIAL_LOG
+        bool has_new_frame = false;
+        SerialFrameLog frame_snap{};
+#endif
+
         if (xSemaphoreTake(g_fsm_mutex, pdMS_TO_TICKS(15)) == pdTRUE) {
             const qcrt::FsmState prev_st = g_fsm.state();
             const size_t prev_cnt = g_fsm.frame_count();
             g_fsm.step();
+#ifdef QCRT_SERIAL_LOG
             const size_t cur_cnt = g_fsm.frame_count();
             if (cur_cnt > prev_cnt && cur_cnt > 0u) {
                 const auto& fr = g_fsm.frames()[cur_cnt - 1u];
-                Serial.printf(
-                    "QCRT_FRAME,%lu,%lu,%llu,%.3f,%.2f,%u,%u,%u,%u,%u\n",
-                    static_cast<unsigned long>(g_fsm.trial_id()),
-                    static_cast<unsigned long>(fr.seq_no),
-                    static_cast<unsigned long long>(fr.timestamp_us),
-                    fr.pressure_hpa,
-                    fr.temp_c,
-                    static_cast<unsigned>(fr.rgbc[0]),
-                    static_cast<unsigned>(fr.rgbc[1]),
-                    static_cast<unsigned>(fr.rgbc[2]),
-                    static_cast<unsigned>(fr.rgbc[3]),
-                    static_cast<unsigned>(fr.flags)
-                );
+                frame_snap.trial_id = g_fsm.trial_id();
+                frame_snap.seq_no = fr.seq_no;
+                frame_snap.timestamp_us = fr.timestamp_us;
+                frame_snap.pressure_hpa = fr.pressure_hpa;
+                frame_snap.temp_c = fr.temp_c;
+                for (size_t k = 0; k < qcrt::NUM_CHANNELS; ++k) {
+                    frame_snap.rgbc[k] = fr.rgbc[k];
+                }
+                frame_snap.flags = fr.flags;
+                has_new_frame = true;
             }
+#else
+            (void)prev_cnt;
+#endif
             const qcrt::FsmState next_st = g_fsm.state();
             if (prev_st != qcrt::FsmState::RESULT && next_st == qcrt::FsmState::RESULT) {
-                const auto& r = g_fsm.last_result();
-                // Report only a real ANALYSE measurement. 0 means "not measured"; never substitute
-                // the duration of the whole FSM step, which includes unrelated work.
-                const unsigned long hw_analyse_us = static_cast<unsigned long>(r.analyse_us);
-                Serial.printf(
-                    "QCRT_RESULT trial_id=%lu passed=%d quality=%s t90_optical=%.4f fit_ci_low=%.4f fit_ci_high=%.4f analyse_us=%lu config_hash=0x%08lx\n",
-                    static_cast<unsigned long>(r.trial_id),
-                    r.passed ? 1 : 0,
-                    qcrt::quality_label_name(r.quality_label),
-                    r.t90_optical_s,
-                    r.fit_ci_low_s,
-                    r.fit_ci_high_s,
-                    hw_analyse_us,
-                    static_cast<unsigned long>(r.config_hash)
-                );
+                result_snap = g_fsm.last_result();
+                has_new_result = true;
             }
             xSemaphoreGive(g_fsm_mutex);
+        }
+
+#ifdef QCRT_SERIAL_LOG
+        if (has_new_frame && g_serial_frame_queue) {
+            xQueueSend(g_serial_frame_queue, &frame_snap, 0);
+        }
+#endif
+        if (has_new_result) {
+            // Report only measured ANALYSE duration from core FSM (0 indicates unmeasured; host stores null).
+            const unsigned long hw_analyse_us = static_cast<unsigned long>(result_snap.analyse_us);
+            Serial.printf(
+                "QCRT_RESULT trial_id=%lu passed=%d quality=%s t90_optical=%.4f fit_ci_low=%.4f fit_ci_high=%.4f analyse_us=%lu config_hash=0x%08lx\n",
+                static_cast<unsigned long>(result_snap.trial_id),
+                result_snap.passed ? 1 : 0,
+                qcrt::quality_label_name(result_snap.quality_label),
+                result_snap.t90_optical_s,
+                result_snap.fit_ci_low_s,
+                result_snap.fit_ci_high_s,
+                hw_analyse_us,
+                static_cast<unsigned long>(result_snap.config_hash)
+            );
         }
     }
 }
@@ -310,11 +341,39 @@ void ble_task(void* arg) {
         }
     }
 }
+#ifdef QCRT_SERIAL_LOG
+void serial_log_task(void* arg) {
+    (void)arg;
+    SerialFrameLog rec{};
+    for (;;) {
+        if (g_serial_frame_queue && xQueueReceive(g_serial_frame_queue, &rec, portMAX_DELAY) == pdTRUE) {
+            Serial.printf(
+                "QCRT_FRAME,%lu,%lu,%llu,%.3f,%.2f,%u,%u,%u,%u,%u\n",
+                static_cast<unsigned long>(rec.trial_id),
+                static_cast<unsigned long>(rec.seq_no),
+                static_cast<unsigned long long>(rec.timestamp_us),
+                rec.pressure_hpa,
+                rec.temp_c,
+                static_cast<unsigned>(rec.rgbc[0]),
+                static_cast<unsigned>(rec.rgbc[1]),
+                static_cast<unsigned>(rec.rgbc[2]),
+                static_cast<unsigned>(rec.rgbc[3]),
+                static_cast<unsigned>(rec.flags)
+            );
+        } else {
+            vTaskDelay(pdMS_TO_TICKS(50));
+        }
+    }
+}
+#endif
 }  // namespace
 
 void setup() {
     Serial.begin(115200);
     g_fsm_mutex = xSemaphoreCreateMutex();
+#ifdef QCRT_SERIAL_LOG
+    g_serial_frame_queue = xQueueCreate(64, sizeof(SerialFrameLog));
+#endif
     g_hal.begin(g_cfg);
     const qcrt::StartupSelfCheckResult boot_chk = qcrt::run_startup_self_check(g_cfg, g_hal);
     g_hal.set_boot_status(boot_chk.status);
@@ -331,6 +390,9 @@ void setup() {
     xTaskCreatePinnedToCore(acq_fsm_task, "qcrt_acq_fsm", 12288, nullptr, 3, nullptr, 1);
     xTaskCreatePinnedToCore(oled_task, "qcrt_oled", 4096, nullptr, 1, nullptr, 0);
     xTaskCreatePinnedToCore(ble_task, "qcrt_ble", 4096, nullptr, 2, nullptr, 0);
+#ifdef QCRT_SERIAL_LOG
+    xTaskCreatePinnedToCore(serial_log_task, "qcrt_serial_log", 4096, nullptr, 1, nullptr, 0);
+#endif
 }
 
 size_t getArduinoLoopTaskStackSize(void) {

@@ -718,3 +718,54 @@ def test_x05_device_host_result_agreement_and_needs_review(tmp_path: Path) -> No
     assert rows[1]["review_status"] == "needs review"
     assert rows[1]["device_host_agree"] == "False"
 
+
+def test_x06_firmware_serial_log_gating_and_zero_analyse_us_maps_to_null(tmp_path: Path) -> None:
+    """X-06: Firmware never fakes analyse_us, gates QCRT_FRAME on QCRT_SERIAL_LOG out of mutex path, and 0->null."""
+    from qcrt.serial_import import import_serial_log, parse_serial_log
+    from qcrt.storage import QcrtStorage
+
+    main_cpp = (Path(__file__).resolve().parents[2] / "firmware" / "src" / "main.cpp").read_text(encoding="utf-8")
+    pio_ini = (Path(__file__).resolve().parents[2] / "firmware" / "platformio.ini").read_text(encoding="utf-8")
+
+    # 1. PlatformIO defines [env:esp32_myosa_serial] with QCRT_SERIAL_LOG and keeps [env:esp32_myosa] off by default
+    assert "[env:esp32_myosa_serial]" in pio_ini
+    assert "-DQCRT_SERIAL_LOG=1" in pio_ini
+    base_sec = pio_ini.split("[env:esp32_myosa]", 1)[1].split("[env:", 1)[0]
+    assert "QCRT_SERIAL_LOG" not in base_sec
+
+    # 2. main.cpp gates QCRT_FRAME behind QCRT_SERIAL_LOG, uses low-priority queue/task, and avoids Serial inside mutex block
+    assert "#ifdef QCRT_SERIAL_LOG" in main_cpp
+    assert "g_serial_frame_queue" in main_cpp
+    assert "serial_log_task" in main_cpp
+    acq_sec = main_cpp.split("void acq_fsm_task", 1)[1].split("void oled_task", 1)[0]
+    step_block = acq_sec.split("g_fsm.step()", 1)[1].split("xSemaphoreGive(g_fsm_mutex)", 1)[0]
+    assert "Serial.printf" not in step_block
+    assert "t_step_us" not in acq_sec
+    assert "step_dt_us" not in main_cpp
+
+    # 3. analyse_us=0 maps to None/null in protocol, serial parser, and SQLite
+    zero_pkt = _build_cpp_result_packet(trial_id=88, config_hash_int=0x1234ABCD)
+    assert decode_result_packet(zero_pkt)["analyse_us"] is None
+
+    cfg = QcrtConfig()
+    sim = simulate_trial(SimScenario(true_tau_s=1.7, mst_tone=3, seed=606), cfg)
+    lines = [
+        f"QCRT_FRAME,88,{f['seq_no']},{f['timestamp_us']},{f['pressure_hpa']:.3f},{f['temp_c']:.2f},{f['r']},{f['g']},{f['b']},{f['c']},{f['flags']}"
+        for f in sim["frames"]
+    ]
+    lines.append("QCRT_RESULT trial_id=88 passed=1 quality=Good t90_optical=3.9140 fit_ci_low=3.7000 fit_ci_high=4.1200 analyse_us=0 config_hash=0x1234abcd")
+    log_text = "\n".join(lines) + "\n"
+    parsed = parse_serial_log(log_text)
+    assert parsed["analyse_us"] is None
+
+    log_path = tmp_path / "x06_serial.log"
+    db_path = tmp_path / "x06_serial.sqlite3"
+    log_path.write_text(log_text, encoding="utf-8")
+    imported = import_serial_log(log_path, db_path, subject_code="X06-SUBJ", consent_verified=True)
+    assert imported["analyse_us"] is None
+    st = QcrtStorage(db_path)
+    loaded = st.get_trial(int(imported["trial_id"]))
+    assert loaded is not None and loaded["analyse_us"] is None
+    st.close()
+
+

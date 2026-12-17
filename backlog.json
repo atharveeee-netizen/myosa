@@ -403,7 +403,7 @@
     {
       "id": "X-06",
       "release": "R5",
-      "status": "ready",
+      "status": "done",
       "title": "Remove fsm.step() fallback for analyse_us; gate QCRT_FRAME serial output behind QCRT_SERIAL_LOG in esp32_myosa_serial out of mutex path",
       "fr_nfr": ["FR-02", "NFR-03", "NFR-04"],
       "depends_on": ["X-05"],
