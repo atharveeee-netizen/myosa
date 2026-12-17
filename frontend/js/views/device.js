@@ -48,6 +48,10 @@ export function updateDeviceFooter(info) {
   if (fwEl) fwEl.textContent = isConnected ? info.firmware_version || '--' : '--';
   const lsEl = document.getElementById('device-last-seen');
   if (lsEl) lsEl.textContent = formatLastSeen(info.last_seen);
+  const calDevEl = document.getElementById('svc-cal-device');
+  if (calDevEl && !calDevEl.value.trim() && isConnected) {
+    calDevEl.value = info.address || info.name || '';
+  }
 
   const connBtn = document.getElementById('device-connect-btn');
   const discBtn = document.getElementById('device-disconnect-btn');
@@ -163,23 +167,190 @@ export function bindDeviceEvents() {
     });
   }
 
+  const calRows = [];
+
+  function resetCalibrationOutputs() {
+    const areaEl = document.getElementById('svc-cal-area');
+    const r2El = document.getElementById('svc-cal-r2');
+    const marginEl = document.getElementById('svc-cal-margin');
+    const metaEl = document.getElementById('svc-cal-saved-meta');
+    if (areaEl) areaEl.textContent = '-- cm²';
+    if (r2El) r2El.textContent = '--';
+    if (marginEl) marginEl.textContent = '-- hPa';
+    if (metaEl) metaEl.textContent = '--';
+  }
+
+  function renderCalibrationRows() {
+    const tbody = document.getElementById('svc-cal-rows-tbody');
+    if (!tbody) return;
+    tbody.replaceChildren();
+    calRows.forEach((row, idx) => {
+      const tr = document.createElement('tr');
+      const idxTd = document.createElement('td');
+      idxTd.textContent = String(idx + 1);
+      const fTd = document.createElement('td');
+      fTd.className = 'tabular-nums';
+      fTd.textContent = row.forceN.toFixed(2);
+      const pTd = document.createElement('td');
+      pTd.className = 'tabular-nums';
+      pTd.textContent = row.pressureHpa.toFixed(2);
+      const actTd = document.createElement('td');
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn btn-secondary';
+      delBtn.textContent = 'Remove';
+      delBtn.addEventListener('click', () => {
+        calRows.splice(idx, 1);
+        renderCalibrationRows();
+        resetCalibrationOutputs();
+      });
+      actTd.appendChild(delBtn);
+      tr.append(idxTd, fTd, pTd, actTd);
+      tbody.appendChild(tr);
+    });
+  }
+
+  function parsePairLines(rawText) {
+    const added = [];
+    const lines = String(rawText || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    let fCol = 0;
+    let pCol = 1;
+    let startIdx = 0;
+    if (lines.length > 0 && /[a-zA-Z]/.test(lines[0])) {
+      const hdr = lines[0].split(/[\s,;|\t]+/).map((h) => h.trim().toLowerCase());
+      const fi = hdr.findIndex((h) => h.includes('force'));
+      const pi = hdr.findIndex((h) => h.includes('press') || h.includes('gauge'));
+      if (fi >= 0 && pi >= 0) {
+        fCol = fi;
+        pCol = pi;
+      }
+      startIdx = 1;
+    }
+    for (let i = startIdx; i < lines.length; i += 1) {
+      const parts = lines[i].split(/[\s,;|\t]+/).filter(Boolean);
+      if (parts.length <= Math.max(fCol, pCol)) continue;
+      const f = Number.parseFloat(parts[fCol]);
+      const p = Number.parseFloat(parts[pCol]);
+      if (Number.isFinite(f) && Number.isFinite(p)) {
+        added.push({ forceN: f, pressureHpa: p });
+      }
+    }
+    return added;
+  }
+
+  const addRowBtn = document.getElementById('svc-cal-add-row-btn');
+  if (addRowBtn) {
+    addRowBtn.addEventListener('click', () => {
+      const fEl = document.getElementById('svc-cal-force-input');
+      const pEl = document.getElementById('svc-cal-pressure-input');
+      const fVal = Number.parseFloat(fEl ? fEl.value : '');
+      const pVal = Number.parseFloat(pEl ? pEl.value : '');
+      if (!Number.isFinite(fVal) || !Number.isFinite(pVal)) {
+        showBanner('Enter valid numeric force and gauge pressure values.');
+        return;
+      }
+      if (fVal < 1.0 || fVal > 6.0) {
+        showBanner('Force values must be within 1–6 N.');
+        return;
+      }
+      calRows.push({ forceN: fVal, pressureHpa: pVal });
+      if (fEl) fEl.value = '';
+      if (pEl) pEl.value = '';
+      renderCalibrationRows();
+      resetCalibrationOutputs();
+      showBanner('');
+    });
+  }
+
+  const pasteBtn = document.getElementById('svc-cal-paste-btn');
+  if (pasteBtn) {
+    pasteBtn.addEventListener('click', () => {
+      const pasteEl = document.getElementById('svc-cal-paste');
+      const parsed = parsePairLines(pasteEl ? pasteEl.value : '');
+      if (parsed.length === 0) {
+        showBanner('No numeric force,pressure pairs detected.');
+        return;
+      }
+      calRows.push(...parsed);
+      if (pasteEl) pasteEl.value = '';
+      renderCalibrationRows();
+      resetCalibrationOutputs();
+      showBanner('');
+    });
+  }
+
+  const csvEl = document.getElementById('svc-cal-csv');
+  if (csvEl) {
+    csvEl.addEventListener('change', async () => {
+      const file = csvEl.files && csvEl.files[0];
+      if (!file) return;
+      const text = await file.text();
+      const parsed = parsePairLines(text);
+      if (parsed.length === 0) {
+        showBanner('Uploaded CSV contains no valid force,pressure pairs.');
+        return;
+      }
+      calRows.push(...parsed);
+      renderCalibrationRows();
+      resetCalibrationOutputs();
+      showBanner('');
+    });
+  }
+
+  const clearCalBtn = document.getElementById('svc-cal-clear-btn');
+  if (clearCalBtn) {
+    clearCalBtn.addEventListener('click', () => {
+      calRows.length = 0;
+      renderCalibrationRows();
+      resetCalibrationOutputs();
+      showBanner('');
+    });
+  }
+
   const calBtn = document.getElementById('run-service-cal-btn');
   if (calBtn) {
     calBtn.addEventListener('click', async () => {
+      const opEl = document.getElementById('svc-cal-operator');
+      const devEl = document.getElementById('svc-cal-device');
+      const operatorId = opEl ? opEl.value.trim() : '';
+      const deviceId = devEl ? devEl.value.trim() : '';
+      if (!/^[A-Za-z0-9_-]{1,32}$/.test(operatorId)) {
+        showBanner('Enter a pseudonymous Operator ID before saving calibration.');
+        return;
+      }
+      if (!deviceId) {
+        showBanner('Enter the Device ID before saving calibration.');
+        return;
+      }
+      if (calRows.length < 5) {
+        showBanner('Enter at least 5 calibration points across 1–6 N before computing.');
+        return;
+      }
+      const forceMin = Math.min(...calRows.map((r) => r.forceN));
+      const forceMax = Math.max(...calRows.map((r) => r.forceN));
+      if (forceMin < 1.0 || forceMax > 6.0 || forceMax - forceMin < 2.0) {
+        showBanner('Calibration rows must span across 1–6 N (at least 2 N spread).');
+        return;
+      }
+      const rowsPayload = calRows.map((row) => ({
+        hx711_force_n: row.forceN,
+        bmp180_gauge_hpa: row.pressureHpa,
+      }));
       try {
         const rep = await apiRequest('/api/v1/tools/calibrate', {
           method: 'POST',
           body: JSON.stringify({
-            force_pressure_rows: [
-              { hx711_force_n: 1.0, bmp180_gauge_hpa: 14.1 },
-              { hx711_force_n: 3.0, bmp180_gauge_hpa: 42.3 },
-              { hx711_force_n: 5.0, bmp180_gauge_hpa: 70.5 },
-            ],
+            operator_id: operatorId,
+            device_id: deviceId,
+            force_pressure_rows: rowsPayload,
           }),
         });
         document.getElementById('svc-cal-area').textContent = `${rep.effective_piston_area_cm2.toFixed(2)} cm²`;
         document.getElementById('svc-cal-r2').textContent = rep.linearity_r2.toFixed(4);
         document.getElementById('svc-cal-margin').textContent = `+${rep.valve_margin_hpa.toFixed(1)} hPa`;
+        const metaEl = document.getElementById('svc-cal-saved-meta');
+        if (metaEl) metaEl.textContent = `${rep.operator_id} · ${rep.device_id} · ${formatLastSeen(rep.timestamp)}`;
+        showBanner('Calibration computed and saved.', false);
       } catch (e) {
         showBanner(e.message);
       }

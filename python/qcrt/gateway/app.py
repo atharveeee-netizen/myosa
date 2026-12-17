@@ -526,12 +526,33 @@ def create_app(
     if state.service_mode:
         @app.post("/api/v1/tools/calibrate", include_in_schema=False)
         def run_calibration_service(payload: Dict[str, Any]) -> Dict[str, Any]:
+            import re
+
+            operator_id = str(payload.get("operator_id", "")).strip()
+            device_id = str(payload.get("device_id", "")).strip()
+            if not re.match(r"^[A-Za-z0-9_-]{1,32}$", operator_id):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Enter a pseudonymous operator ID (1-32 letters, digits, - or _).",
+                )
+            if not device_id or len(device_id) > 64:
+                raise HTTPException(status_code=400, detail="Enter a valid device ID.")
             fp_rows = payload.get("force_pressure_rows", [])
             th_rows = payload.get("thermal_rows")
             try:
-                return calibrate_bench_rows(fp_rows, th_rows)
-            except ValueError as exc:
+                report = calibrate_bench_rows(
+                    fp_rows,
+                    th_rows,
+                    min_points=5,
+                    force_range=(1.0, 6.0),
+                )
+            except (ValueError, KeyError, TypeError) as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
+            return state.storage.save_calibration(operator_id, device_id, fp_rows, report)
+
+        @app.get("/api/v1/tools/calibrations", include_in_schema=False)
+        def list_calibrations_service() -> List[Dict[str, Any]]:
+            return state.storage.list_calibrations()
 
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon_noop() -> Response:

@@ -22,6 +22,8 @@ def calibrate_bench_rows(
     thermal_rows: Optional[Iterable[Dict[str, Any]]] = None,
     valve_nominal_hpa: float = 80.0,
     gate_upper_n: float = 5.0,
+    min_points: int = 3,
+    force_range: Optional[tuple[float, float]] = None,
 ) -> Dict[str, Any]:
     """
     Fit linear calibration between HX711 force (N) and BMP180 gauge pressure (hPa):
@@ -31,8 +33,14 @@ def calibrate_bench_rows(
     fp_list = list(force_pressure_rows)
     forces = np.array([float(r["hx711_force_n"]) for r in fp_list], dtype=np.float64)
     pressures = np.array([float(r["bmp180_gauge_hpa"]) for r in fp_list], dtype=np.float64)
-    if len(forces) < 3:
-        raise ValueError("Need at least 3 force-pressure pairs for calibration.")
+    if len(forces) < min_points:
+        raise ValueError(f"Need at least {min_points} force-pressure pairs for calibration.")
+    if force_range is not None:
+        lo_n, hi_n = force_range
+        if np.any((forces < lo_n) | (forces > hi_n)):
+            raise ValueError(f"Calibration force values must lie between {lo_n:g} and {hi_n:g} N.")
+        if float(np.max(forces) - np.min(forces)) < 2.0:
+            raise ValueError("Calibration points must span across the 1–6 N operating range (at least 2 N spread).")
 
     slope, intercept = np.polyfit(forces, pressures, 1)
     pred = slope * forces + intercept

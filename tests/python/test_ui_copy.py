@@ -80,3 +80,23 @@ def test_simulat_only_allowed_in_demo_banner() -> None:
             if "simulat" in stripped.lower():
                 violations.append(f"{rel}:{lineno}: unauthorized 'Simulat*' outside demo banner: {line.strip()[:100]}")
     assert not violations, "Unauthorized 'Simulat*' in frontend:\n" + "\n".join(violations[:25])
+
+
+def test_no_hardcoded_measurement_or_calibration_values_in_frontend_js() -> None:
+    """X-01: Fail if frontend/js contains hardcoded calibration numbers or fabricated sensor readings."""
+    patterns = [
+        re.compile(r"\bhx711_force_n\s*:\s*-?\d", re.IGNORECASE),
+        re.compile(r"\bbmp180_gauge_hpa\s*:\s*-?\d", re.IGNORECASE),
+        re.compile(r"\bforce_pressure_rows\s*:\s*\[\s*\{[^\]]*\d", re.IGNORECASE),
+        re.compile(r"\bt90_optical_s\s*:\s*\d", re.IGNORECASE),
+    ]
+    violations: list[str] = []
+    for path in _iter_frontend_text_files():
+        if path.suffix.lower() != ".js":
+            continue
+        raw = path.read_text(encoding="utf-8", errors="ignore")
+        rel = path.relative_to(ROOT).as_posix()
+        for pat in patterns:
+            for m in pat.finditer(raw):
+                violations.append(f"{rel}: matched prohibited hardcoded literal `{m.group(0)}`")
+    assert not violations, "Hardcoded calibration/measurement values found in frontend/js:\n" + "\n".join(violations)

@@ -277,3 +277,69 @@ def test_u13_docs_and_screenshot_script() -> None:
             "error",
         ):
             assert (screens_dir / f"measure_{st}_{vp}.png").exists(), f"Missing screenshot measure_{st}_{vp}.png"
+
+
+def test_x01_service_calibration_validation_and_persistence(tmp_path: Path) -> None:
+    """X-01: Service calibration requires >=5 real points across 1-6 N, saves operator/device/timestamp, and UI starts at --."""
+    index_html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    for el_id in (
+        'id="svc-cal-operator"',
+        'id="svc-cal-device"',
+        'id="svc-cal-force-input"',
+        'id="svc-cal-pressure-input"',
+        'id="svc-cal-add-row-btn"',
+        'id="svc-cal-paste"',
+        'id="svc-cal-csv"',
+        'id="svc-cal-rows-tbody"',
+        'id="svc-cal-saved-meta"',
+    ):
+        assert el_id in index_html, f"Missing service calibration input/output element: {el_id}"
+
+    assert ">-- cm²<" in index_html or "-- cm" in index_html
+    assert ">-- hPa<" in index_html
+
+    app = create_app(tmp_path / "x01.sqlite3", service_mode=True)
+    client = TestClient(app)
+
+    # Fewer than 5 rows rejected cleanly
+    bad_few = client.post(
+        "/api/v1/tools/calibrate",
+        json={
+            "operator_id": "OP-01",
+            "device_id": "MYOSA-01",
+            "force_pressure_rows": [
+                {"hx711_force_n": 1.0, "bmp180_gauge_hpa": 14.1},
+                {"hx711_force_n": 3.0, "bmp180_gauge_hpa": 42.3},
+                {"hx711_force_n": 5.0, "bmp180_gauge_hpa": 70.5},
+            ],
+        },
+    )
+    assert bad_few.status_code == 400
+
+    # Valid 5+ points across 1-6 N saves calibration with timestamp, operator, device ID
+    ok = client.post(
+        "/api/v1/tools/calibrate",
+        json={
+            "operator_id": "OP-01",
+            "device_id": "MYOSA-01",
+            "force_pressure_rows": [
+                {"hx711_force_n": 1.0, "bmp180_gauge_hpa": 14.1},
+                {"hx711_force_n": 2.0, "bmp180_gauge_hpa": 28.2},
+                {"hx711_force_n": 3.5, "bmp180_gauge_hpa": 49.3},
+                {"hx711_force_n": 4.5, "bmp180_gauge_hpa": 63.4},
+                {"hx711_force_n": 6.0, "bmp180_gauge_hpa": 84.5},
+            ],
+        },
+    )
+    assert ok.status_code == 200, ok.text
+    body = ok.json()
+    assert body["operator_id"] == "OP-01"
+    assert body["device_id"] == "MYOSA-01"
+    assert body["timestamp"]
+    assert body["calibration_id"] >= 1
+    assert abs(body["effective_piston_area_cm2"] - 7.1) < 0.05
+
+    listed = client.get("/api/v1/tools/calibrations")
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1
+    assert listed.json()[0]["operator_id"] == "OP-01"

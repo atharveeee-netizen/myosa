@@ -102,6 +102,15 @@ class QcrtStorage:
                 gyro_json TEXT NOT NULL,
                 flags INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS calibrations (
+                calibration_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                operator_id TEXT NOT NULL,
+                device_id TEXT NOT NULL,
+                timestamp TEXT NOT NULL,
+                sample_count INTEGER NOT NULL,
+                rows_json TEXT NOT NULL,
+                report_json TEXT NOT NULL
+            );
             """
         )
         self._conn.commit()
@@ -432,3 +441,55 @@ class QcrtStorage:
             "max_refill_s": max(accepted_vals) if accepted_vals else None,
             "mandatory_disclaimer": MANDATORY_DISCLAIMER,
         }
+
+    def save_calibration(
+        self,
+        operator_id: str,
+        device_id: str,
+        rows: List[Dict[str, Any]],
+        report: Dict[str, Any],
+        timestamp: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        ts = timestamp or datetime.now(timezone.utc).isoformat()
+        cur = self._conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO calibrations (operator_id, device_id, timestamp, sample_count, rows_json, report_json)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                operator_id,
+                device_id,
+                ts,
+                len(rows),
+                json.dumps(rows),
+                json.dumps(report),
+            ),
+        )
+        self._conn.commit()
+        cid = int(cur.lastrowid or 0)
+        return {
+            "calibration_id": cid,
+            "operator_id": operator_id,
+            "device_id": device_id,
+            "timestamp": ts,
+            **report,
+        }
+
+    def list_calibrations(self) -> List[Dict[str, Any]]:
+        rows = self._conn.execute(
+            "SELECT calibration_id, operator_id, device_id, timestamp, report_json FROM calibrations ORDER BY calibration_id DESC"
+        ).fetchall()
+        out: List[Dict[str, Any]] = []
+        for r in rows:
+            rep = json.loads(r["report_json"])
+            out.append(
+                {
+                    "calibration_id": int(r["calibration_id"]),
+                    "operator_id": r["operator_id"],
+                    "device_id": r["device_id"],
+                    "timestamp": r["timestamp"],
+                    **rep,
+                }
+            )
+        return out

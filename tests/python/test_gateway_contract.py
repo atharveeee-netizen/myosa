@@ -310,11 +310,15 @@ def test_u07_service_mode_gates_calibration_and_removes_bench_routes(tmp_path: P
     cal = srv_client.post(
         "/api/v1/tools/calibrate",
         json={
+            "operator_id": "OP-U07",
+            "device_id": "MYOSA-U07",
             "force_pressure_rows": [
                 {"hx711_force_n": 1.0, "bmp180_gauge_hpa": 14.1},
+                {"hx711_force_n": 2.0, "bmp180_gauge_hpa": 28.2},
                 {"hx711_force_n": 3.0, "bmp180_gauge_hpa": 42.3},
+                {"hx711_force_n": 4.0, "bmp180_gauge_hpa": 56.4},
                 {"hx711_force_n": 5.0, "bmp180_gauge_hpa": 70.5},
-            ]
+            ],
         },
     )
     assert cal.status_code == 200

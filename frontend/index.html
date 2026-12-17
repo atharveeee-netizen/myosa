@@ -422,14 +422,64 @@
       <header class="card-header">
         <div>
           <h2 class="card-title">Guided Pressure Check (Service Mode)</h2>
-          <p class="card-subtitle">Verify sensor force-to-pressure scaling and thermal offset</p>
+          <p class="card-subtitle">Enter, paste, or upload at least 5 measured pairs across 1–6 N before computing.</p>
         </div>
-        <button id="run-service-cal-btn" type="button" class="btn btn-secondary">Run Check</button>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="svc-cal-clear-btn" type="button" class="btn btn-secondary">Clear Rows</button>
+          <button id="run-service-cal-btn" type="button" class="btn btn-primary">Compute &amp; Save</button>
+        </div>
       </header>
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="field">
+          <label for="svc-cal-operator" class="field-label">Operator ID *</label>
+          <input id="svc-cal-operator" type="text" maxlength="32" pattern="^[A-Za-z0-9_-]{1,32}$" placeholder="Pseudonymous ID" autocomplete="off" class="field-input id-code">
+        </div>
+        <div class="field">
+          <label for="svc-cal-device" class="field-label">Device ID *</label>
+          <input id="svc-cal-device" type="text" maxlength="64" placeholder="Connected sensor ID" autocomplete="off" class="field-input id-code">
+        </div>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+        <div class="field">
+          <label for="svc-cal-force-input" class="field-label">Force (N, 1–6)</label>
+          <input id="svc-cal-force-input" type="number" min="1" max="6" step="0.01" placeholder="Force N" class="field-input">
+        </div>
+        <div class="field">
+          <label for="svc-cal-pressure-input" class="field-label">Gauge Pressure (hPa)</label>
+          <input id="svc-cal-pressure-input" type="number" step="0.01" placeholder="Pressure hPa" class="field-input">
+        </div>
+        <button id="svc-cal-add-row-btn" type="button" class="btn btn-secondary">Add Row</button>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="field">
+          <label for="svc-cal-paste" class="field-label">Paste Force &amp; Pressure Pairs</label>
+          <textarea id="svc-cal-paste" rows="3" placeholder="Paste force,pressure pairs one per line" class="field-input"></textarea>
+          <button id="svc-cal-paste-btn" type="button" class="btn btn-secondary">Add Pasted Rows</button>
+        </div>
+        <div class="field">
+          <label for="svc-cal-csv" class="field-label">Upload CSV File</label>
+          <input id="svc-cal-csv" type="file" accept=".csv,text/csv" class="field-input">
+          <span class="card-subtitle">Requires columns for force (N) and gauge pressure (hPa).</span>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col">#</th>
+              <th scope="col">Force (N)</th>
+              <th scope="col">Gauge Pressure (hPa)</th>
+              <th scope="col">Action</th>
+            </tr>
+          </thead>
+          <tbody id="svc-cal-rows-tbody"></tbody>
+        </table>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-4 gap-4 text-sm">
         <div class="card"><span class="card-subtitle">Effective Area</span><span id="svc-cal-area" class="text-xl font-bold tabular-nums">-- cm²</span></div>
         <div class="card"><span class="card-subtitle">Linearity</span><span id="svc-cal-r2" class="text-xl font-bold tabular-nums">--</span></div>
         <div class="card"><span class="card-subtitle">Relief Margin</span><span id="svc-cal-margin" class="text-xl font-bold tabular-nums">-- hPa</span></div>
+        <div class="card"><span class="card-subtitle">Last Saved</span><span id="svc-cal-saved-meta" class="text-sm font-semibold tabular-nums">--</span></div>
       </div>
     </article>
   </main>
