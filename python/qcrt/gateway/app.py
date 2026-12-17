@@ -329,6 +329,27 @@ def create_app(
                 raw_res = await asyncio.to_thread(state.device.run_trial, run_tid, state.cfg, params)
                 await _on_state({"state": "analysing"})
 
+            if raw_res.get("status") == "incomplete":
+                msg_txt = str(
+                    raw_res.get("message") or "Data transfer was incomplete. Please repeat the measurement."
+                )
+                await state.broadcast({
+                    "event": "trial_state",
+                    "trial_id": run_tid,
+                    "state": "incomplete",
+                    "status": "incomplete",
+                    "message": msg_txt,
+                    "mandatory_disclaimer": MANDATORY_DISCLAIMER,
+                })
+                await state.broadcast({
+                    "event": "incomplete",
+                    "trial_id": run_tid,
+                    "status": "incomplete",
+                    "message": msg_txt,
+                    "mandatory_disclaimer": MANDATORY_DISCLAIMER,
+                })
+                return
+
             frames = raw_res.pop("frames")
             raw_res.pop("windows", None)
             saved = state.storage.save_trial(req.session_id, raw_res, asdict(state.cfg), frames)

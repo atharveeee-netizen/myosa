@@ -141,6 +141,13 @@ export const MEASURE_STATES = {
     title: 'Measurement interrupted',
     hint: 'Check the sensor connection and select Repeat when ready.',
   },
+  incomplete: {
+    chip: 'Incomplete',
+    tone: 'err',
+    icon: 'sync_problem',
+    title: 'Data transfer incomplete',
+    hint: 'Data transfer was incomplete. Please repeat the measurement.',
+  },
 };
 
 export const VIEW_META = {

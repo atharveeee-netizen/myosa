@@ -105,12 +105,12 @@ export function setMeasureState(nextState, customError = null) {
   const repeatBtn = document.getElementById('repeat-trial-btn');
 
   if (startBtn) {
-    startBtn.hidden = isRunning || key === 'result' || key === 'rejected' || key === 'error';
+    startBtn.hidden = isRunning || key === 'result' || key === 'rejected' || key === 'error' || key === 'incomplete';
     startBtn.disabled = key === 'no_device';
   }
   if (cancelBtn) cancelBtn.hidden = !isRunning;
   if (repeatBtn) {
-    repeatBtn.hidden = !(key === 'result' || key === 'rejected' || key === 'error');
+    repeatBtn.hidden = !(key === 'result' || key === 'rejected' || key === 'error' || key === 'incomplete');
     repeatBtn.disabled = false;
   }
 
@@ -257,6 +257,25 @@ export function renderGates(trial) {
     rejectedList.appendChild(li);
   });
   rejectedPanel.hidden = false;
+}
+
+export function renderIncomplete(customMessage = null) {
+  const msg = customMessage || MEASURE_STATES.incomplete.hint;
+  state.currentTrial = null;
+  state.activeTrialId = null;
+  setMeasureState('incomplete', msg);
+  const t90El = document.getElementById('headline-t90');
+  const ciEl = document.getElementById('headline-ci');
+  const qualityChip = document.getElementById('verdict-badge');
+  const qualityIcon = document.getElementById('verdict-icon');
+  const qualityText = document.getElementById('verdict-text');
+  if (t90El) t90El.textContent = '-- s';
+  if (ciEl) ciEl.textContent = 'Likely range: Not available';
+  if (qualityChip) qualityChip.className = 'status-chip status-chip--err';
+  if (qualityIcon) qualityIcon.textContent = 'sync_problem';
+  if (qualityText) qualityText.textContent = 'Quality: Incomplete';
+  renderGates(null);
+  showBanner(msg);
 }
 
 export function renderTrial(trial, frames) {

@@ -449,3 +449,169 @@ def test_fr11_dump_header_and_ble_device_result_verification() -> None:
     bad_dev = BleDevice("AA:BB:CC:DD:EE:01", transport=_ResultTransport(mismatch_pkt))
     with pytest.raises(ValueError, match="result trial_id mismatch"):
         bad_dev.run_trial(77, cfg)
+
+
+def test_x04_incomplete_dump_disconnect_abort_and_public_mtu(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """X-04: Incomplete dump/frames return status='incomplete' without evaluation; public mtu_size logged; mid-dump disconnect & abort handled."""
+    import asyncio
+    import logging
+    import struct
+    import types
+    from fastapi.testclient import TestClient
+    from qcrt.device import BleakGattTransport, DeviceDisconnectedError
+    from qcrt.gateway.app import create_app
+    from qcrt.protocol import (
+        BLE_CHAR_DUMP_UUID,
+        BLE_CHAR_FRAME_UUID,
+        BLE_CHAR_STATE_UUID,
+        BLE_OP_ABORT,
+        BLE_OP_REQUEST_DUMP,
+        BLE_OP_START,
+        crc16_ccitt,
+    )
+
+    device_src = (ROOT / "python" / "qcrt" / "device.py").read_text(encoding="utf-8")
+    assert "_backend" not in device_src
+    assert "_acquire_mtu" not in device_src
+    assert "mtu_size" in device_src
+
+    cfg = QcrtConfig()
+    sim = simulate_trial(SimScenario(true_tau_s=1.5, seed=804), cfg)
+    frames = sim["frames"]
+
+    def _make_mock_bleak(mode: str) -> tuple[type, list[int]]:
+        written_ops: list[int] = []
+
+        def _make_state_pkt(fsm_state: int) -> bytes:
+            hdr = struct.pack("<BBIIIfHH", 1, fsm_state, 15, 0x12345678, 1000, 50.0, 0, 0)
+            return hdr + struct.pack("<H", crc16_ccitt(hdr))
+
+        class MockClient:
+            mtu_size = 247
+
+            def __init__(self, address: str, timeout: float = 15.0, disconnected_callback: object = None) -> None:
+                self.address = address
+                self.cb_map: dict[str, object] = {}
+                self.disconnected_cb = disconnected_callback
+                self.active_tid = 15
+
+            async def __aenter__(self) -> "MockClient":
+                return self
+
+            async def __aexit__(self, *_args: object) -> None:
+                return None
+
+            async def start_notify(self, uuid: str, cb: object) -> None:
+                self.cb_map[uuid] = cb
+
+            async def write_gatt_char(self, uuid: str, data: bytes, response: bool = True) -> None:
+                op = data[1]
+                written_ops.append(op)
+                if len(data) >= 6:
+                    self.active_tid = struct.unpack_from("<I", data, 2)[0]
+                if op == BLE_OP_START:
+                    on_st = self.cb_map[BLE_CHAR_STATE_UUID]
+                    on_fr = self.cb_map[BLE_CHAR_FRAME_UUID]
+                    assert callable(on_st) and callable(on_fr)
+                    on_st(None, bytearray(_make_state_pkt(5)))
+                    for idx, f in enumerate(frames):
+                        if idx % 20 == 2:
+                            continue  # force dump request
+                        on_fr(None, bytearray(encode_frame_packet(f, trial_id=self.active_tid)))
+                    on_st(None, bytearray(_make_state_pkt(7)))
+                elif op == BLE_OP_REQUEST_DUMP:
+                    on_dump = self.cb_map[BLE_CHAR_DUMP_UUID]
+                    assert callable(on_dump)
+                    chunks = encode_dump_chunks(self.active_tid, frames)
+                    if mode == "dropped_chunks":
+                        on_dump(None, bytearray(chunks[0]))
+                    elif mode == "disconnect_mid_dump":
+                        on_dump(None, bytearray(chunks[0]))
+                        if callable(self.disconnected_cb):
+                            self.disconnected_cb(self)
+                    elif mode == "abort_mid_dump":
+                        on_dump(None, bytearray(chunks[0]))
+
+        return MockClient, written_ops
+
+    # 1) Dropped chunks -> logs mtu_size, never calls evaluate_trial, returns status='incomplete'
+    FakeDrop, ops_drop = _make_mock_bleak("dropped_chunks")
+    fake_bleak = types.ModuleType("bleak")
+    setattr(fake_bleak, "BleakClient", FakeDrop)
+    monkeypatch.setitem(sys.modules, "bleak", fake_bleak)
+
+    caplog.set_level(logging.INFO, logger="qcrt.device")
+    transport = BleakGattTransport(dump_timeout_s=0.1)
+    dev = BleDevice("AA:BB:CC:DD:EE:15", transport=transport)
+    eval_calls = 0
+
+    def _fail_if_eval(*_args: object, **_kwargs: object) -> dict:
+        nonlocal eval_calls
+        eval_calls += 1
+        raise AssertionError("evaluate_trial must not be called on incomplete dump")
+
+    monkeypatch.setattr(dev.bridge, "evaluate_trial", _fail_if_eval)
+    res_inc = asyncio.run(dev.stream_trial(15, cfg))
+    assert res_inc["status"] == "incomplete"
+    assert res_inc["message"] == "Data transfer was incomplete. Please repeat the measurement."
+    assert res_inc["passed"] is False
+    assert res_inc["t90_optical_s"] is None
+    assert eval_calls == 0
+    assert BLE_OP_REQUEST_DUMP in ops_drop
+    assert any("247" in rec.message for rec in caplog.records)
+
+    # Gateway contract: incomplete trial saves nothing to SQLite and broadcasts 'incomplete'
+    app = create_app(tmp_path / "x04.sqlite3")
+    with TestClient(app) as client:
+        client.post("/api/v1/device/connect", json={"mode": "ble", "address_or_path": "AA:BB:CC:DD:EE:15"})
+        assert isinstance(app.state.qcrt.device, BleDevice)
+        app.state.qcrt.device.transport = transport
+        sid = client.post(
+            "/api/v1/sessions",
+            json={"subject_code": "X04-01", "source_type": "ble", "consent_verified": True},
+        ).json()["session_id"]
+        with client.websocket_connect("/api/v1/ws") as ws:
+            ws.receive_json()
+            st = client.post("/api/v1/trials/start", json={"session_id": sid})
+            assert st.status_code == 202
+            events = []
+            for _ in range(1000):
+                ev = ws.receive_json()
+                events.append(ev)
+                if ev.get("event") in ("incomplete", "result", "error"):
+                    break
+            assert any(e.get("event") == "incomplete" and e.get("status") == "incomplete" for e in events)
+        assert client.get(f"/api/v1/sessions/{sid}/trials").json() == []
+
+    # 2) Disconnect mid-dump -> raises DeviceDisconnectedError
+    FakeDisc, _ = _make_mock_bleak("disconnect_mid_dump")
+    setattr(fake_bleak, "BleakClient", FakeDisc)
+    dev_disc = BleDevice("AA:BB:CC:DD:EE:16", transport=BleakGattTransport(dump_timeout_s=0.3))
+    with pytest.raises(DeviceDisconnectedError):
+        asyncio.run(dev_disc.stream_trial(15, cfg))
+    assert dev_disc.connected is False
+
+    # 3) Abort mid-dump -> sends BLE_OP_ABORT and raises CancelledError
+    FakeAbort, ops_abort = _make_mock_bleak("abort_mid_dump")
+    setattr(fake_bleak, "BleakClient", FakeAbort)
+    dev_ab = BleDevice("AA:BB:CC:DD:EE:17", transport=BleakGattTransport(dump_timeout_s=2.0))
+
+    async def _abort_mid_dump() -> None:
+        ab = asyncio.Event()
+
+        async def _trigger() -> None:
+            for _ in range(40):
+                if BLE_OP_REQUEST_DUMP in ops_abort:
+                    ab.set()
+                    return
+                await asyncio.sleep(0.01)
+
+        t = asyncio.create_task(_trigger())
+        with pytest.raises(asyncio.CancelledError):
+            await dev_ab.stream_trial(15, cfg, abort_event=ab)
+        await t
+
+    asyncio.run(_abort_mid_dump())
+    assert BLE_OP_ABORT in ops_abort

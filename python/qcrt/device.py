@@ -5,9 +5,12 @@ from __future__ import annotations
 import asyncio
 import datetime
 import json
+import logging
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
 
 from .constants import ALGO_VERSION, FIRMWARE_VERSION, MANDATORY_DISCLAIMER, PROTOCOL_VERSION, QcrtConfig
 
@@ -282,6 +285,9 @@ _FSM_STATE_NAMES = {
 class BleakGattTransport(BleGattTransport):
     """Real `bleak` GATT client (optional dependency `pip install qcrt[ble]`, hardware-verified at M3)."""
 
+    def __init__(self, dump_timeout_s: float = 15.0) -> None:
+        self.dump_timeout_s = float(dump_timeout_s)
+
     @staticmethod
     async def _resolve_target(address: str) -> Any:
         cleaned = address.strip()
@@ -337,6 +343,7 @@ class BleakGattTransport(BleGattTransport):
         result_pkt_evt = asyncio.Event()
         dump_done_evt = asyncio.Event()
         disconnected_evt = asyncio.Event()
+        expected_dump_chunks: Optional[int] = None
         received_dump_indices: set[int] = set()
         pending_tasks: List[asyncio.Task[Any]] = []
         loop = asyncio.get_running_loop()
@@ -349,12 +356,8 @@ class BleakGattTransport(BleGattTransport):
 
         target = await self._resolve_target(address)
         async with BleakClient(target, timeout=15.0, disconnected_callback=on_disconnect) as client:
-            backend = getattr(client, "_backend", None)
-            if backend is not None and hasattr(backend, "_acquire_mtu"):
-                try:
-                    await backend._acquire_mtu()
-                except Exception:
-                    pass
+            mtu_size = getattr(client, "mtu_size", None)
+            logger.info("Connected to BLE device %s (mtu_size=%s)", address, mtu_size)
 
             def on_state_notify(_char: Any, data: bytearray) -> None:
                 b = bytes(data)
@@ -384,11 +387,13 @@ class BleakGattTransport(BleGattTransport):
                 result_pkt_evt.set()
 
             def on_dump_notify(_char: Any, data: bytearray) -> None:
+                nonlocal expected_dump_chunks
                 b = bytes(data)
                 dump_chunks.append(b)
                 try:
                     tid, idx, total, _count = decode_dump_chunk_header(b)
                     if tid == trial_id and total > 0:
+                        expected_dump_chunks = total
                         received_dump_indices.add(idx)
                         if len(received_dump_indices) >= total:
                             dump_done_evt.set()
@@ -469,15 +474,45 @@ class BleakGattTransport(BleGattTransport):
                         pass
 
             decoded_seqs = [decode_frame_packet(p)[1]["seq_no"] for p in frame_packets]
-            if detect_sequence_gaps(decoded_seqs):
+            gaps = detect_sequence_gaps(decoded_seqs)
+            dump_complete = True
+            if gaps:
+                dump_complete = False
                 await client.write_gatt_char(
                     BLE_CHAR_CONTROL_UUID, encode_control_packet(BLE_OP_REQUEST_DUMP, trial_id, cfg), response=True
                 )
-                if not dump_done_evt.is_set():
+                if not dump_done_evt.is_set() and not disconnected_evt.is_set():
+                    dump_waiters = [
+                        loop.create_task(dump_done_evt.wait()),
+                        loop.create_task(disconnected_evt.wait()),
+                    ]
+                    if abort_event is not None:
+                        dump_waiters.append(loop.create_task(abort_event.wait()))
                     try:
-                        await asyncio.wait_for(dump_done_evt.wait(), timeout=5.0 if hasattr(client, "read_gatt_char") else 0.75)
-                    except asyncio.TimeoutError:
+                        await asyncio.wait(
+                            dump_waiters,
+                            timeout=self.dump_timeout_s,
+                            return_when=asyncio.FIRST_COMPLETED,
+                        )
+                    finally:
+                        for dw in dump_waiters:
+                            if not dw.done():
+                                dw.cancel()
+                if abort_event is not None and abort_event.is_set():
+                    try:
+                        await client.write_gatt_char(
+                            BLE_CHAR_CONTROL_UUID, encode_control_packet(BLE_OP_ABORT, trial_id, cfg), response=True
+                        )
+                    except Exception:
                         pass
+                    if pending_tasks:
+                        await asyncio.gather(*pending_tasks, return_exceptions=True)
+                    raise asyncio.CancelledError("Measurement aborted by user")
+                if disconnected_evt.is_set():
+                    raise DeviceDisconnectedError("Bluetooth connection lost during data transfer.")
+                dump_complete = dump_done_evt.is_set() and (
+                    expected_dump_chunks is None or len(received_dump_indices) >= expected_dump_chunks
+                )
 
         if pending_tasks:
             await asyncio.gather(*pending_tasks, return_exceptions=True)
@@ -485,6 +520,7 @@ class BleakGattTransport(BleGattTransport):
         return {
             "frame_packets": frame_packets,
             "dump_chunks": dump_chunks,
+            "dump_complete": dump_complete,
             "state_packets": state_packets,
             "result_packets": result_packets,
             "devinfo": devinfo_text,
@@ -587,25 +623,61 @@ class BleDevice(DeviceInterface):
         gaps = detect_sequence_gaps([int(f["seq_no"]) for f in stream_frames])
         dump_chunks: List[bytes] = raw.get("dump_chunks", [])
         recovered_count = 0
-        if gaps and dump_chunks:
-            dump_tid, recovered = decode_dump_chunks(dump_chunks)
-            if dump_tid != trial_id:
-                raise ValueError(f"BLE dump trial_id mismatch: expected {trial_id}, got {dump_tid}")
-            if recovered:
-                if raw.get("imu_override"):
-                    for rf, imu in zip(recovered, raw["imu_override"]):
-                        rf["accel_g"] = imu["accel_g"]
-                        rf["gyro_dps"] = imu["gyro_dps"]
-                frames = recovered
-                recovered_count = len(gaps)
+        incomplete = False
+        frames: List[Dict[str, Any]] = stream_frames
+        if gaps:
+            if not dump_chunks or raw.get("dump_complete") is False:
+                incomplete = True
             else:
-                frames = stream_frames
+                try:
+                    dump_tid, recovered = decode_dump_chunks(dump_chunks)
+                except ValueError:
+                    incomplete = True
+                    recovered = []
+                if not incomplete:
+                    if dump_tid != trial_id:
+                        raise ValueError(f"BLE dump trial_id mismatch: expected {trial_id}, got {dump_tid}")
+                    if not recovered or detect_sequence_gaps([int(f["seq_no"]) for f in recovered]):
+                        incomplete = True
+                    else:
+                        if raw.get("imu_override"):
+                            for rf, imu in zip(recovered, raw["imu_override"]):
+                                rf["accel_g"] = imu["accel_g"]
+                                rf["gyro_dps"] = imu["gyro_dps"]
+                        frames = recovered
+                        recovered_count = len(gaps)
         else:
-            frames = stream_frames
             if raw.get("imu_override"):
                 for rf, imu in zip(frames, raw["imu_override"]):
                     rf["accel_g"] = imu["accel_g"]
                     rf["gyro_dps"] = imu["gyro_dps"]
+
+        if len(frames) < 8:
+            incomplete = True
+
+        if incomplete:
+            self.last_seen = datetime.datetime.now(datetime.timezone.utc).isoformat()
+            return {
+                "trial_id": trial_id,
+                "status": "incomplete",
+                "message": "Data transfer was incomplete. Please repeat the measurement.",
+                "passed": False,
+                "quality_label": "Rejected",
+                "has_headline": False,
+                "t90_optical_s": None,
+                "fit_ci_low_s": None,
+                "fit_ci_high_s": None,
+                "failed_gate_mask": 0,
+                "primary_failed_gate": None,
+                "primary_channel": None,
+                "crc_verified": True,
+                "dropped_frames_recovered": recovered_count,
+                "frames": frames,
+                "firmware_version": FIRMWARE_VERSION,
+                "protocol_version": PROTOCOL_VERSION,
+                "algo_version": ALGO_VERSION,
+                "mandatory_disclaimer": MANDATORY_DISCLAIMER,
+            }
 
         decoded_results: List[Dict[str, Any]] = []
         for pkt in raw.get("result_packets", []):

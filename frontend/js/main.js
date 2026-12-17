@@ -11,6 +11,7 @@ import {
   bindMeasureEvents,
   handleLiveFrame,
   renderGates,
+  renderIncomplete,
   renderTrial,
   setMeasureState,
   syncSubjectState,
@@ -91,9 +92,13 @@ async function handleGatewayEvent(msg) {
   } else if (msg.event === 'trial_state') {
     if (msg.state === 'aborted') {
       setMeasureState(state.deviceInfo && state.deviceInfo.connected ? 'ready' : 'no_device');
+    } else if (msg.state === 'incomplete') {
+      renderIncomplete(msg.message);
     } else if (msg.state && msg.state !== 'starting') {
       setMeasureState(msg.state);
     }
+  } else if (msg.event === 'incomplete') {
+    renderIncomplete(msg.message);
   } else if (msg.event === 'frame' && msg.frame) {
     handleLiveFrame(msg.frame);
   } else if (msg.event === 'result' && msg.trial) {
