@@ -12,13 +12,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from ..calibration import calibrate_bench_rows
+from ..calibration import calibrate_bench_rows, validate_force_pressure_rows
 from ..constants import MANDATORY_DISCLAIMER, QcrtConfig
 from ..core_bridge import CppCoreBridge
 from ..device import (
     BleDevice,
     BluetoothUnavailableError,
     DeviceDisconnectedError,
+    IncompleteTransferError,
     DeviceInterface,
     FileReplayDevice,
     SimulatedDevice,
@@ -384,6 +385,14 @@ def create_app(
                 "reason": str(exc) or "Device connection lost",
                 "mandatory_disclaimer": MANDATORY_DISCLAIMER,
             })
+        except IncompleteTransferError as exc:
+            await state.broadcast({
+                "event": "error",
+                "trial_id": run_tid,
+                "error_code": "incomplete_transfer",
+                "message": str(exc),
+                "mandatory_disclaimer": MANDATORY_DISCLAIMER,
+            })
         except Exception as exc:
             await state.broadcast({
                 "event": "error",
@@ -549,8 +558,15 @@ def create_app(
         def run_calibration_service(payload: Dict[str, Any]) -> Dict[str, Any]:
             import re
 
-            operator_id = str(payload.get("operator_id", "")).strip()
-            device_id = str(payload.get("device_id", "")).strip()
+            raw_op = payload.get("operator_id")
+            operator_id = "SERVICE" if raw_op is None else str(raw_op).strip()
+            raw_dev = payload.get("device_id")
+            default_dev = (
+                state.device.address
+                if isinstance(state.device, BleDevice) and state.device.address
+                else "MYOSA-BENCH"
+            )
+            device_id = str(default_dev) if raw_dev is None else str(raw_dev).strip()
             if not re.match(r"^[A-Za-z0-9_-]{1,32}$", operator_id):
                 raise HTTPException(
                     status_code=400,
@@ -558,9 +574,9 @@ def create_app(
                 )
             if not device_id or len(device_id) > 64:
                 raise HTTPException(status_code=400, detail="Enter a valid device ID.")
-            fp_rows = payload.get("force_pressure_rows", [])
             th_rows = payload.get("thermal_rows")
             try:
+                fp_rows = validate_force_pressure_rows(payload.get("force_pressure_rows", []))
                 report = calibrate_bench_rows(
                     fp_rows,
                     th_rows,

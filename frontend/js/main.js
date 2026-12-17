@@ -17,6 +17,7 @@ import {
   syncSubjectState,
 } from './views/measure.js';
 import { bindRecordEvents, loadHistory } from './views/records.js';
+import { updateStatusChips } from './status.js';
 
 export function switchView(viewName) {
   showBanner('');
@@ -30,6 +31,7 @@ export function switchView(viewName) {
 
   const titleEl = document.getElementById('page-title');
   if (titleEl) titleEl.textContent = VIEW_META[target].title;
+  updateStatusChips();
 
   document.querySelectorAll('.nav-btn').forEach((b) => {
     const active = b.dataset.view === target;
@@ -114,7 +116,12 @@ async function handleGatewayEvent(msg) {
       lastBleAddress = null;
     }
   } else if (msg.event === 'error') {
-    const txt = (msg.message || '').toLowerCase().includes('time') ? ERRORS.timeout : (msg.message || ERRORS.deviceLost);
+    let txt;
+    if (msg.error_code === 'incomplete_transfer') {
+      txt = msg.message || ERRORS.deviceLost;
+    } else {
+      txt = (msg.message || '').toLowerCase().includes('time') ? ERRORS.timeout : (msg.message || ERRORS.deviceLost);
+    }
     setMeasureState('error', txt);
   }
 }

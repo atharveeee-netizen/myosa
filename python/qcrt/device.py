@@ -23,6 +23,19 @@ class DeviceDisconnectedError(RuntimeError):
     """Raised when BLE connection drops unexpectedly."""
 
 
+class IncompleteTransferError(RuntimeError):
+    """Raised when sensor frames are missing and could not be recovered.
+
+    A trial built from partial data must never be evaluated or saved as a result.
+    """
+
+    USER_MESSAGE = "Data transfer was incomplete. Please repeat the measurement."
+
+    def __init__(self, detail: str = "") -> None:
+        super().__init__(self.USER_MESSAGE)
+        self.detail = detail
+
+
 async def scan_ble_devices(timeout_s: float = 4.0) -> List[Dict[str, Any]]:
     """Scan nearby Bluetooth Low Energy peripherals for WANTWO MYOSA hardware."""
     try:

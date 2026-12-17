@@ -5,6 +5,7 @@
 import { apiRequest } from '../api.js';
 import { setConnectionChip, setModeChip, showBanner, state } from '../state.js';
 import { ERRORS } from '../strings.js';
+import { updateStatusChips } from '../status.js';
 
 function formatLastSeen(isoStr) {
   if (!isoStr) return 'Never';
@@ -17,6 +18,7 @@ function formatLastSeen(isoStr) {
 
 export function updateDeviceFooter(info) {
   state.deviceInfo = info;
+  updateStatusChips();
   const isConnected = Boolean(info.connected);
   const isLost = Boolean(info.lost) && !isConnected;
   const isDemo = Boolean(info.demo_mode) && info.mode !== 'ble' && info.mode !== 'file_replay';
@@ -356,9 +358,10 @@ export function bindDeviceEvents() {
         });
         document.getElementById('svc-cal-area').textContent = `${rep.effective_piston_area_cm2.toFixed(2)} cm²`;
         document.getElementById('svc-cal-r2').textContent = rep.linearity_r2.toFixed(4);
-        document.getElementById('svc-cal-margin').textContent = `+${rep.valve_margin_hpa.toFixed(1)} hPa`;
+        document.getElementById('svc-cal-margin').textContent = `${rep.valve_margin_hpa >= 0 ? '+' : ''}${rep.valve_margin_hpa.toFixed(1)} hPa`;
         const metaEl = document.getElementById('svc-cal-saved-meta');
         if (metaEl) metaEl.textContent = `${rep.operator_id} · ${rep.device_id} · ${formatLastSeen(rep.timestamp)}`;
+        state.lastCalibration = rep;
         showBanner('Calibration computed and saved.', false);
       } catch (e) {
         showBanner(e.message);

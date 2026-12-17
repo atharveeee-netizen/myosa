@@ -4,6 +4,7 @@
 
 import { apiRequest, ensureSession } from '../api.js';
 import { setTrialChip, showBanner, state } from '../state.js';
+import { updateStatusChips } from '../status.js';
 import { GATE_META, MANDATORY_DISCLAIMER_TEXT, MEASURE_STATES, STRINGS } from '../strings.js';
 
 const ACTIVE_MEASUREMENT_STATES = new Set([
@@ -71,6 +72,7 @@ export function setMeasureState(nextState, customError = null) {
   state.measureState = key;
   const spec = MEASURE_STATES[key];
   setTrialChip(key);
+  updateStatusChips();
   if (ACTIVE_MEASUREMENT_STATES.has(key)) {
     state.subjectCollapsed = true;
   }
@@ -92,6 +94,7 @@ export function setMeasureState(nextState, customError = null) {
   if (chipText) chipText.textContent = spec.chip;
   if (titleEl) titleEl.textContent = spec.title;
   if (hintEl) hintEl.textContent = customError || spec.hint;
+  updateStatusChips();
 
   if (key === 'holding') {
     startHoldCountdown();

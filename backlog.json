@@ -393,7 +393,8 @@
     {
       "id": "X-05",
       "release": "R5",
-      "status": "ready",
+      "status": "done",
+      "commit": "68ebaec",
       "title": "Check device vs host result agreement (t90<=0.05s, gate mask, ALGO_VERSION), mark needs review on mismatch, document in TRD",
       "fr_nfr": ["FR-06", "FR-08", "FR-12", "FR-21"],
       "depends_on": ["X-04"],
