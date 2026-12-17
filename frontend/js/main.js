@@ -13,6 +13,7 @@ import {
   renderGates,
   renderTrial,
   setMeasureState,
+  syncSubjectState,
 } from './views/measure.js';
 import { bindRecordEvents, loadHistory } from './views/records.js';
 
@@ -101,7 +102,21 @@ async function initGateway() {
 
     updateDeviceFooter(info);
     setMeasureState(info.connected ? 'ready' : 'no_device');
-    if (sessions.length > 0) state.sessionId = sessions[sessions.length - 1].session_id;
+    if (sessions.length > 0) {
+      const last = sessions[sessions.length - 1];
+      state.sessionId = last.session_id;
+      const idEl = document.getElementById('subject-id-input');
+      const handEl = document.getElementById('subject-hand-select');
+      const fingerEl = document.getElementById('subject-finger-select');
+      const noteEl = document.getElementById('subject-note-input');
+      const consentEl = document.getElementById('subject-consent-checkbox');
+      if (idEl && last.subject_code) idEl.value = last.subject_code;
+      if (handEl && last.hand) handEl.value = last.hand;
+      if (fingerEl && last.finger) fingerEl.value = last.finger;
+      if (noteEl && last.notes) noteEl.value = last.notes;
+      if (consentEl) consentEl.checked = Boolean(last.consent_verified);
+    }
+    syncSubjectState();
     openGatewayWebSocket(handleGatewayEvent);
   } catch (_) {
     const dot = document.getElementById('gateway-status-dot');

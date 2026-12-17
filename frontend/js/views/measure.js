@@ -319,16 +319,66 @@ export function renderTrial(trial, frames) {
   renderGates(trial);
 }
 
+export function syncSubjectState() {
+  const idInput = document.getElementById('subject-id-input');
+  const handSel = document.getElementById('subject-hand-select');
+  const fingerSel = document.getElementById('subject-finger-select');
+  const noteInput = document.getElementById('subject-note-input');
+  const consentBox = document.getElementById('subject-consent-checkbox');
+  const chip = document.getElementById('subject-validation-chip');
+  const chipIcon = document.getElementById('subject-validation-icon');
+  const chipText = document.getElementById('subject-validation-text');
+
+  const code = idInput ? idInput.value.trim() : '';
+  const hand = handSel ? handSel.value : 'left';
+  const finger = fingerSel ? fingerSel.value : 'index';
+  const notes = noteInput ? noteInput.value.trim() : '';
+  const consentVerified = Boolean(consentBox && consentBox.checked);
+
+  state.subject = {
+    subjectCode: code,
+    hand,
+    finger,
+    notes,
+    consentVerified,
+  };
+
+  const idOk = /^[A-Za-z0-9_-]{1,32}$/.test(code);
+  const needConsent = !state.demoMode && (!state.deviceInfo || state.deviceInfo.mode === 'ble');
+  const allOk = idOk && (!needConsent || consentVerified);
+
+  if (chip && chipIcon && chipText) {
+    if (!idOk) {
+      chip.className = 'status-chip status-chip--warn';
+      chipIcon.textContent = 'badge';
+      chipText.textContent = code ? 'Use letters, numbers, - or _' : 'Enter Subject ID';
+    } else if (!allOk) {
+      chip.className = 'status-chip status-chip--warn';
+      chipIcon.textContent = 'verified_user';
+      chipText.textContent = 'Confirm consent';
+    } else {
+      chip.className = 'status-chip status-chip--ok';
+      chipIcon.textContent = 'check_circle';
+      chipText.textContent = 'Subject ready';
+    }
+  }
+  return allOk;
+}
+
 export async function runTrialFromUi() {
   if (state.measureState === 'no_device') {
     showBanner('Connect a Bluetooth optical sensor on the Device tab before starting.');
+    return;
+  }
+  if (!syncSubjectState()) {
+    showBanner('Enter a valid pseudonymous Subject ID and confirm consent if using a Bluetooth sensor.');
     return;
   }
   state.liveFrames = [];
   showBanner('');
   setMeasureState('resting');
   try {
-    const sid = await ensureSession(state);
+    const sid = await ensureSession(state, state.subject);
     const presetEl = document.getElementById('scenario-select');
     const preset = state.demoMode && presetEl ? presetEl.value : 'nominal';
     const ledEl = document.getElementById('cfg-led-mode');
@@ -387,4 +437,19 @@ export function bindMeasureEvents() {
   if (startBtn) startBtn.addEventListener('click', runTrialFromUi);
   if (cancelBtn) cancelBtn.addEventListener('click', cancelActiveTrial);
   if (repeatBtn) repeatBtn.addEventListener('click', runTrialFromUi);
+
+  [
+    'subject-id-input',
+    'subject-hand-select',
+    'subject-finger-select',
+    'subject-note-input',
+    'subject-consent-checkbox',
+  ].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener('input', syncSubjectState);
+      el.addEventListener('change', syncSubjectState);
+    }
+  });
+  syncSubjectState();
 }

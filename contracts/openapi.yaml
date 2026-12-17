@@ -411,10 +411,10 @@ components:
       properties:
         subject_code:
           type: string
-          pattern: "^[A-Za-z0-9_-]{2,32}$"
+          pattern: "^[A-Za-z0-9_-]{1,32}$"
         source_type:
           type: string
-          enum: [simulated, bench, ble]
+          enum: [simulated, demo, bench, ble]
         consent_verified:
           type: boolean
           default: false
@@ -422,6 +422,14 @@ components:
           type: integer
           minimum: 1
           maximum: 10
+          nullable: true
+        hand:
+          type: string
+          enum: [left, right]
+          nullable: true
+        finger:
+          type: string
+          enum: [thumb, index, middle, ring, little]
           nullable: true
         notes:
           type: string
@@ -440,6 +448,15 @@ components:
           type: boolean
         mst_tone:
           type: integer
+          nullable: true
+        hand:
+          type: string
+          nullable: true
+        finger:
+          type: string
+          nullable: true
+        notes:
+          type: string
           nullable: true
         created_at:
           type: string

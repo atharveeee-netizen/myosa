@@ -24,19 +24,32 @@ export async function fetchSessionDownload(sessionId, fmt) {
   return res;
 }
 
-export async function ensureSession(state) {
-  if (state.sessionId !== null) return state.sessionId;
+export async function ensureSession(state, subjectMeta = null) {
+  const meta = subjectMeta || state.subject;
+  if (!meta || !/^[A-Za-z0-9_-]{1,32}$/.test(meta.subjectCode || '')) {
+    throw new Error('Enter a valid pseudonymous Subject ID (letters, numbers, - or _) first.');
+  }
+  const srcType = state.demoMode ? 'demo' : 'ble';
+  if (srcType === 'ble' && !meta.consentVerified) {
+    throw new Error('Confirm participant consent before measuring on a Bluetooth sensor.');
+  }
+  const sig = `${meta.subjectCode}|${srcType}|${meta.hand || ''}|${meta.finger || ''}|${Boolean(meta.consentVerified)}|${meta.notes || ''}`;
+  if (state.sessionId !== null && state.sessionSignature === sig) {
+    return state.sessionId;
+  }
   const sess = await apiRequest('/api/v1/sessions', {
     method: 'POST',
     body: JSON.stringify({
-      subject_code: 'SUBJECT_01',
-      source_type: 'demo',
-      consent_verified: false,
-      mst_tone: 4,
-      notes: 'Active trial session',
+      subject_code: meta.subjectCode,
+      source_type: srcType,
+      consent_verified: Boolean(meta.consentVerified),
+      hand: meta.hand || null,
+      finger: meta.finger || null,
+      notes: meta.notes || null,
     }),
   });
   state.sessionId = sess.session_id;
+  state.sessionSignature = sig;
   return state.sessionId;
 }
 

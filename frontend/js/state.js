@@ -4,6 +4,14 @@
 
 export const state = {
   sessionId: null,
+  sessionSignature: null,
+  subject: {
+    subjectCode: '',
+    hand: 'left',
+    finger: 'index',
+    notes: '',
+    consentVerified: false,
+  },
   trialSeq: 0,
   allTrials: [],
   historyFilter: 'all',

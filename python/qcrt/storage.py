@@ -31,6 +31,8 @@ class QcrtStorage:
                 source_type TEXT NOT NULL,
                 consent_verified INTEGER NOT NULL DEFAULT 0,
                 mst_tone INTEGER,
+                hand TEXT,
+                finger TEXT,
                 notes TEXT,
                 created_at TEXT NOT NULL
             );
@@ -91,6 +93,14 @@ class QcrtStorage:
             """
         )
         self._conn.commit()
+        existing_cols = {
+            r[1] for r in self._conn.execute("PRAGMA table_info(sessions)").fetchall()
+        }
+        if "hand" not in existing_cols:
+            self._conn.execute("ALTER TABLE sessions ADD COLUMN hand TEXT")
+        if "finger" not in existing_cols:
+            self._conn.execute("ALTER TABLE sessions ADD COLUMN finger TEXT")
+        self._conn.commit()
 
     def close(self) -> None:
         self._conn.close()
@@ -102,15 +112,17 @@ class QcrtStorage:
         consent_verified: bool = False,
         mst_tone: Optional[int] = None,
         notes: Optional[str] = None,
+        hand: Optional[str] = None,
+        finger: Optional[str] = None,
     ) -> Dict[str, Any]:
         now = datetime.now(timezone.utc).isoformat()
         cur = self._conn.cursor()
         cur.execute(
             """
-            INSERT INTO sessions (subject_code, source_type, consent_verified, mst_tone, notes, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO sessions (subject_code, source_type, consent_verified, mst_tone, hand, finger, notes, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (subject_code, source_type, 1 if consent_verified else 0, mst_tone, notes, now),
+            (subject_code, source_type, 1 if consent_verified else 0, mst_tone, hand, finger, notes, now),
         )
         self._conn.commit()
         assert cur.lastrowid is not None
@@ -127,6 +139,8 @@ class QcrtStorage:
             "source_type": row["source_type"],
             "consent_verified": bool(row["consent_verified"]),
             "mst_tone": row["mst_tone"],
+            "hand": row["hand"],
+            "finger": row["finger"],
             "notes": row["notes"],
             "created_at": row["created_at"],
             "mandatory_disclaimer": MANDATORY_DISCLAIMER,

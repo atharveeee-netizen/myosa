@@ -168,6 +168,7 @@
       "id": "U-08",
       "release": "R3",
       "status": "done",
+      "commit": "c8c1159",
       "title": "Measure screen with all 10 states, green target gauge, live chart, Result card, Details disclosure, and plain gate messages",
       "fr_nfr": ["FR-08", "FR-25"],
       "depends_on": ["U-07"],
@@ -176,7 +177,7 @@
     {
       "id": "U-09",
       "release": "R3",
-      "status": "ready",
+      "status": "done",
       "title": "Subject panel: validated Subject ID, hand, finger, note, consent confirmation; remove hardcoded IDs",
       "fr_nfr": ["FR-24", "NFR-09"],
       "depends_on": ["U-08"],

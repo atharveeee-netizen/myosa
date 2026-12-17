@@ -324,3 +324,53 @@ def test_u07_service_mode_gates_calibration_and_removes_bench_routes(tmp_path: P
 
     fe_html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
     assert 'id="service-calibration-card"' in fe_html
+
+
+def test_u09_session_hand_finger_and_ble_consent_enforcement(tmp_path: Path) -> None:
+    """U-09: Sessions store hand/finger/notes cleanly and BLE trials require verified consent."""
+    app = create_app(tmp_path / "u09.sqlite3")
+    with TestClient(app) as client:
+        # Reject invalid hand or finger
+        bad_hand = client.post(
+            "/api/v1/sessions",
+            json={"subject_code": "P-101", "source_type": "ble", "hand": "both", "consent_verified": True},
+        )
+        assert bad_hand.status_code == 422
+
+        # Valid session without consent
+        no_consent = client.post(
+            "/api/v1/sessions",
+            json={
+                "subject_code": "P-102",
+                "source_type": "ble",
+                "hand": "left",
+                "finger": "index",
+                "notes": "Resting bench check",
+                "consent_verified": False,
+            },
+        )
+        assert no_consent.status_code == 201
+        data = no_consent.json()
+        assert data["hand"] == "left"
+        assert data["finger"] == "index"
+
+        # Connect fake BLE device and verify starting without consent returns 403
+        conn = client.post("/api/v1/device/connect", json={"mode": "ble", "address_or_path": "AA:BB:CC:DD:EE:09"})
+        assert conn.status_code == 200
+        blocked = client.post("/api/v1/trials/start", json={"session_id": data["session_id"]})
+        assert blocked.status_code == 403
+
+        # Session with consent starts cleanly
+        with_consent = client.post(
+            "/api/v1/sessions",
+            json={
+                "subject_code": "P-103",
+                "source_type": "ble",
+                "hand": "right",
+                "finger": "middle",
+                "consent_verified": True,
+            },
+        ).json()
+        assert with_consent["consent_verified"] is True
+        assert with_consent["hand"] == "right"
+        assert with_consent["finger"] == "middle"

@@ -164,3 +164,21 @@ def test_u08_measure_states_quality_messages_and_result_card() -> None:
         assert snippet in index_html, f"Missing Measure UI element: {snippet}"
 
     assert "ENABLE_G9" in strings_js or "g9Enabled" in measure_js
+
+
+def test_u09_subject_panel_and_no_hardcoded_subject() -> None:
+    """U-09: Validated Subject panel present with zero hardcoded subject or session strings."""
+    index_html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    for el_id in (
+        'id="subject-id-input"',
+        'id="subject-hand-select"',
+        'id="subject-finger-select"',
+        'id="subject-note-input"',
+        'id="subject-consent-checkbox"',
+    ):
+        assert el_id in index_html, f"Missing Subject panel control: {el_id}"
+
+    for js_file in (ROOT / "frontend" / "js").rglob("*.js"):
+        txt = js_file.read_text(encoding="utf-8")
+        assert "SUBJECT_01" not in txt, f"Hardcoded subject found in {js_file}"
+        assert "Active trial session" not in txt, f"Hardcoded session note found in {js_file}"

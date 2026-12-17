@@ -93,6 +93,8 @@ class CreateSessionRequest(BaseModel):
     source_type: Literal["simulated", "demo", "bench", "ble"]
     consent_verified: bool = False
     mst_tone: Optional[int] = Field(default=None, ge=1, le=10)
+    hand: Optional[Literal["left", "right"]] = None
+    finger: Optional[Literal["thumb", "index", "middle", "ring", "little"]] = None
     notes: Optional[str] = Field(default=None, max_length=256)
 
 
@@ -102,6 +104,9 @@ class SessionSummary(BaseModel):
     source_type: str
     consent_verified: bool
     mst_tone: Optional[int] = None
+    hand: Optional[str] = None
+    finger: Optional[str] = None
+    notes: Optional[str] = None
     created_at: str
     mandatory_disclaimer: str
 

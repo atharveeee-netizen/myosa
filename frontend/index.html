@@ -113,6 +113,51 @@
   <!-- VIEW 1: MEASURE                                                  -->
   <!-- ================================================================ -->
   <main id="view-measure" data-state="no_device" class="app-main">
+    <!-- Validated Subject & Session Panel -->
+    <section aria-label="Subject setup" class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Subject Setup</h2>
+          <p class="card-subtitle">Pseudonymous IDs only. Do not enter personal names.</p>
+        </div>
+        <span id="subject-validation-chip" class="status-chip status-chip--warn" role="status">
+          <span id="subject-validation-icon" class="material-symbols-outlined" aria-hidden="true">badge</span>
+          <span id="subject-validation-text">Enter Subject ID</span>
+        </span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div class="field">
+          <label for="subject-id-input" class="field-label">Subject ID *</label>
+          <input id="subject-id-input" type="text" maxlength="32" pattern="^[A-Za-z0-9_-]{1,32}$" placeholder="e.g. P-001" autocomplete="off" class="field-input id-code">
+        </div>
+        <div class="field">
+          <label for="subject-hand-select" class="field-label">Hand</label>
+          <select id="subject-hand-select" class="field-select">
+            <option value="left">Left hand</option>
+            <option value="right">Right hand</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="subject-finger-select" class="field-label">Finger</label>
+          <select id="subject-finger-select" class="field-select">
+            <option value="index">Index finger</option>
+            <option value="middle">Middle finger</option>
+            <option value="ring">Ring finger</option>
+            <option value="thumb">Thumb</option>
+            <option value="little">Little finger</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="subject-note-input" class="field-label">Optional note</label>
+          <input id="subject-note-input" type="text" maxlength="256" placeholder="Site condition or note" class="field-input">
+        </div>
+      </div>
+      <label class="checkbox-row">
+        <input id="subject-consent-checkbox" type="checkbox">
+        <span>Participant consent confirmed (required before Bluetooth sensor recording and export).</span>
+      </label>
+    </section>
+
     <!-- Live Guidance & Progress Card -->
     <section aria-label="Measurement guidance" class="card">
       <div class="card-header">

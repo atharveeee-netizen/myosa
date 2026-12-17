@@ -225,6 +225,8 @@ def create_app(
             consent_verified=req.consent_verified,
             mst_tone=req.mst_tone,
             notes=req.notes,
+            hand=req.hand,
+            finger=req.finger,
         )
         return SessionSummary(**sess)
 
@@ -365,6 +367,11 @@ def create_app(
         info = state.device_payload()
         if not info.get("connected", False):
             raise HTTPException(status_code=409, detail="No measurement device connected")
+        if info.get("mode") == "ble" and not sess.get("consent_verified", False):
+            raise HTTPException(
+                status_code=403,
+                detail="Consent confirmation is required before measuring on a Bluetooth sensor",
+            )
         if state.active_trial_task is not None and not state.active_trial_task.done():
             raise HTTPException(status_code=409, detail="Measurement already in progress")
 
@@ -485,6 +492,9 @@ def create_app(
                 enriched["source_type"] = sess["source_type"]
                 enriched["consent_verified"] = sess["consent_verified"]
                 enriched["mst_tone"] = sess["mst_tone"]
+                enriched["hand"] = sess.get("hand")
+                enriched["finger"] = sess.get("finger")
+                enriched["notes"] = sess.get("notes")
                 rows.append(enriched)
         rows.sort(key=lambda x: int(x["trial_id"]), reverse=True)
         return rows
