@@ -514,7 +514,7 @@ void test_nfr07_edge_branches_and_dump_helpers() {
 
 }  // namespace
 
-int main() {
+inline int qcrt_run_all_core_tests() {
     test_fr01_to_fr09_nominal_and_gates();
     test_fr01_fsm_hal_and_oled_silent_in_record();
     test_fr11_crc_and_frame_packet_roundtrip();
@@ -522,3 +522,9 @@ int main() {
     std::printf("[PASS] All C++ core tests passed.\n");
     return 0;
 }
+
+#ifndef UNIT_TEST
+int main() {
+    return qcrt_run_all_core_tests();
+}
+#endif

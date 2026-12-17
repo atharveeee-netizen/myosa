@@ -271,7 +271,7 @@ void loop() {
     vTaskDelay(pdMS_TO_TICKS(100));
 }
 
-#else
+#elif !defined(UNIT_TEST)
 #include <cstdio>
 #include "sim_hal.hpp"
 

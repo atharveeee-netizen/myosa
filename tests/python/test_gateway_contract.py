@@ -560,3 +560,21 @@ def test_h08_device_info_startup_health_status(tmp_path: Path) -> None:
     ble = BleDevice("AA:BB:CC:DD:EE:08", transport=_HoodCheckTransport(), device_status="Check hood")
     binfo = ble.device_info(QcrtConfig())
     assert binfo["device_status"] == "Check hood"
+
+
+def test_h09_platformio_native_test_env_and_ci() -> None:
+    """H-09: PlatformIO [env:native] runs C++ core tests via pio test in CI with no on-target test runs."""
+    pio_ini = (ROOT / "firmware" / "platformio.ini").read_text(encoding="utf-8")
+    assert "[env:native]" in pio_ini
+    assert "test_build_src = yes" in pio_ini
+    assert "[env:esp32_myosa]" in pio_ini
+
+    pio_runner = ROOT / "firmware" / "test" / "test_core" / "test_main.cpp"
+    assert pio_runner.exists()
+    assert "test_core.cpp" in pio_runner.read_text(encoding="utf-8")
+
+    ci_yml = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "pio test -d firmware -e native" in ci_yml
+    assert "pio run -d firmware -e esp32_myosa" in ci_yml
+    assert "pio test -d firmware -e esp32_myosa" not in ci_yml
+    assert "pio test -e esp32_myosa" not in ci_yml

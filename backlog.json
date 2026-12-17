@@ -302,6 +302,7 @@
       "id": "H-08",
       "release": "R4",
       "status": "awaiting_human_gate",
+      "commit": "8a28372",
       "human_gate": true,
       "human_gate_checklist": "docs/M3_BRINGUP_CHECKLIST.md",
       "title": "Startup dark/offset self-check outside FSM with NVS storage and OK / Check hood device status (mock-HAL tests)",
@@ -312,7 +313,7 @@
     {
       "id": "H-09",
       "release": "R4",
-      "status": "ready",
+      "status": "done",
       "title": "PlatformIO native test env running C++ core tests (pio test -e native) while keeping ESP32 compile job",
       "fr_nfr": ["FR-40", "NFR-06", "NFR-07"],
       "depends_on": ["H-08"],

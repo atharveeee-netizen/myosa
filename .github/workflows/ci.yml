@@ -68,7 +68,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install PlatformIO and compile ESP32 firmware
+      - name: Install PlatformIO, run native core tests, and compile ESP32 firmware
         run: |
           pip install platformio
+          pio test -d firmware -e native
           pio run -d firmware -e esp32_myosa
