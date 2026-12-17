@@ -653,3 +653,22 @@ def test_h10_pilot_metadata_serial_import_versioned_export_and_docs(tmp_path: Pa
     assert "export_schema_version" in dd_txt and "hood_id" in dd_txt and "algo_version" in dd_txt
     pc_txt = pc_doc.read_text(encoding="utf-8")
     assert "import-serial" in pc_txt and "approved protocol" in pc_txt.lower()
+
+
+def test_h11_hood_spec_doc_and_open_questions() -> None:
+    """H-11: docs/HOOD_SPEC.md defines measurable EOI optics/mount rules and lists open mentor questions."""
+    hood_doc = ROOT / "docs" / "HOOD_SPEC.md"
+    assert hood_doc.exists()
+    txt = hood_doc.read_text(encoding="utf-8")
+    low = txt.lower()
+    assert MANDATORY_DISCLAIMER in txt
+    assert "1.0 cm" in low
+    assert "7.1 cm" in low
+    assert "0°" in txt and "90°" in txt
+    assert "2 mm" in low and "acrylic" in low
+    assert "light-tight" in low and "461" in txt and "G5" in txt
+    assert "alignment mark" in low
+    assert "70% isopropyl alcohol" in low
+    assert "hood_id" in txt and "led_mode" in txt and "ambient_light_lux" in txt
+    assert "open questions for mentor" in low
+

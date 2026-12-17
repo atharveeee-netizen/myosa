@@ -324,6 +324,7 @@
       "id": "H-10",
       "release": "R4",
       "status": "done",
+      "commit": "e7c8c26",
       "title": "Pilot data readiness: qcrt import-serial fallback, pilot session metadata fields, versioned export schema, DATA_DICTIONARY.md, PILOT_CHECKLIST.md",
       "fr_nfr": ["FR-20", "FR-21", "FR-24", "FR-42", "NFR-09"],
       "depends_on": ["H-09"],
@@ -332,7 +333,7 @@
     {
       "id": "H-11",
       "release": "R4",
-      "status": "ready",
+      "status": "done",
       "title": "Measurable optical mount specification in docs/HOOD_SPEC.md with EOI geometry and mentor open questions",
       "fr_nfr": ["FR-42"],
       "depends_on": ["H-10"],
