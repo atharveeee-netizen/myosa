@@ -354,6 +354,7 @@
       "id": "X-01",
       "release": "R5",
       "status": "done",
+      "commit": "acb53db",
       "title": "Remove hardcoded calibration rows; accept manual, paste, and CSV (>=5 rows across 1-6 N); save with timestamp/operator/device ID",
       "fr_nfr": ["FR-33", "FR-21"],
       "depends_on": ["H-12"],
@@ -362,7 +363,7 @@
     {
       "id": "X-02",
       "release": "R5",
-      "status": "ready",
+      "status": "done",
       "title": "Remove static VIEW_META badges/tags; bind header chips dynamically to connection, trial state, and demo-only chip",
       "fr_nfr": ["FR-22", "FR-25"],
       "depends_on": ["X-01"],

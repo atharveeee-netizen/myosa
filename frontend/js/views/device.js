@@ -3,7 +3,7 @@
  */
 
 import { apiRequest } from '../api.js';
-import { showBanner, state } from '../state.js';
+import { setConnectionChip, setModeChip, showBanner, state } from '../state.js';
 import { ERRORS } from '../strings.js';
 
 function formatLastSeen(isoStr) {
@@ -18,10 +18,13 @@ function formatLastSeen(isoStr) {
 export function updateDeviceFooter(info) {
   state.deviceInfo = info;
   const isConnected = Boolean(info.connected);
+  const isLost = Boolean(info.lost) && !isConnected;
   const isDemo = Boolean(info.demo_mode) && info.mode !== 'ble' && info.mode !== 'file_replay';
 
   const demoBanner = document.getElementById('demo-mode-banner');
   if (demoBanner) demoBanner.hidden = !isDemo;
+  setModeChip(isDemo);
+  setConnectionChip(isConnected ? 'connected' : (isLost ? 'lost' : 'not_connected'));
 
   const chip = document.getElementById('device-status-chip');
   const icon = document.getElementById('device-status-icon');
@@ -30,11 +33,15 @@ export function updateDeviceFooter(info) {
     if (isConnected) {
       chip.className = 'status-chip status-chip--ok';
       icon.textContent = isDemo ? 'science' : 'bluetooth_connected';
-      chipText.textContent = isDemo ? 'Demo sensor active' : 'Connected';
+      chipText.textContent = 'Connected';
+    } else if (isLost) {
+      chip.className = 'status-chip status-chip--err';
+      icon.textContent = 'link_off';
+      chipText.textContent = 'Lost';
     } else {
       chip.className = 'status-chip status-chip--warn';
       icon.textContent = 'bluetooth_disabled';
-      chipText.textContent = 'Disconnected';
+      chipText.textContent = 'Not connected';
     }
   }
 
@@ -42,7 +49,7 @@ export function updateDeviceFooter(info) {
   if (modeLabel) {
     modeLabel.textContent = isConnected
       ? `${info.name || info.mode} (${info.address || 'local'})`
-      : 'Disconnected';
+      : (isLost ? 'Lost' : 'Not connected');
   }
   const fwEl = document.getElementById('device-fw-version');
   if (fwEl) fwEl.textContent = isConnected ? info.firmware_version || '--' : '--';
@@ -110,6 +117,7 @@ export async function connectSelectedDevice(explicitAddress = null) {
     return null;
   }
   const mode = address === 'DEMO-VIRTUAL' ? 'demo' : 'ble';
+  setConnectionChip('connecting');
   try {
     const info = await apiRequest('/api/v1/device/connect', {
       method: 'POST',
@@ -118,6 +126,7 @@ export async function connectSelectedDevice(explicitAddress = null) {
     updateDeviceFooter(info);
     return info;
   } catch (e) {
+    setConnectionChip('not_connected');
     showBanner(e.message || 'Could not connect to sensor.');
     return null;
   }

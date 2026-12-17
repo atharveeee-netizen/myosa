@@ -3,7 +3,7 @@
  */
 
 import { apiRequest, openGatewayWebSocket } from './api.js';
-import { showBanner, state } from './state.js';
+import { setConnectionChip, setModeChip, setTrialChip, showBanner, state } from './state.js';
 import { ERRORS, MANDATORY_DISCLAIMER_TEXT, STRINGS, VIEW_META } from './strings.js';
 import { bindDeviceEvents, updateDeviceFooter } from './views/device.js';
 import { bindHelpEvents } from './views/help.js';
@@ -29,8 +29,6 @@ export function switchView(viewName) {
 
   const titleEl = document.getElementById('page-title');
   if (titleEl) titleEl.textContent = VIEW_META[target].title;
-  const badgeEl = document.getElementById('header-badge-text');
-  if (badgeEl) badgeEl.textContent = VIEW_META[target].badge;
 
   document.querySelectorAll('.nav-btn').forEach((b) => {
     const active = b.dataset.view === target;
@@ -53,6 +51,7 @@ async function attemptAutoReconnect(attempt = 1) {
   if (!lastBleAddress || state.demoMode) return;
   const lbl = document.getElementById('gateway-status-label');
   const dot = document.getElementById('gateway-status-dot');
+  setConnectionChip('connecting');
   if (lbl) lbl.textContent = `${ERRORS.reconnecting} (${attempt}/3)`;
   if (dot) dot.style.background = 'var(--status-warn)';
   showBanner(ERRORS.reconnecting, false);
@@ -63,6 +62,7 @@ async function attemptAutoReconnect(attempt = 1) {
     });
     updateDeviceFooter(info);
     if (info.connected) {
+      setConnectionChip('connected');
       setMeasureState('ready');
       showBanner(ERRORS.reconnected, false);
       return;
@@ -71,6 +71,7 @@ async function attemptAutoReconnect(attempt = 1) {
   if (attempt < 3) {
     reconnectTimer = setTimeout(() => attemptAutoReconnect(attempt + 1), 3000);
   } else {
+    setConnectionChip('lost');
     showBanner(ERRORS.deviceLost);
   }
 }
@@ -99,6 +100,7 @@ async function handleGatewayEvent(msg) {
     const frames = await apiRequest(`/api/v1/trials/${msg.trial.trial_id}/frames`).catch(() => state.liveFrames);
     renderTrial(msg.trial, frames);
   } else if (msg.event === 'disconnected') {
+    setConnectionChip(msg.reason === 'Disconnected by user' ? 'not_connected' : 'lost');
     setMeasureState('no_device', ERRORS.deviceLost);
     if (msg.reason !== 'Disconnected by user') {
       if (reconnectTimer) clearTimeout(reconnectTimer);
@@ -113,6 +115,7 @@ async function handleGatewayEvent(msg) {
 }
 
 async function initGateway() {
+  setConnectionChip('connecting');
   try {
     const [health, info, sessions] = await Promise.all([
       apiRequest('/api/v1/health'),
@@ -124,6 +127,7 @@ async function initGateway() {
 
     const demoBanner = document.getElementById('demo-mode-banner');
     if (demoBanner) demoBanner.hidden = !state.demoMode;
+    setModeChip(state.demoMode);
     const presetWrap = document.getElementById('demo-preset-wrap');
     if (presetWrap) presetWrap.hidden = !state.demoMode;
     const demoBtn = document.getElementById('device-demo-btn');
@@ -139,7 +143,7 @@ async function initGateway() {
     const dot = document.getElementById('gateway-status-dot');
     const lbl = document.getElementById('gateway-status-label');
     if (dot) dot.style.background = 'var(--status-ok)';
-    if (lbl) lbl.textContent = info.connected ? STRINGS.gatewayConnected : 'Disconnected';
+    if (lbl) lbl.textContent = info.connected ? STRINGS.gatewayConnected : 'Not connected';
 
     updateDeviceFooter(info);
     setMeasureState(info.connected ? 'ready' : 'no_device');
@@ -160,11 +164,14 @@ async function initGateway() {
     syncSubjectState();
     const connectWs = () => {
       openGatewayWebSocket(handleGatewayEvent, () => {
+        setConnectionChip('lost');
         setTimeout(connectWs, 3000);
       });
     };
     connectWs();
   } catch (_) {
+    setConnectionChip('lost');
+    setTrialChip('failed');
     const dot = document.getElementById('gateway-status-dot');
     const lbl = document.getElementById('gateway-status-label');
     if (dot) dot.style.background = 'var(--status-err)';

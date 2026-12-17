@@ -3,7 +3,7 @@
  */
 
 import { apiRequest, ensureSession } from '../api.js';
-import { showBanner, state } from '../state.js';
+import { setTrialChip, showBanner, state } from '../state.js';
 import { GATE_META, MANDATORY_DISCLAIMER_TEXT, MEASURE_STATES, STRINGS } from '../strings.js';
 
 const ACTIVE_MEASUREMENT_STATES = new Set([
@@ -49,6 +49,7 @@ export function setMeasureState(nextState, customError = null) {
   const key = MEASURE_STATES[nextState] ? nextState : 'ready';
   state.measureState = key;
   const spec = MEASURE_STATES[key];
+  setTrialChip(key);
 
   const mainEl = document.getElementById('view-measure');
   if (mainEl) mainEl.dataset.state = key;
@@ -237,9 +238,6 @@ export function renderTrial(trial, frames) {
   state.currentTrial = trial;
   state.currentFrames = frames || [];
   state.activeTrialId = null;
-
-  const badgeEl = document.getElementById('header-badge-text');
-  if (badgeEl) badgeEl.textContent = `#${String(trial.trial_id).padStart(3, '0')}`;
 
   const t90El = document.getElementById('headline-t90');
   const ciEl = document.getElementById('headline-ci');

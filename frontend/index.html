@@ -49,8 +49,17 @@
 
       <div class="flex flex-wrap items-center gap-3">
         <h1 id="page-title" class="sr-only">Measure</h1>
-        <span class="status-chip" role="status">
-          <span id="header-badge-text" class="tabular-nums">READY</span>
+        <span id="header-connection-chip" class="status-chip status-chip--warn" role="status">
+          <span id="header-connection-icon" class="material-symbols-outlined" aria-hidden="true">bluetooth_disabled</span>
+          <span id="header-connection-text">Not connected</span>
+        </span>
+        <span id="header-trial-chip" class="status-chip status-chip--ok" role="status">
+          <span id="header-trial-icon" class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+          <span id="header-trial-text">Ready</span>
+        </span>
+        <span id="header-mode-chip" hidden class="status-chip status-chip--warn" role="status">
+          <span class="material-symbols-outlined" aria-hidden="true">science</span>
+          <span id="header-mode-text">Demo</span>
         </span>
         <div id="topbar-measure" class="flex flex-wrap items-center gap-2">
           <div id="demo-preset-wrap" hidden>
@@ -102,7 +111,6 @@
       <p id="mandatory-disclaimer-banner" class="m-0 flex-1">
         Non-diagnostic perfusion indicator. Not a diagnosis of sepsis or shock. Does not replace clinical judgment.
       </p>
-      <span id="sub-banner-tag" class="id-code">STANDBY</span>
     </div>
 
     <!-- Transient Status Banner -->

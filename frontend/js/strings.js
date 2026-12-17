@@ -144,32 +144,42 @@ export const MEASURE_STATES = {
 };
 
 export const VIEW_META = {
-  measure: { title: 'Measure', badge: 'READY', tag: 'STANDBY' },
-  records: { title: 'Records', badge: 'SAVED SESSIONS', tag: 'PSEUDONYMISED' },
-  device: { title: 'Device', badge: 'HARDWARE', tag: 'BLUETOOTH' },
-  help: { title: 'Help', badge: 'GUIDE', tag: 'OPERATOR INFO' },
+  measure: { title: 'Measure' },
+  records: { title: 'Records' },
+  device: { title: 'Device' },
+  help: { title: 'Help' },
+};
+
+export const CONNECTION_CHIPS = {
+  not_connected: { label: 'Not connected', tone: 'warn', icon: 'bluetooth_disabled' },
+  connecting: { label: 'Connecting', tone: 'warn', icon: 'bluetooth_searching' },
+  connected: { label: 'Connected', tone: 'ok', icon: 'bluetooth_connected' },
+  lost: { label: 'Lost', tone: 'err', icon: 'link_off' },
+};
+
+export const TRIAL_CHIPS = {
+  ready: { label: 'Ready', tone: 'ok', icon: 'check_circle' },
+  resting: { label: 'Resting', tone: 'ok', icon: 'hourglass_top' },
+  pressing: { label: 'Pressing', tone: 'ok', icon: 'touch_app' },
+  holding: { label: 'Holding', tone: 'ok', icon: 'timer' },
+  releasing: { label: 'Releasing', tone: 'ok', icon: 'pan_tool' },
+  recording: { label: 'Recording', tone: 'ok', icon: 'show_chart' },
+  analysing: { label: 'Calculating', tone: 'ok', icon: 'calculate' },
+  result: { label: 'Result', tone: 'ok', icon: 'verified' },
+  failed: { label: 'Failed', tone: 'err', icon: 'warning' },
 };
 
 export const STRINGS = {
   demoBanner: 'Demo mode: simulated data',
-  gatewayConnected: 'Gateway Connected',
-  gatewayOffline: 'Gateway Offline',
+  modeDemoLabel: 'Demo',
+  gatewayConnected: 'Connected',
+  gatewayOffline: 'Service offline',
   gatewayOfflineHint: 'Start the local gateway to connect a sensor and take measurements.',
   runningTrial: 'Measuring...',
   startTrial: 'Start',
   qualityGood: 'Good',
   qualityFair: 'Fair',
   qualityRejected: 'Rejected',
-  modeNames: {
-    ble: 'Bluetooth',
-    file_replay: 'Replay',
-    demo: 'Demo',
-  },
-  modeStatusLabels: {
-    ble: 'BLUETOOTH',
-    file_replay: 'FILE REPLAY',
-    demo: 'DEMO MODE',
-  },
 };
 
 export const ERRORS = {

@@ -343,3 +343,165 @@ def test_x01_service_calibration_validation_and_persistence(tmp_path: Path) -> N
     assert listed.status_code == 200
     assert len(listed.json()) == 1
     assert listed.json()[0]["operator_id"] == "OP-01"
+
+
+def test_x02_live_status_chips_all_states(tmp_path: Path) -> None:
+    """X-02: Remove static VIEW_META badges/tags; bind header chips to connection, trial, and demo-only mode."""
+    import json
+    import subprocess
+    import threading
+    import time
+    import urllib.request
+
+    strings_js = (ROOT / "frontend" / "js" / "strings.js").read_text(encoding="utf-8")
+    index_html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    main_js = (ROOT / "frontend" / "js" / "main.js").read_text(encoding="utf-8")
+
+    for removed in ("STANDBY", "SAVED SESSIONS", "PSEUDONYMISED", "OPERATOR INFO", "badge:", "tag:"):
+        assert removed not in strings_js, f"Static badge/tag string `{removed}` still in strings.js"
+    assert "STANDBY" not in index_html
+
+    for el_id in ('id="header-connection-chip"', 'id="header-trial-chip"', 'id="header-mode-chip"'):
+        assert el_id in index_html, f"Missing live header chip: {el_id}"
+
+    for conn_label in ("Not connected", "Connecting", "Connected", "Lost"):
+        assert f"'{conn_label}'" in strings_js, f"Missing connection chip state `{conn_label}` in strings.js"
+
+    for trial_label in ("Ready", "Resting", "Pressing", "Holding", "Releasing", "Recording", "Calculating", "Result", "Failed"):
+        assert f"'{trial_label}'" in strings_js, f"Missing trial chip state `{trial_label}` in strings.js"
+
+    assert "'Demo'" in strings_js
+    assert "VIEW_META[target].badge" not in main_js
+
+    # Live DOM verification via headless Chromium/Edge when present
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from ui_screenshots import MinimalCdpClient, _find_browser, _free_port  # type: ignore
+    try:
+        browser_exe = _find_browser()
+    except RuntimeError:
+        return
+
+    import uvicorn
+    app = create_app(tmp_path / "x02_demo.sqlite3", demo_mode=True)
+    port = _free_port()
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    th = threading.Thread(target=server.run, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{port}"
+    for _ in range(50):
+        try:
+            with urllib.request.urlopen(f"{base_url}/api/v1/health", timeout=1.0) as r:
+                if r.status == 200:
+                    break
+        except Exception:
+            time.sleep(0.1)
+
+    cdp_port = _free_port()
+    proc = subprocess.Popen(
+        [
+            browser_exe,
+            "--headless=new",
+            "--disable-gpu",
+            f"--remote-debugging-port={cdp_port}",
+            f"--user-data-dir={tmp_path / 'prof'}",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "about:blank",
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        ws_url = None
+        for _ in range(50):
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{cdp_port}/json/list", timeout=1.0) as r:
+                    for tg in json.loads(r.read().decode("utf-8")):
+                        if tg.get("type") == "page" and tg.get("webSocketDebuggerUrl"):
+                            ws_url = tg["webSocketDebuggerUrl"]
+                            break
+                if ws_url:
+                    break
+            except Exception:
+                time.sleep(0.1)
+        assert ws_url
+        cdp = MinimalCdpClient(ws_url)
+        try:
+            cdp.call("Page.enable")
+            cdp.call("Runtime.enable")
+            cdp.call("Page.navigate", {"url": f"{base_url}/"})
+            time.sleep(0.6)
+
+            def _eval_val(js: str):
+                res = cdp.call("Runtime.evaluate", {"expression": js, "awaitPromise": True, "returnByValue": True})
+                return res.get("result", {}).get("value")
+
+            # Mode chip shows "Demo" in demo mode and header never shows "Hardware"
+            mode_info = _eval_val("""
+                (() => {
+                  const m = document.getElementById('header-mode-chip');
+                  const hdr = document.querySelector('header.app-header').textContent;
+                  return { visible: !m.hidden, text: document.getElementById('header-mode-text').textContent, hdr };
+                })()
+            """)
+            assert mode_info["visible"] is True
+            assert mode_info["text"] == "Demo"
+            assert "Hardware" not in mode_info["hdr"]
+
+            # Test every connection state
+            for key, expected in [
+                ("not_connected", "Not connected"),
+                ("connecting", "Connecting"),
+                ("connected", "Connected"),
+                ("lost", "Lost"),
+            ]:
+                got = _eval_val(f"""
+                    (async () => {{
+                      const {{ setConnectionChip }} = await import('/js/state.js');
+                      setConnectionChip({json.dumps(key)});
+                      return document.getElementById('header-connection-text').textContent;
+                    }})()
+                """)
+                assert got == expected
+
+            # Test every trial state
+            for key, expected in [
+                ("ready", "Ready"),
+                ("resting", "Resting"),
+                ("pressing", "Pressing"),
+                ("holding", "Holding"),
+                ("releasing", "Releasing"),
+                ("recording", "Recording"),
+                ("analysing", "Calculating"),
+                ("result", "Result"),
+                ("rejected", "Failed"),
+            ]:
+                got = _eval_val(f"""
+                    (async () => {{
+                      const {{ setMeasureState }} = await import('/js/views/measure.js');
+                      setMeasureState({json.dumps(key)});
+                      return document.getElementById('header-trial-text').textContent;
+                    }})()
+                """)
+                assert got == expected
+
+            # In non-demo hardware mode, Demo mode chip stays hidden
+            mode_off = _eval_val("""
+                (async () => {
+                  const { setModeChip } = await import('/js/state.js');
+                  setModeChip(false);
+                  return document.getElementById('header-mode-chip').hidden;
+                })()
+            """)
+            assert mode_off is True
+        finally:
+            cdp.close()
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=4)
+        except Exception:
+            proc.kill()
+        server.should_exit = True
+        th.join(timeout=2)
+        app.state.qcrt.storage.close()
