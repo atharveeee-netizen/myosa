@@ -326,6 +326,9 @@ components:
         enable_g9_cold_hands:
           type: boolean
           default: false
+        enable_spike_rejection:
+          type: boolean
+          default: true
         bootstrap_seed:
           type: integer
           default: 1337
@@ -596,6 +599,8 @@ components:
         t0_s:
           type: number
         missed_samples:
+          type: integer
+        rejected_spike_count:
           type: integer
         channels:
           type: object

@@ -35,6 +35,7 @@ qcrt::Config to_cpp_config(const qcrt_c_config_t& c) {
     cfg.bootstrap_iterations = c.bootstrap_iterations;
     cfg.bootstrap_block_len = c.bootstrap_block_len;
     cfg.bootstrap_seed = c.bootstrap_seed;
+    cfg.enable_spike_rejection = (c.enable_spike_rejection != 0);
     return cfg;
 }
 }  // namespace
@@ -77,6 +78,7 @@ void qcrt_default_config(qcrt_c_config_t* out_cfg) {
     out_cfg->bootstrap_iterations = d.bootstrap_iterations;
     out_cfg->bootstrap_block_len = d.bootstrap_block_len;
     out_cfg->bootstrap_seed = d.bootstrap_seed;
+    out_cfg->enable_spike_rejection = d.enable_spike_rejection ? 1 : 0;
 }
 
 uint32_t qcrt_config_hash(const qcrt_c_config_t* cfg) {
@@ -144,6 +146,7 @@ int qcrt_evaluate_trial(
     out_res->mean_hold_force_n = cpp_res.mean_hold_force_n;
     out_res->missed_samples = cpp_res.missed_samples;
     out_res->sample_count = cpp_res.sample_count;
+    out_res->rejected_spike_count = cpp_res.rejected_spike_count;
     out_res->analyse_time_ms = cpp_res.analyse_time_ms;
     for (int k = 0; k < 4; ++k) {
         const auto& src = cpp_res.channels[k];
@@ -167,6 +170,7 @@ int qcrt_evaluate_trial(
         dst.pass_g7 = src.pass_g7 ? 1 : 0;
         dst.pass_g8 = src.pass_g8 ? 1 : 0;
         dst.passed = src.passed ? 1 : 0;
+        dst.rejected_spikes = src.rejected_spikes;
     }
     return 0;
 }

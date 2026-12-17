@@ -80,6 +80,7 @@ class QcrtConfig:
     bootstrap_block_len: int = 12
     bootstrap_seed: int = 1337
     piston_area_cm2: float = 7.1
+    enable_spike_rejection: bool = True
 
     def force_to_hpa(self, force_n: float) -> float:
         return force_n / (self.piston_area_cm2 * 0.01)

@@ -238,6 +238,7 @@
       "id": "H-02",
       "release": "R4",
       "status": "done",
+      "commit": "c8c8636",
       "title": "Adversarial simulator scenarios (MST 9-10 low contrast, tremor, slow release, mid clipping, 3-frame burst, compounds) and per-MST CLI bench report",
       "fr_nfr": ["FR-30", "NFR-01", "NFR-02"],
       "depends_on": ["H-01"],
@@ -246,7 +247,7 @@
     {
       "id": "H-03",
       "release": "R4",
-      "status": "ready",
+      "status": "done",
       "title": "Median-of-3 Hampel-style optical spike rejection before normalization in C++ core and Python reference DSP",
       "fr_nfr": ["FR-06", "FR-31", "NFR-01", "NFR-06"],
       "depends_on": ["H-02"],

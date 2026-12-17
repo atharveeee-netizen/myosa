@@ -100,6 +100,51 @@ float find_crossing_time(
 }
 }  // namespace
 
+uint32_t reject_optical_spikes_hampel3(
+    float* counts,
+    size_t count,
+    float* scratch_work,
+    float* scratch_orig,
+    float sigma_mult,
+    float min_abs_thresh
+) {
+    if (!counts || !scratch_work || !scratch_orig || count < 3) {
+        return 0u;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        scratch_orig[i] = counts[i];
+    }
+    const size_t m_len = count - 2;
+    for (size_t i = 1; i + 1 < count; ++i) {
+        const float pred = 0.5f * (scratch_orig[i - 1] + scratch_orig[i + 1]);
+        scratch_work[i - 1] = std::fabs(scratch_orig[i] - pred);
+    }
+    std::sort(scratch_work, scratch_work + m_len);
+    const float med_dev = (m_len % 2u == 1u)
+        ? scratch_work[m_len / 2u]
+        : 0.5f * (scratch_work[m_len / 2u - 1u] + scratch_work[m_len / 2u]);
+    const float sigma_est = med_dev * 1.2105396f;
+    const float thresh = (sigma_mult * sigma_est > min_abs_thresh)
+        ? (sigma_mult * sigma_est)
+        : min_abs_thresh;
+
+    uint32_t rejected = 0u;
+    for (size_t i = 1; i + 1 < count; ++i) {
+        float a = scratch_orig[i - 1];
+        float b = scratch_orig[i];
+        float c = scratch_orig[i + 1];
+        if (a > b) { const float t = a; a = b; b = t; }
+        if (b > c) { const float t = b; b = c; c = t; }
+        if (a > b) { const float t = a; a = b; b = t; }
+        const float med3 = b;
+        if (std::fabs(scratch_orig[i] - med3) > thresh) {
+            counts[i] = med3;
+            ++rejected;
+        }
+    }
+    return rejected;
+}
+
 void normalize_recovery(
     const float* intensity,
     size_t count,

@@ -23,6 +23,7 @@ from qcrt.simulator import SimScenario, simulate_trial
         (4.5, 7, "WHITE", None),
         (2.0, 5, "GREEN_525NM", None),
         (1.8, 3, "WHITE", "MISSED_FRAME"),
+        (1.9, 4, "WHITE", "OPTICAL_SPIKE"),
     ],
 )
 def test_fr31_cpp_python_golden_parity(tau_s: float, mst_tone: int, led_mode: str, fault: str | None) -> None:

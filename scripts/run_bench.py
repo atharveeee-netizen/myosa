@@ -163,6 +163,7 @@ def run_benchmark(n_trials: int = 500, n_seeds: int = 3, out_path: Path | None =
         ("SLOW_RELEASE_05S", tuple(range(1, 11))),
         ("MID_RANGE_CLIPPING", tuple(range(1, 11))),
         ("MISSED_BURST_3", tuple(range(1, 11))),
+        ("OPTICAL_SPIKE", tuple(range(1, 11))),
         ("LOW_CONTRAST_MST9_10+MISSED_BURST_3", (9, 10)),
         ("HIGH_FREQ_TREMOR+SLOW_RELEASE_05S", tuple(range(1, 11))),
         ("MID_RANGE_CLIPPING+HIGH_FREQ_TREMOR", tuple(range(1, 11))),
@@ -218,6 +219,21 @@ def run_benchmark(n_trials: int = 500, n_seeds: int = 3, out_path: Path | None =
             "rejection_reason_counts": dict(sc_rej),
         }
 
+    # H-03 baseline & spike ablation summary
+    cfg_no_spk = QcrtConfig(enable_spike_rejection=False)
+    spk_pass_on = 0
+    spk_pass_off = 0
+    spk_n = max(6, min(20, max(6, n_trials // 25)))
+    for m_idx in range(spk_n):
+        s_sp = simulate_trial(
+            SimScenario(true_tau_s=1.4 + (m_idx % 5) * 0.6, mst_tone=2 + (m_idx % 8), fault="OPTICAL_SPIKE", seed=91000 + m_idx),
+            cfg,
+        )
+        if bridge.evaluate_trial(30000 + m_idx, cfg, s_sp["frames"], s_sp["windows"])["passed"]:
+            spk_pass_on += 1
+        if bridge.evaluate_trial(30100 + m_idx, cfg_no_spk, s_sp["frames"], s_sp["windows"])["passed"]:
+            spk_pass_off += 1
+
     mean_rel_err = float(np.mean(rel_errors))
     p95_rel_err = float(np.percentile(rel_errors, 95))
     max_rel_err = float(np.max(rel_errors))
@@ -255,6 +271,14 @@ def run_benchmark(n_trials: int = 500, n_seeds: int = 3, out_path: Path | None =
         "nfr04_esp32_unmeasured_estimate_ms": esp32_unmeasured_estimate_ms,
         "nfr04_budget_ms": 3000.0,
         "nfr04_pass": esp32_unmeasured_estimate_ms <= 3000.0,
+        "h03_spike_ablation": {
+            "n_trials": spk_n,
+            "pass_rate_with_spike_rejection": spk_pass_on / float(spk_n),
+            "pass_rate_without_spike_rejection": spk_pass_off / float(spk_n),
+            "stored_baseline_v1_0_0_mean_rel_err": 0.010202,
+            "stored_baseline_v1_0_0_p95_rel_err": 0.026805,
+            "non_regression_within_0_1pp": (mean_rel_err <= 0.010202 + 0.001) and (p95_rel_err <= 0.026805 + 0.001),
+        },
         "winning_channel_counts": dict(overall_winners),
         "rejection_reason_counts": dict(nominal_rejections),
         "per_mst_stats": _finalize_mst_stats(mst_stats),

@@ -44,6 +44,7 @@ class _CConfig(ctypes.Structure):
         ("bootstrap_iterations", ctypes.c_uint16),
         ("bootstrap_block_len", ctypes.c_uint16),
         ("bootstrap_seed", ctypes.c_uint32),
+        ("enable_spike_rejection", ctypes.c_uint8),
     ]
 
 
@@ -81,6 +82,7 @@ class _CChannelResult(ctypes.Structure):
         ("pass_g7", ctypes.c_uint8),
         ("pass_g8", ctypes.c_uint8),
         ("passed", ctypes.c_uint8),
+        ("rejected_spikes", ctypes.c_uint32),
     ]
 
 
@@ -105,6 +107,7 @@ class _CTrialResult(ctypes.Structure):
         ("mean_hold_force_n", ctypes.c_float),
         ("missed_samples", ctypes.c_uint32),
         ("sample_count", ctypes.c_uint32),
+        ("rejected_spike_count", ctypes.c_uint32),
         ("analyse_time_ms", ctypes.c_float),
         ("channels", _CChannelResult * 4),
     ]
@@ -215,6 +218,7 @@ class CppCoreBridge:
         c.bootstrap_iterations = cfg.bootstrap_iterations
         c.bootstrap_block_len = cfg.bootstrap_block_len
         c.bootstrap_seed = cfg.bootstrap_seed
+        c.enable_spike_rejection = 1 if cfg.enable_spike_rejection else 0
         return c
 
     def config_hash(self, cfg: QcrtConfig) -> str:
@@ -301,6 +305,7 @@ class CppCoreBridge:
                 "pass_g7": bool(ch.pass_g7),
                 "pass_g8": bool(ch.pass_g8),
                 "passed": bool(ch.passed),
+                "rejected_spikes": int(ch.rejected_spikes),
             }
 
         passed = bool(c_res.passed)
@@ -329,6 +334,7 @@ class CppCoreBridge:
             "mean_hold_force_n": float(c_res.mean_hold_force_n),
             "missed_samples": int(c_res.missed_samples),
             "sample_count": int(c_res.sample_count),
+            "rejected_spike_count": int(c_res.rejected_spike_count),
             "channels": channels,
             "mandatory_disclaimer": MANDATORY_DISCLAIMER,
         }

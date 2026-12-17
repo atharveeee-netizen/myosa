@@ -18,6 +18,17 @@ struct ExpFitParams {
     bool converged = false;
 };
 
+// Median-of-3 Hampel-style outlier rejection on raw optical counts before normalization.
+// Zero allocation; non-outlier samples remain unmodified. scratch_work and scratch_orig require >= count floats.
+uint32_t reject_optical_spikes_hampel3(
+    float* counts,
+    size_t count,
+    float* scratch_work,
+    float* scratch_orig,
+    float sigma_mult = 5.0f,
+    float min_abs_thresh = 120.0f
+);
+
 // Normalize optical recovery Eq. (4): n(t) = (I(t) - I_base) / (I_rel - I_base)
 void normalize_recovery(
     const float* intensity,

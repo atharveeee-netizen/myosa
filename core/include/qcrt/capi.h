@@ -41,6 +41,7 @@ typedef struct {
     uint16_t bootstrap_iterations;
     uint16_t bootstrap_block_len;
     uint32_t bootstrap_seed;
+    uint8_t enable_spike_rejection;
 } qcrt_c_config_t;
 
 typedef struct {
@@ -74,6 +75,7 @@ typedef struct {
     uint8_t pass_g7;
     uint8_t pass_g8;
     uint8_t passed;
+    uint32_t rejected_spikes;
 } qcrt_c_channel_result_t;
 
 typedef struct {
@@ -96,6 +98,7 @@ typedef struct {
     float mean_hold_force_n;
     uint32_t missed_samples;
     uint32_t sample_count;
+    uint32_t rejected_spike_count;
     float analyse_time_ms;
     qcrt_c_channel_result_t channels[4];
 } qcrt_c_trial_result_t;

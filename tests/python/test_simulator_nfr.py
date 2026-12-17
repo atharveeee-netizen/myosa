@@ -171,3 +171,32 @@ def test_h02_bench_reports_per_mst_errors_and_rejections() -> None:
     assert "scenarios" in adv and "rejection_reason_counts" in adv
     assert "HIGH_FREQ_TREMOR" in adv["scenarios"]
     assert "LOW_CONTRAST_MST9_10+MISSED_BURST_3" in adv["scenarios"]
+
+
+def test_h03_spike_rejection_improves_spiked_pass_rate_without_clean_regression() -> None:
+    """H-03: Hampel median-of-3 spike rejection rescues spike-injected trials and preserves clean baseline."""
+    from qcrt.reference_dsp import evaluate_trial_reference
+
+    bridge = CppCoreBridge()
+    cfg_on = QcrtConfig(enable_spike_rejection=True)
+    cfg_off = QcrtConfig(enable_spike_rejection=False)
+
+    pass_on = 0
+    pass_off = 0
+    for i in range(15):
+        tau = 1.3 + (i % 5) * 0.7
+        mst = 2 + (i % 8)
+        sim = simulate_trial(SimScenario(true_tau_s=tau, mst_tone=mst, fault="OPTICAL_SPIKE", seed=4100 + i), cfg_on)
+        r_on = bridge.evaluate_trial(i + 1, cfg_on, sim["frames"], sim["windows"])
+        r_off = bridge.evaluate_trial(i + 1, cfg_off, sim["frames"], sim["windows"])
+        ref_on = evaluate_trial_reference(cfg_on, sim["frames"], sim["windows"])
+        assert r_on["rejected_spike_count"] > 0
+        assert r_on["rejected_spike_count"] == ref_on["rejected_spike_count"]
+        assert r_off["rejected_spike_count"] == 0
+        if r_on["passed"]:
+            pass_on += 1
+        if r_off["passed"]:
+            pass_off += 1
+
+    assert pass_on > pass_off
+    assert pass_on >= 12

@@ -46,6 +46,7 @@ class DeviceConfigModel(BaseModel):
     force_min_n: float = 3.0
     force_max_n: float = 5.0
     enable_g9_cold_hands: bool = False
+    enable_spike_rejection: bool = True
     bootstrap_seed: int = 1337
 
 
@@ -152,6 +153,7 @@ class TrialResultResponse(BaseModel):
     ci_label: str
     t0_s: float
     missed_samples: int
+    rejected_spike_count: int = 0
     channels: Dict[str, ChannelMetricsModel]
     config_hash: str
     algo_version: str = ALGO_VERSION

@@ -102,6 +102,7 @@ struct ChannelFitResult {
     float ci_residual_high_s = 0.0f;
     float ci_block_low_s = 0.0f;
     float ci_block_high_s = 0.0f;
+    uint32_t rejected_spikes = 0;
     bool pass_g6 = false;
     bool pass_g7 = false;
     bool pass_g8 = false;
@@ -128,6 +129,7 @@ struct TrialResult {
     float mean_hold_force_n = 0.0f;
     uint32_t missed_samples = 0;
     uint32_t sample_count = 0;
+    uint32_t rejected_spike_count = 0;
     float analyse_time_ms = 0.0f;
     ChannelFitResult channels[NUM_CHANNELS];
 };

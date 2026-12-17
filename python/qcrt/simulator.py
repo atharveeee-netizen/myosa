@@ -163,6 +163,7 @@ def simulate_trial(
         force_motion: bool = False,
         missed: bool = False,
         cold_valid: bool = False,
+        spike_offset: float = 0.0,
     ) -> None:
         nonlocal cur_ts_us, seq, ar_state
         p_abs = scenario.ambient_pressure_hpa + min(gauge_hpa, 80.0)  # +80 hPa relief valve clamp
@@ -206,6 +207,8 @@ def simulate_trial(
                     cnt = 8800.0  # saturates >= 80% of 9225 FS
                 elif "MID_RANGE_CLIPPING" in fault_tokens and blanch_frac >= 0.45:
                     cnt = max(cnt, 0.88 * cfg.effective_full_scale())
+                if spike_offset != 0.0:
+                    cnt += spike_offset
             rgbc_vals[ch.lower()] = int(np.clip(round(cnt), 0, 65535))
 
         flags = FLAG_PRESSURE_FRESH | FLAG_SIMULATED
@@ -284,6 +287,9 @@ def simulate_trial(
         else:
             b_frac = math.exp(-t_rec_elapsed / scenario.true_tau_s)
         t_c = 22.0 if "G9" in fault_tokens else (scenario.ambient_temp_c + scenario.temp_rise_c)
+        spike_val = 0.0
+        if "OPTICAL_SPIKE" in fault_tokens and i in (18, 46, 88, 132, 185, 240):
+            spike_val = 2600.0 if i in (18, 88, 185) else -1900.0
         append_frame(
             post_rel_hpa,
             led_on=True,
@@ -291,6 +297,7 @@ def simulate_trial(
             temp_c=t_c,
             force_motion=(20 <= i <= 140),
             missed=is_missed,
+            spike_offset=spike_val,
         )
         t_rec_elapsed += dt_s * (2.0 if is_missed else 1.0)
 

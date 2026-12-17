@@ -317,35 +317,63 @@ void evaluate_trial(
 
     for (size_t k = 0; k < NUM_CHANNELS; ++k) {
         ChannelFitResult& ch = out_result.channels[k];
+        uint32_t ch_spikes = 0u;
+        float peak_raw = 0.0f;
 
-        // Baseline average (dark-corrected, LED-on)
-        double base_sum = 0.0;
+        // Baseline raw LED-on segment + optional Hampel-3 outlier rejection before dark subtraction
         size_t base_cnt = 0;
-        for (size_t i = base_s; i < base_e; ++i) {
+        for (size_t i = base_s; i < base_e && base_cnt < MAX_RECORD_SAMPLES; ++i) {
             if ((frames[i].flags & FLAG_LED_ON) != 0u) {
-                base_sum += static_cast<double>(frames[i].rgbc[k]) - static_cast<double>(dark_mean[k]);
-                ++base_cnt;
+                ws.rec_intensity[base_cnt++] = static_cast<float>(frames[i].rgbc[k]);
             }
+        }
+        if (cfg.enable_spike_rejection && base_cnt >= 3) {
+            ch_spikes += reject_optical_spikes_hampel3(
+                ws.rec_intensity, base_cnt, ws.rec_norm, ws.boot_ws.residuals
+            );
+        }
+        double base_sum = 0.0;
+        for (size_t i = 0; i < base_cnt; ++i) {
+            if (ws.rec_intensity[i] > peak_raw) peak_raw = ws.rec_intensity[i];
+            base_sum += static_cast<double>(ws.rec_intensity[i] - dark_mean[k]);
         }
         ch.i_base = (base_cnt > 0) ? static_cast<float>(base_sum / static_cast<double>(base_cnt)) : 0.0f;
 
-        // Raw peak check across active trial for G6 clipping
-        float peak_raw = 0.0f;
-        for (size_t i = base_s; i < rec_e; ++i) {
+        // Press/hold raw LED-on segment peak check (with optional spike rejection)
+        size_t hold_raw_cnt = 0;
+        for (size_t i = press_s; i < t0_idx && hold_raw_cnt < MAX_RECORD_SAMPLES; ++i) {
             if ((frames[i].flags & FLAG_LED_ON) != 0u) {
-                const float raw_v = static_cast<float>(frames[i].rgbc[k]);
-                if (raw_v > peak_raw) peak_raw = raw_v;
+                ws.rec_intensity[hold_raw_cnt++] = static_cast<float>(frames[i].rgbc[k]);
             }
         }
-        ch.peak_counts = peak_raw;
-        ch.pass_g6 = (peak_raw > 0.0f) && (peak_raw < clip_thresh);
+        if (cfg.enable_spike_rejection && hold_raw_cnt >= 3) {
+            ch_spikes += reject_optical_spikes_hampel3(
+                ws.rec_intensity, hold_raw_cnt, ws.rec_norm, ws.boot_ws.residuals
+            );
+        }
+        for (size_t i = 0; i < hold_raw_cnt; ++i) {
+            if (ws.rec_intensity[i] > peak_raw) peak_raw = ws.rec_intensity[i];
+        }
 
-        // Extract recording intensities
+        // Recovery raw LED-on counts + optional spike rejection before normalization
         size_t r_idx = 0;
         for (size_t i = t0_idx; i < rec_e && r_idx < MAX_RECORD_SAMPLES; ++i) {
             if ((frames[i].flags & FLAG_LED_ON) == 0u) continue;
-            ws.rec_intensity[r_idx++] = static_cast<float>(frames[i].rgbc[k]) - dark_mean[k];
+            ws.rec_intensity[r_idx++] = static_cast<float>(frames[i].rgbc[k]);
         }
+        if (cfg.enable_spike_rejection && r_idx >= 3) {
+            ch_spikes += reject_optical_spikes_hampel3(
+                ws.rec_intensity, r_idx, ws.rec_norm, ws.boot_ws.residuals
+            );
+        }
+        for (size_t i = 0; i < r_idx; ++i) {
+            if (ws.rec_intensity[i] > peak_raw) peak_raw = ws.rec_intensity[i];
+            ws.rec_intensity[i] -= dark_mean[k];
+        }
+        ch.rejected_spikes = ch_spikes;
+        out_result.rejected_spike_count += ch_spikes;
+        ch.peak_counts = peak_raw;
+        ch.pass_g6 = (peak_raw > 0.0f) && (peak_raw < clip_thresh);
 
         // Release value: mean of first up to 2 frames within [0, 0.065 s]
         double rel_sum = 0.0;

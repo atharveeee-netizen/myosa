@@ -364,6 +364,32 @@ void test_nfr07_edge_branches_and_dump_helpers() {
     // Invalid frame count early exit
     qcrt::evaluate_trial(56, cfg_res, st.frames, 5, st.win, res);
     assert(!res.passed);
+
+    // H-03: Spike rejection on raw optical counts before normalization
+    {
+        auto spiked = make_nominal_trial(1.8f, 4.2f, 5.0f);
+        const size_t offs[] = {18u, 46u, 88u, 132u, 185u};
+        for (size_t off : offs) {
+            const size_t idx = spiked.win.record_start + off;
+            if (idx + 1 < spiked.win.record_end) {
+                for (int k = 0; k < 4; ++k) {
+                    spiked.frames[idx].rgbc[k] = static_cast<uint16_t>(spiked.frames[idx].rgbc[k] + 2400u);
+                }
+            }
+        }
+        qcrt::Config cfg_spk{};
+        qcrt::TrialResult res_spk{};
+        qcrt::evaluate_trial(57, cfg_spk, spiked.frames, spiked.count, spiked.win, res_spk);
+        assert(res_spk.passed);
+        assert(res_spk.rejected_spike_count >= 16u);
+
+        qcrt::Config cfg_nospk{};
+        cfg_nospk.enable_spike_rejection = false;
+        qcrt::TrialResult res_off{};
+        qcrt::evaluate_trial(58, cfg_nospk, spiked.frames, spiked.count, spiked.win, res_off);
+        assert(res_off.rejected_spike_count == 0u);
+        assert(qcrt::compute_config_hash(cfg_spk) != qcrt::compute_config_hash(cfg_nospk));
+    }
 }
 
 }  // namespace

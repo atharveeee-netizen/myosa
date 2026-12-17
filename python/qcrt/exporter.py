@@ -53,6 +53,7 @@ def export_session_dataset(
             "ci_method": t["ci_method"],
             "ci_label": t["ci_label"],
             "config_hash": t["config_hash"],
+            "rejected_spike_count": int(t.get("rejected_spike_count", 0)),
             "algo_version": t.get("algo_version", ALGO_VERSION),
             "firmware_version": t["firmware_version"],
             "protocol_version": int(t["protocol_version"]),

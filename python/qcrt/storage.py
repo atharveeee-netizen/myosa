@@ -50,6 +50,7 @@ class QcrtStorage:
                 ci_label TEXT NOT NULL,
                 t0_s REAL NOT NULL,
                 missed_samples INTEGER NOT NULL,
+                rejected_spike_count INTEGER NOT NULL DEFAULT 0,
                 config_hash TEXT NOT NULL,
                 config_json TEXT NOT NULL,
                 algo_version TEXT NOT NULL DEFAULT '1.0.0',
@@ -106,6 +107,8 @@ class QcrtStorage:
         }
         if "algo_version" not in trial_cols:
             self._conn.execute("ALTER TABLE trials ADD COLUMN algo_version TEXT NOT NULL DEFAULT '1.0.0'")
+        if "rejected_spike_count" not in trial_cols:
+            self._conn.execute("ALTER TABLE trials ADD COLUMN rejected_spike_count INTEGER NOT NULL DEFAULT 0")
         self._conn.commit()
 
     def close(self) -> None:
@@ -170,9 +173,9 @@ class QcrtStorage:
             INSERT INTO trials (
                 session_id, passed, failed_gate_mask, primary_failed_gate, primary_channel,
                 t90_optical_s, fit_ci_low_s, fit_ci_high_s, ci_method, ci_label, t0_s,
-                missed_samples, config_hash, config_json, algo_version, firmware_version, protocol_version,
+                missed_samples, rejected_spike_count, config_hash, config_json, algo_version, firmware_version, protocol_version,
                 crc_verified, dropped_frames_recovered, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 session_id,
@@ -187,6 +190,7 @@ class QcrtStorage:
                 result.get("ci_label", "fit CI"),
                 float(result["t0_s"]),
                 int(result["missed_samples"]),
+                int(result.get("rejected_spike_count", 0)),
                 result["config_hash"],
                 json.dumps(config_snapshot),
                 result.get("algo_version", ALGO_VERSION),
@@ -294,6 +298,7 @@ class QcrtStorage:
             "ci_label": t["ci_label"],
             "t0_s": float(t["t0_s"]),
             "missed_samples": int(t["missed_samples"]),
+            "rejected_spike_count": int(t["rejected_spike_count"]),
             "channels": channels,
             "config_hash": t["config_hash"],
             "algo_version": t["algo_version"],

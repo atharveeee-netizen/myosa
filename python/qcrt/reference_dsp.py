@@ -11,6 +11,30 @@ from scipy.optimize import least_squares
 from .constants import ALGO_VERSION, CHANNELS, FLAG_LED_ON, LN10, MANDATORY_DISCLAIMER, QcrtConfig
 
 
+def reject_optical_spikes_hampel3_ref(
+    counts: np.ndarray,
+    sigma_mult: float = 5.0,
+    min_abs_thresh: float = 120.0,
+) -> tuple[np.ndarray, int]:
+    """Median-of-3 Hampel-style outlier filter on raw optical counts without smoothing."""
+    out = counts.astype(np.float64).copy()
+    n = len(out)
+    if n < 3:
+        return out, 0
+    orig = out.copy()
+    devs = np.abs(orig[1:-1] - 0.5 * (orig[:-2] + orig[2:]))
+    med_dev = float(np.median(devs))
+    sigma_est = med_dev * 1.2105396
+    thresh = max(sigma_mult * sigma_est, min_abs_thresh)
+    rejected = 0
+    for i in range(1, n - 1):
+        med3 = sorted((float(orig[i - 1]), float(orig[i]), float(orig[i + 1])))[1]
+        if abs(float(orig[i]) - med3) > thresh:
+            out[i] = med3
+            rejected += 1
+    return out, rejected
+
+
 def normalize_recovery_ref(intensity: np.ndarray, i_base: float, i_rel: float) -> np.ndarray:
     denom = i_rel - i_base
     if abs(denom) < 1e-6:
@@ -130,6 +154,7 @@ def evaluate_trial_reference(
     t0_refined_s = float(frame_times[t0_idx])
 
     base_frames = [f for f in frames[windows["baseline_start"]:windows["baseline_end"]] if (f["flags"] & FLAG_LED_ON) != 0]
+    press_hold_frames = [f for f in frames[windows["press_start"]:t0_idx] if (f["flags"] & FLAG_LED_ON) != 0]
     rec_indices = [i for i in range(t0_idx, rec_e) if (frames[i]["flags"] & FLAG_LED_ON) != 0]
     rec_times = np.array([frame_times[i] - t0_refined_s for i in rec_indices], dtype=np.float64)
 
@@ -138,15 +163,42 @@ def evaluate_trial_reference(
     channels_out: Dict[str, Dict[str, Any]] = {}
     best_ch = None
     best_contrast = -1.0
+    total_rejected_spikes = 0
 
     for ch in CHANNELS:
         key = ch.lower()
-        i_base = float(np.mean([f[key] - dark_mean[ch] for f in base_frames])) if base_frames else 0.0
-        rec_vals = np.array([frames[i][key] - dark_mean[ch] for i in rec_indices], dtype=np.float64)
+        ch_spikes = 0
+        peak_raw = 0.0
+
+        base_raw = np.array([f[key] for f in base_frames], dtype=np.float64)
+        if cfg.enable_spike_rejection and len(base_raw) >= 3:
+            base_raw, n_spk = reject_optical_spikes_hampel3_ref(base_raw)
+            ch_spikes += n_spk
+        if len(base_raw) > 0:
+            peak_raw = max(peak_raw, float(np.max(base_raw)))
+            i_base = float(np.mean(base_raw - dark_mean[ch]))
+        else:
+            i_base = 0.0
+
+        hold_raw = np.array([f[key] for f in press_hold_frames], dtype=np.float64)
+        if cfg.enable_spike_rejection and len(hold_raw) >= 3:
+            hold_raw, n_spk = reject_optical_spikes_hampel3_ref(hold_raw)
+            ch_spikes += n_spk
+        if len(hold_raw) > 0:
+            peak_raw = max(peak_raw, float(np.max(hold_raw)))
+
+        rec_raw = np.array([frames[i][key] for i in rec_indices], dtype=np.float64)
+        if cfg.enable_spike_rejection and len(rec_raw) >= 3:
+            rec_raw, n_spk = reject_optical_spikes_hampel3_ref(rec_raw)
+            ch_spikes += n_spk
+        if len(rec_raw) > 0:
+            peak_raw = max(peak_raw, float(np.max(rec_raw)))
+        rec_vals = rec_raw - dark_mean[ch]
+        total_rejected_spikes += ch_spikes
+
         rel_samples = [rec_vals[j] for j in range(min(2, len(rec_vals))) if rec_times[j] <= 0.065]
         i_rel = float(np.mean(rel_samples)) if rel_samples else float(rec_vals[0])
         contrast = i_rel - i_base
-        peak_raw = max(float(f[key]) for f in frames[windows["baseline_start"]:rec_e] if (f["flags"] & FLAG_LED_ON) != 0)
         pass_g6 = 0.0 < peak_raw < clip_thresh
         pass_g7 = contrast >= cfg.min_contrast_counts
         norm = normalize_recovery_ref(rec_vals, i_base, i_rel)
@@ -164,6 +216,7 @@ def evaluate_trial_reference(
             "t90_interp_s": t90_int,
             "r2": fit["r2"],
             "contrast_counts": contrast,
+            "rejected_spikes": ch_spikes,
             "passed": passed,
         }
 
@@ -171,6 +224,7 @@ def evaluate_trial_reference(
         "algo_version": ALGO_VERSION,
         "primary_channel": best_ch,
         "t0_s": t0_refined_s,
+        "rejected_spike_count": total_rejected_spikes,
         "channels": channels_out,
         "mandatory_disclaimer": MANDATORY_DISCLAIMER,
     }
