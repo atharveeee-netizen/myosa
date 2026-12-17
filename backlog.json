@@ -98,6 +98,7 @@
       "id": "U-01",
       "release": "R3",
       "status": "done",
+      "commit": "ad7754b",
       "title": "Copy lint: add test_ui_copy.py and scrub developer/competition tokens from frontend/",
       "fr_nfr": ["FR-25"],
       "depends_on": ["T-07"],
@@ -106,7 +107,7 @@
     {
       "id": "U-02",
       "release": "R3",
-      "status": "ready",
+      "status": "done",
       "title": "Restructure frontend into ES module architecture (css/app.css, js/{api,state,strings}.js, views/)",
       "fr_nfr": ["FR-25"],
       "depends_on": ["U-01"],

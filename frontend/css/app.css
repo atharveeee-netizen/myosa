@@ -1,0 +1,10 @@
+/* WANTWO qCRT base stylesheet scaffold (tokens expanded in U-03). */
+
+:root {
+  --qcrt-font-sans: 'Recursive', system-ui, -apple-system, sans-serif;
+  --qcrt-font-mono: 'Source Code Pro', ui-monospace, monospace;
+}
+
+.qcrt-hidden {
+  display: none !important;
+}

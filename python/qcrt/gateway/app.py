@@ -205,6 +205,12 @@ def create_app(
     assets_dir = frontend_dir / "assets"
     if assets_dir.exists():
         app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
+    css_dir = frontend_dir / "css"
+    if css_dir.exists():
+        app.mount("/css", StaticFiles(directory=str(css_dir)), name="frontend-css")
+    js_dir = frontend_dir / "js"
+    if js_dir.exists():
+        app.mount("/js", StaticFiles(directory=str(js_dir)), name="frontend-js")
 
     def _render_ui() -> HTMLResponse:
         if not frontend_index.exists():
