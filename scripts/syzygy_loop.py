@@ -188,6 +188,7 @@ def main(argv: List[str] | None = None) -> int:
     target_tasks = [by_id[args.task]] if args.task else tasks
     any_failed = False
     report_entries: List[Dict[str, Any]] = []
+    cmd_cache: Dict[str, tuple[bool, str]] = {}
 
     for task in target_tasks:
         tid = task["id"]
@@ -225,19 +226,29 @@ def main(argv: List[str] | None = None) -> int:
             report_entries.append({"id": tid, "status": "pending", "attempts": 0, "duration_s": 0.0})
             continue
 
-        print(f"[LOOP] Executing verifier for {tid}: {task['title']}")
-        t0 = time.perf_counter()
-        ok = False
-        err_msg = ""
-        attempts = 0
-        for attempt in range(1, args.max_retries + 2):
-            attempts = attempt
-            ok, err_msg = verify_command(task["verify_cmd"], with_syzygy=args.with_syzygy)
-            if ok:
-                break
-            if attempt <= args.max_retries:
-                print(f"[LOOP] Attempt {attempt} failed for {tid}; retrying...", file=sys.stderr)
-        dur = time.perf_counter() - t0
+        vcmd = task["verify_cmd"]
+        if args.task is None and vcmd in cmd_cache:
+            t0 = time.perf_counter()
+            ok, err_msg = cmd_cache[vcmd]
+            attempts = 1
+            dur = time.perf_counter() - t0
+            print(f"[LOOP] Cached result for {tid} ({vcmd}: {'PASS' if ok else 'FAIL'})")
+        else:
+            print(f"[LOOP] Executing verifier for {tid}: {task['title']}")
+            t0 = time.perf_counter()
+            ok = False
+            err_msg = ""
+            attempts = 0
+            for attempt in range(1, args.max_retries + 2):
+                attempts = attempt
+                ok, err_msg = verify_command(vcmd, with_syzygy=args.with_syzygy)
+                if ok:
+                    break
+                if attempt <= args.max_retries:
+                    print(f"[LOOP] Attempt {attempt} failed for {tid}; retrying...", file=sys.stderr)
+            dur = time.perf_counter() - t0
+            if args.task is None:
+                cmd_cache[vcmd] = (ok, err_msg)
 
         now_iso = datetime.now(timezone.utc).isoformat()
         if ok:
