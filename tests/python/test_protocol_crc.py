@@ -99,3 +99,183 @@ def test_fr11_fr20_fr23_ble_device_mock_gatt_and_control_crc() -> None:
     assert bridge.config_hash(cfg) == ble_dev.device_info(cfg)["config_hash"]
     with pytest.raises(ValueError, match="state bytes"):
         decode_state_packet(b"short")
+
+
+def _build_fake_bleak_env(
+    frames: list[dict],
+    drop_every: int = 0,
+    disconnect_after: int | None = None,
+    hang_for_abort: bool = False,
+) -> tuple[type, list[int]]:
+    """Build a fake BleakClient class mimicking bleak GATT notifications and callbacks."""
+    import asyncio
+    from qcrt.protocol import (
+        BLE_CHAR_DUMP_UUID,
+        BLE_CHAR_FRAME_UUID,
+        BLE_CHAR_STATE_UUID,
+        BLE_OP_REQUEST_DUMP,
+        BLE_OP_START,
+        crc16_ccitt,
+    )
+    import struct
+
+    written_ops: list[int] = []
+
+    def _make_state_pkt(fsm_state: int) -> bytes:
+        hdr = struct.pack("<BBIIIfHH", 1, fsm_state, 12, 0x12345678, 1000, 50.0, 0, 0)
+        return hdr + struct.pack("<H", crc16_ccitt(hdr))
+
+    class FakeBleakClient:
+        def __init__(self, address: str, timeout: float = 15.0, disconnected_callback: object = None) -> None:
+            self.address = address
+            self.cb_map: dict[str, object] = {}
+            self.disconnected_cb = disconnected_callback
+
+        async def __aenter__(self) -> "FakeBleakClient":
+            return self
+
+        async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None:
+            return None
+
+        async def start_notify(self, uuid: str, cb: object) -> None:
+            self.cb_map[uuid] = cb
+
+        async def write_gatt_char(self, uuid: str, data: bytes, response: bool = True) -> None:
+            op = data[1]
+            written_ops.append(op)
+            if op == BLE_OP_START:
+                on_st = self.cb_map[BLE_CHAR_STATE_UUID]
+                on_fr = self.cb_map[BLE_CHAR_FRAME_UUID]
+                assert callable(on_st) and callable(on_fr)
+                if hang_for_abort:
+                    on_st(None, bytearray(_make_state_pkt(2)))
+                    return
+                on_st(None, bytearray(_make_state_pkt(5)))
+                for idx, f in enumerate(frames):
+                    if disconnect_after is not None and idx == disconnect_after:
+                        if callable(self.disconnected_cb):
+                            self.disconnected_cb(self)
+                        return
+                    if drop_every > 0 and idx % drop_every == 1:
+                        continue
+                    on_fr(None, bytearray(encode_frame_packet(f, trial_id=12)))
+                on_st(None, bytearray(_make_state_pkt(7)))
+            elif op == BLE_OP_REQUEST_DUMP:
+                on_dump = self.cb_map[BLE_CHAR_DUMP_UUID]
+                assert callable(on_dump)
+                for ch in encode_dump_chunks(12, frames):
+                    on_dump(None, bytearray(ch))
+
+    return FakeBleakClient, written_ops
+
+
+def test_u06_ble_streaming_normal_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    """U-06: BleDevice streams state and frames live with zero dump fallback on lossless run."""
+    import asyncio
+    from qcrt.device import BleakGattTransport
+
+    cfg = QcrtConfig()
+    sim = simulate_trial(SimScenario(true_tau_s=1.5, seed=601), cfg)
+    FakeClient, ops = _build_fake_bleak_env(sim["frames"], drop_every=0)
+
+    import types
+    fake_bleak = types.ModuleType("bleak")
+    setattr(fake_bleak, "BleakClient", FakeClient)
+    monkeypatch.setitem(sys.modules, "bleak", fake_bleak)
+
+    states: list[str] = []
+    live_frames: list[dict] = []
+
+    async def on_state(s: dict) -> None:
+        states.append(str(s["state"]))
+
+    async def on_frame(f: dict) -> None:
+        live_frames.append(f)
+
+    dev = BleDevice("AA:BB:CC:DD:EE:01", transport=BleakGattTransport())
+    res = asyncio.run(
+        dev.stream_trial(12, cfg, on_state=on_state, on_frame=on_frame)
+    )
+    assert len(live_frames) == len(sim["frames"])
+    assert "recording" in states
+    assert res["dropped_frames_recovered"] == 0
+    assert res["crc_verified"] is True
+    assert 0x04 not in ops  # no BLE_OP_REQUEST_DUMP needed
+
+
+def test_u06_ble_streaming_dropped_notifications_recovers_dump(monkeypatch: pytest.MonkeyPatch) -> None:
+    """U-06: Dropped BLE notifications still stream live frames then recover gaps from dump."""
+    import asyncio
+    from qcrt.device import BleakGattTransport
+
+    cfg = QcrtConfig()
+    sim = simulate_trial(SimScenario(true_tau_s=1.6, seed=602), cfg)
+    FakeClient, ops = _build_fake_bleak_env(sim["frames"], drop_every=15)
+
+    import types
+    fake_bleak = types.ModuleType("bleak")
+    setattr(fake_bleak, "BleakClient", FakeClient)
+    monkeypatch.setitem(sys.modules, "bleak", fake_bleak)
+
+    live_frames: list[dict] = []
+
+    async def on_frame(f: dict) -> None:
+        live_frames.append(f)
+
+    dev = BleDevice("AA:BB:CC:DD:EE:02", transport=BleakGattTransport())
+    res = asyncio.run(dev.stream_trial(12, cfg, on_frame=on_frame))
+    assert len(live_frames) < len(sim["frames"])
+    assert res["dropped_frames_recovered"] > 0
+    assert len(res["frames"]) == len(sim["frames"])
+    assert 0x04 in ops  # BLE_OP_REQUEST_DUMP issued
+
+
+def test_u06_ble_streaming_mid_trial_disconnect(monkeypatch: pytest.MonkeyPatch) -> None:
+    """U-06: Mid-trial GATT disconnect raises DeviceDisconnectedError and marks device disconnected."""
+    import asyncio
+    from qcrt.device import BleakGattTransport, DeviceDisconnectedError
+
+    cfg = QcrtConfig()
+    sim = simulate_trial(SimScenario(true_tau_s=1.5, seed=603), cfg)
+    FakeClient, _ = _build_fake_bleak_env(sim["frames"], disconnect_after=12)
+
+    import types
+    fake_bleak = types.ModuleType("bleak")
+    setattr(fake_bleak, "BleakClient", FakeClient)
+    monkeypatch.setitem(sys.modules, "bleak", fake_bleak)
+
+    dev = BleDevice("AA:BB:CC:DD:EE:03", transport=BleakGattTransport())
+    with pytest.raises(DeviceDisconnectedError):
+        asyncio.run(dev.stream_trial(12, cfg))
+    assert dev.connected is False
+
+
+def test_u06_ble_streaming_abort_sends_op_abort(monkeypatch: pytest.MonkeyPatch) -> None:
+    """U-06: Aborting active BleDevice trial writes BLE_OP_ABORT and cancels cleanly."""
+    import asyncio
+    from qcrt.device import BleakGattTransport
+
+    cfg = QcrtConfig()
+    sim = simulate_trial(SimScenario(true_tau_s=1.5, seed=604), cfg)
+    FakeClient, ops = _build_fake_bleak_env(sim["frames"], hang_for_abort=True)
+
+    import types
+    fake_bleak = types.ModuleType("bleak")
+    setattr(fake_bleak, "BleakClient", FakeClient)
+    monkeypatch.setitem(sys.modules, "bleak", fake_bleak)
+
+    async def _run_and_abort() -> None:
+        dev = BleDevice("AA:BB:CC:DD:EE:04", transport=BleakGattTransport())
+        abort_evt = asyncio.Event()
+
+        async def _trigger() -> None:
+            await asyncio.sleep(0.01)
+            abort_evt.set()
+
+        t = asyncio.create_task(_trigger())
+        with pytest.raises(asyncio.CancelledError):
+            await dev.stream_trial(12, cfg, abort_event=abort_evt)
+        await t
+
+    asyncio.run(_run_and_abort())
+    assert 0x02 in ops  # BLE_OP_ABORT written to control char

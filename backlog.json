@@ -138,6 +138,7 @@
       "id": "U-05",
       "release": "R3",
       "status": "done",
+      "commit": "d8d55bd",
       "title": "Backend hardware-first API: BLE default, --demo simulator gate, /device/scan, /trials/start, /trials/{id}/abort, WS events, OpenAPI",
       "fr_nfr": ["FR-20", "FR-22"],
       "depends_on": ["U-04"],
@@ -146,7 +147,7 @@
     {
       "id": "U-06",
       "release": "R3",
-      "status": "ready",
+      "status": "done",
       "title": "BleDevice live streaming frames, abort, disconnect, and dump recovery with 4 mock-GATT tests",
       "fr_nfr": ["FR-20", "FR-23"],
       "depends_on": ["U-05"],

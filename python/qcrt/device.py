@@ -52,6 +52,7 @@ from .protocol import (
     BLE_CHAR_FRAME_UUID,
     BLE_CHAR_RESULT_UUID,
     BLE_CHAR_STATE_UUID,
+    BLE_OP_ABORT,
     BLE_OP_REQUEST_DUMP,
     BLE_OP_SET_CONFIG,
     BLE_OP_START,
@@ -255,8 +256,151 @@ class BleGattTransport(ABC):
         raise NotImplementedError
 
 
+_FSM_STATE_NAMES = {
+    0: "ready",
+    1: "resting",
+    2: "pressing",
+    3: "holding",
+    4: "releasing",
+    5: "recording",
+    6: "analysing",
+    7: "result",
+}
+
+
 class BleakGattTransport(BleGattTransport):
     """Real `bleak` GATT client (optional dependency `pip install qcrt[ble]`, verified at M3)."""
+
+    async def stream_trial(
+        self,
+        address: str,
+        trial_id: int,
+        cfg: QcrtConfig,
+        on_state: Optional[Callable[[Dict[str, Any]], Awaitable[None]]] = None,
+        on_frame: Optional[Callable[[Dict[str, Any]], Awaitable[None]]] = None,
+        abort_event: Optional[asyncio.Event] = None,
+    ) -> Dict[str, Any]:
+        try:
+            from bleak import BleakClient  # type: ignore
+        except ImportError as exc:
+            raise BluetoothUnavailableError(
+                "BLE hardware mode requires `bleak` (`pip install -e ./python[ble]`) and a powered MYOSA hardware kit."
+            ) from exc
+
+        state_packets: List[bytes] = []
+        frame_packets: List[bytes] = []
+        dump_chunks: List[bytes] = []
+        result_packets: List[bytes] = []
+        done_evt = asyncio.Event()
+        disconnected_evt = asyncio.Event()
+        pending_tasks: List[asyncio.Task[Any]] = []
+        loop = asyncio.get_running_loop()
+
+        def _spawn_cb(coro: Awaitable[None]) -> None:
+            pending_tasks.append(loop.create_task(coro))  # type: ignore[arg-type]
+
+        def on_disconnect(_client: Any) -> None:
+            disconnected_evt.set()
+
+        async with BleakClient(address, timeout=15.0, disconnected_callback=on_disconnect) as client:
+            def on_state_notify(_char: Any, data: bytearray) -> None:
+                b = bytes(data)
+                state_packets.append(b)
+                try:
+                    st = decode_state_packet(b)
+                    state_name = _FSM_STATE_NAMES.get(int(st["state"]), "running")
+                    if on_state is not None:
+                        _spawn_cb(on_state({"state": state_name, "raw_state": st}))
+                    if int(st["state"]) == 7:  # FsmState::RESULT
+                        done_evt.set()
+                except Exception:
+                    pass
+
+            def on_frame_notify(_char: Any, data: bytearray) -> None:
+                b = bytes(data)
+                frame_packets.append(b)
+                if on_frame is not None:
+                    try:
+                        _, dec = decode_frame_packet(b)
+                        _spawn_cb(on_frame(dec))
+                    except Exception:
+                        pass
+
+            def on_result_notify(_char: Any, data: bytearray) -> None:
+                result_packets.append(bytes(data))
+                done_evt.set()
+
+            await client.start_notify(BLE_CHAR_STATE_UUID, on_state_notify)
+            await client.start_notify(BLE_CHAR_FRAME_UUID, on_frame_notify)
+            await client.start_notify(BLE_CHAR_DUMP_UUID, lambda _c, d: dump_chunks.append(bytes(d)))
+            await client.start_notify(BLE_CHAR_RESULT_UUID, on_result_notify)
+
+            await client.write_gatt_char(
+                BLE_CHAR_CONTROL_UUID, encode_control_packet(BLE_OP_SET_CONFIG, trial_id, cfg), response=True
+            )
+            await client.write_gatt_char(
+                BLE_CHAR_CONTROL_UUID, encode_control_packet(BLE_OP_START, trial_id, cfg), response=True
+            )
+
+            wait_timeout = cfg.hold_duration_s + cfg.record_duration_s + 25.0
+            waiters = [
+                loop.create_task(done_evt.wait()),
+                loop.create_task(disconnected_evt.wait()),
+            ]
+            abort_waiter: Optional[asyncio.Task[Any]] = None
+            if abort_event is not None:
+                abort_waiter = loop.create_task(abort_event.wait())
+                waiters.append(abort_waiter)
+
+            try:
+                _, pending = await asyncio.wait(
+                    waiters,
+                    timeout=wait_timeout,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+            finally:
+                for w in waiters:
+                    if not w.done():
+                        w.cancel()
+
+            if abort_event is not None and abort_event.is_set():
+                try:
+                    await client.write_gatt_char(
+                        BLE_CHAR_CONTROL_UUID, encode_control_packet(BLE_OP_ABORT, trial_id, cfg), response=True
+                    )
+                except Exception:
+                    pass
+                if pending_tasks:
+                    await asyncio.gather(*pending_tasks, return_exceptions=True)
+                raise asyncio.CancelledError("Measurement aborted by user")
+
+            if disconnected_evt.is_set():
+                raise DeviceDisconnectedError("Bluetooth connection lost during measurement")
+
+            if not done_evt.is_set():
+                raise TimeoutError("Timed out waiting for measurement completion")
+
+            decoded_seqs = [decode_frame_packet(p)[1]["seq_no"] for p in frame_packets]
+            if detect_sequence_gaps(decoded_seqs):
+                await client.write_gatt_char(
+                    BLE_CHAR_CONTROL_UUID, encode_control_packet(BLE_OP_REQUEST_DUMP, trial_id, cfg), response=True
+                )
+                prev_len = len(dump_chunks)
+                for _ in range(15):
+                    await asyncio.sleep(0.05)
+                    if len(dump_chunks) > 0 and len(dump_chunks) == prev_len:
+                        break
+                    prev_len = len(dump_chunks)
+
+        if pending_tasks:
+            await asyncio.gather(*pending_tasks, return_exceptions=True)
+
+        return {
+            "frame_packets": frame_packets,
+            "dump_chunks": dump_chunks,
+            "state_packets": state_packets,
+            "result_packets": result_packets,
+        }
 
     def execute_trial(
         self,
@@ -264,65 +408,7 @@ class BleakGattTransport(BleGattTransport):
         trial_id: int,
         cfg: QcrtConfig,
     ) -> Dict[str, Any]:
-        import asyncio
-
-        try:
-            from bleak import BleakClient  # type: ignore
-        except ImportError as exc:
-            raise RuntimeError(
-                "BLE hardware mode requires `bleak` (`pip install -e ./python[ble]`) and a powered MYOSA hardware kit."
-            ) from exc
-
-        async def _run() -> Dict[str, Any]:
-            state_packets: List[bytes] = []
-            frame_packets: List[bytes] = []
-            dump_chunks: List[bytes] = []
-            result_packets: List[bytes] = []
-            done_evt = asyncio.Event()
-
-            async with BleakClient(address, timeout=15.0) as client:
-                def on_state(_char: Any, data: bytearray) -> None:
-                    b = bytes(data)
-                    state_packets.append(b)
-                    try:
-                        st = decode_state_packet(b)
-                        if st["state"] == 7:  # FsmState::RESULT
-                            done_evt.set()
-                    except Exception:
-                        pass
-
-                def on_result(_char: Any, data: bytearray) -> None:
-                    result_packets.append(bytes(data))
-                    done_evt.set()
-
-                await client.start_notify(BLE_CHAR_STATE_UUID, on_state)
-                await client.start_notify(BLE_CHAR_FRAME_UUID, lambda _c, d: frame_packets.append(bytes(d)))
-                await client.start_notify(BLE_CHAR_DUMP_UUID, lambda _c, d: dump_chunks.append(bytes(d)))
-                await client.start_notify(BLE_CHAR_RESULT_UUID, on_result)
-
-                await client.write_gatt_char(
-                    BLE_CHAR_CONTROL_UUID, encode_control_packet(BLE_OP_SET_CONFIG, trial_id, cfg), response=True
-                )
-                await client.write_gatt_char(
-                    BLE_CHAR_CONTROL_UUID, encode_control_packet(BLE_OP_START, trial_id, cfg), response=True
-                )
-                await asyncio.wait_for(done_evt.wait(), timeout=cfg.hold_duration_s + cfg.record_duration_s + 25.0)
-
-                decoded_seqs = [decode_frame_packet(p)[1]["seq_no"] for p in frame_packets]
-                if detect_sequence_gaps(decoded_seqs):
-                    await client.write_gatt_char(
-                        BLE_CHAR_CONTROL_UUID, encode_control_packet(BLE_OP_REQUEST_DUMP, trial_id, cfg), response=True
-                    )
-                    await asyncio.sleep(1.5)
-
-            return {
-                "frame_packets": frame_packets,
-                "dump_chunks": dump_chunks,
-                "state_packets": state_packets,
-                "result_packets": result_packets,
-            }
-
-        return asyncio.run(_run())
+        return asyncio.run(self.stream_trial(address, trial_id, cfg))
 
 
 def infer_windows_from_frames(frames: List[Dict[str, Any]], cfg: QcrtConfig) -> Dict[str, Any]:
@@ -460,19 +546,23 @@ class BleDevice(DeviceInterface):
         if not self.connected or not self.address:
             raise DeviceDisconnectedError("No Bluetooth sensor connected")
         stream_fn = getattr(self.transport, "stream_trial", None)
-        if callable(stream_fn):
-            raw = await stream_fn(
-                self.address,
-                trial_id,
-                cfg,
-                on_state=on_state,
-                on_frame=on_frame,
-                abort_event=abort_event,
-            )
-        else:
-            if on_state is not None:
-                await on_state({"state": "recording"})
-            raw = await asyncio.to_thread(self.transport.execute_trial, self.address, trial_id, cfg)
+        try:
+            if callable(stream_fn):
+                raw = await stream_fn(
+                    self.address,
+                    trial_id,
+                    cfg,
+                    on_state=on_state,
+                    on_frame=on_frame,
+                    abort_event=abort_event,
+                )
+            else:
+                if on_state is not None:
+                    await on_state({"state": "recording"})
+                raw = await asyncio.to_thread(self.transport.execute_trial, self.address, trial_id, cfg)
+        except DeviceDisconnectedError:
+            self.disconnect()
+            raise
         if on_state is not None:
             await on_state({"state": "analysing"})
         return self._finalize_raw_trial(trial_id, cfg, raw)
