@@ -93,6 +93,123 @@
       "fr_nfr": ["FR-33"],
       "depends_on": ["H-01", "T-06"],
       "verify_cmd": "human_gate"
+    },
+    {
+      "id": "U-01",
+      "release": "R3",
+      "status": "done",
+      "title": "Copy lint: add test_ui_copy.py and scrub developer/competition tokens from frontend/",
+      "fr_nfr": ["FR-25"],
+      "depends_on": ["T-07"],
+      "verify_cmd": "ui_verify"
+    },
+    {
+      "id": "U-02",
+      "release": "R3",
+      "status": "ready",
+      "title": "Restructure frontend into ES module architecture (css/app.css, js/{api,state,strings}.js, views/)",
+      "fr_nfr": ["FR-25"],
+      "depends_on": ["U-01"],
+      "verify_cmd": "ui_verify"
+    },
+    {
+      "id": "U-03",
+      "release": "R3",
+      "status": "ready",
+      "title": "Design tokens + base clinical components in css/app.css and docs/UI.md",
+      "fr_nfr": ["FR-25"],
+      "depends_on": ["U-02"],
+      "verify_cmd": "ui_verify"
+    },
+    {
+      "id": "U-04",
+      "release": "R3",
+      "status": "ready",
+      "title": "Navigation Measure, Records, Device, Help only; remove Analysis, Calibration, How It Works",
+      "fr_nfr": ["FR-25"],
+      "depends_on": ["U-03"],
+      "verify_cmd": "ui_verify"
+    },
+    {
+      "id": "U-05",
+      "release": "R3",
+      "status": "ready",
+      "title": "Backend hardware-first API: BLE default, --demo simulator gate, /device/scan, /trials/start, /trials/{id}/abort, WS events, OpenAPI",
+      "fr_nfr": ["FR-20", "FR-22"],
+      "depends_on": ["U-04"],
+      "verify_cmd": "ui_verify"
+    },
+    {
+      "id": "U-06",
+      "release": "R3",
+      "status": "ready",
+      "title": "BleDevice live streaming frames, abort, disconnect, and dump recovery with 4 mock-GATT tests",
+      "fr_nfr": ["FR-20", "FR-23"],
+      "depends_on": ["U-05"],
+      "verify_cmd": "ui_verify"
+    },
+    {
+      "id": "U-07",
+      "release": "R3",
+      "status": "ready",
+      "title": "Remove /tools/bench and /tools/calibrate from normal app; add --service calibration screen under Device",
+      "fr_nfr": ["FR-32", "FR-33"],
+      "depends_on": ["U-06"],
+      "verify_cmd": "ui_verify"
+    },
+    {
+      "id": "U-08",
+      "release": "R3",
+      "status": "ready",
+      "title": "Measure screen with all 10 states, green target gauge, live chart, Result card, Details disclosure, and plain gate messages",
+      "fr_nfr": ["FR-08", "FR-25"],
+      "depends_on": ["U-07"],
+      "verify_cmd": "ui_verify"
+    },
+    {
+      "id": "U-09",
+      "release": "R3",
+      "status": "ready",
+      "title": "Subject panel: validated Subject ID, hand, finger, note, consent confirmation; remove hardcoded IDs",
+      "fr_nfr": ["FR-24", "NFR-09"],
+      "depends_on": ["U-08"],
+      "verify_cmd": "ui_verify"
+    },
+    {
+      "id": "U-10",
+      "release": "R3",
+      "status": "ready",
+      "title": "Records view: Time, Subject, Hand/Finger, Refill time, Range, Quality; filters, detail drawer, CSV & Advanced Parquet export",
+      "fr_nfr": ["FR-21", "FR-24"],
+      "depends_on": ["U-09"],
+      "verify_cmd": "ui_verify"
+    },
+    {
+      "id": "U-11",
+      "release": "R3",
+      "status": "ready",
+      "title": "Device view: BLE scan, select, connect/disconnect, status chip, firmware version, last seen, slim connection footer",
+      "fr_nfr": ["FR-20"],
+      "depends_on": ["U-10"],
+      "verify_cmd": "ui_verify"
+    },
+    {
+      "id": "U-12",
+      "release": "R3",
+      "status": "ready",
+      "title": "Plain-language errors, empty states, friendly HTTP/WS error mapping, and automatic BLE reconnect loop",
+      "fr_nfr": ["FR-20"],
+      "depends_on": ["U-11"],
+      "verify_cmd": "ui_verify"
+    },
+    {
+      "id": "U-13",
+      "release": "R3",
+      "status": "ready",
+      "title": "Hardware-first README, USER_GUIDE.md, DEPLOYMENT.md, CHANGELOG, and scripts/ui_screenshots.py (1280x800 & 768x1024)",
+      "fr_nfr": ["FR-42"],
+      "depends_on": ["U-12"],
+      "verify_cmd": "ui_verify"
     }
   ]
 }

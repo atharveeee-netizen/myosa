@@ -14,7 +14,7 @@ class HealthResponse(BaseModel):
 
 
 class DeviceConnectRequest(BaseModel):
-    mode: Literal["simulated", "file_replay", "ble"]
+    mode: Literal["simulated", "demo", "file_replay", "ble"]
     address_or_path: Optional[str] = None
     seed: int = 42
 
@@ -46,7 +46,7 @@ class DeviceInfoResponse(BaseModel):
 
 class CreateSessionRequest(BaseModel):
     subject_code: str = Field(..., pattern=r"^[A-Za-z0-9_-]{1,32}$")
-    source_type: Literal["simulated", "bench", "ble"]
+    source_type: Literal["simulated", "demo", "bench", "ble"]
     consent_verified: bool = False
     mst_tone: Optional[int] = Field(default=None, ge=1, le=10)
     notes: Optional[str] = Field(default=None, max_length=256)

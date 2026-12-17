@@ -90,7 +90,7 @@ def create_app(
 
     @app.post("/api/v1/device/connect", response_model=DeviceInfoResponse)
     def connect_device(req: DeviceConnectRequest) -> DeviceInfoResponse:
-        if req.mode == "simulated":
+        if req.mode in ("simulated", "demo"):
             state.device = SimulatedDevice(seed=req.seed)
         elif req.mode == "file_replay":
             if not req.address_or_path:
@@ -124,9 +124,10 @@ def create_app(
 
     @app.post("/api/v1/sessions", response_model=SessionSummary, status_code=201)
     def create_session(req: CreateSessionRequest) -> SessionSummary:
+        src = "simulated" if req.source_type == "demo" else req.source_type
         sess = state.storage.create_session(
             subject_code=req.subject_code,
-            source_type=req.source_type,
+            source_type=src,
             consent_verified=req.consent_verified,
             mst_tone=req.mst_tone,
             notes=req.notes,
