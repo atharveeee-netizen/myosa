@@ -115,6 +115,8 @@ void test_fr01_to_fr09_nominal_and_gates() {
         assert(std::fabs(res.t90_optical_s - 1.8f * LN10_VAL) < 0.25f);
         assert(res.fit_ci_low_s > 0.0f && res.fit_ci_high_s >= res.fit_ci_low_s);
         assert(res.config_hash == qcrt::compute_config_hash(cfg));
+    assert(std::strcmp(qcrt::ALGO_VERSION, "1.0.0") == 0);
+    assert(std::strcmp(res.algo_version, qcrt::ALGO_VERSION) == 0);
     }
 
     // 2. Gate G1 fail: loose press (1.5 N) and preload violation

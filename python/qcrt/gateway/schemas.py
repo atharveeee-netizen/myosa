@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
+from ..constants import ALGO_VERSION
+
 
 class HealthResponse(BaseModel):
     status: str
@@ -57,6 +59,7 @@ class DeviceInfoResponse(BaseModel):
     mode: str
     firmware_version: str
     protocol_version: int
+    algo_version: str = ALGO_VERSION
     config_hash: str
     mandatory_disclaimer: str
     connected: bool = False
@@ -151,6 +154,7 @@ class TrialResultResponse(BaseModel):
     missed_samples: int
     channels: Dict[str, ChannelMetricsModel]
     config_hash: str
+    algo_version: str = ALGO_VERSION
     firmware_version: str
     protocol_version: int
     crc_verified: bool

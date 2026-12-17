@@ -227,7 +227,7 @@
     {
       "id": "H-01",
       "release": "R4",
-      "status": "ready",
+      "status": "done",
       "title": "Algorithm freeze: add ALGO_VERSION to C++ core, result, config_hash, exports, API, and docs/ALGORITHM_FREEZE.md",
       "fr_nfr": ["FR-12", "FR-22", "FR-24", "FR-31"],
       "depends_on": ["U-13"],

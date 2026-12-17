@@ -9,7 +9,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
-from .constants import FIRMWARE_VERSION, MANDATORY_DISCLAIMER, PROTOCOL_VERSION, QcrtConfig
+from .constants import ALGO_VERSION, FIRMWARE_VERSION, MANDATORY_DISCLAIMER, PROTOCOL_VERSION, QcrtConfig
 
 
 class BluetoothUnavailableError(RuntimeError):
@@ -103,6 +103,7 @@ class SimulatedDevice(DeviceInterface):
             "mode": self.mode,
             "firmware_version": FIRMWARE_VERSION,
             "protocol_version": PROTOCOL_VERSION,
+            "algo_version": ALGO_VERSION,
             "config_hash": self.bridge.config_hash(cfg),
             "mandatory_disclaimer": MANDATORY_DISCLAIMER,
             "connected": self.connected,
@@ -216,6 +217,7 @@ class FileReplayDevice(DeviceInterface):
             "mode": self.mode,
             "firmware_version": FIRMWARE_VERSION,
             "protocol_version": PROTOCOL_VERSION,
+            "algo_version": ALGO_VERSION,
             "config_hash": self.bridge.config_hash(cfg),
             "mandatory_disclaimer": MANDATORY_DISCLAIMER,
             "connected": True,
@@ -473,6 +475,7 @@ class BleDevice(DeviceInterface):
             "mode": self.mode,
             "firmware_version": FIRMWARE_VERSION if self.connected else "unavailable",
             "protocol_version": PROTOCOL_VERSION,
+            "algo_version": ALGO_VERSION,
             "config_hash": self.bridge.config_hash(cfg),
             "mandatory_disclaimer": MANDATORY_DISCLAIMER,
             "connected": self.connected,

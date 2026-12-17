@@ -10,7 +10,7 @@ from typing import Any, Dict, List
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from .constants import CHANNELS, MANDATORY_DISCLAIMER
+from .constants import ALGO_VERSION, CHANNELS, MANDATORY_DISCLAIMER
 from .storage import QcrtStorage
 
 
@@ -53,6 +53,7 @@ def export_session_dataset(
             "ci_method": t["ci_method"],
             "ci_label": t["ci_label"],
             "config_hash": t["config_hash"],
+            "algo_version": t.get("algo_version", ALGO_VERSION),
             "firmware_version": t["firmware_version"],
             "protocol_version": int(t["protocol_version"]),
             "mandatory_disclaimer": MANDATORY_DISCLAIMER,

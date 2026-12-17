@@ -10,6 +10,7 @@ inline constexpr const char* MANDATORY_DISCLAIMER =
 
 inline constexpr uint8_t PROTOCOL_VERSION = 1;
 inline constexpr const char* FIRMWARE_VERSION = "0.1.0-r0";
+inline constexpr const char* ALGO_VERSION = "1.0.0";
 
 inline constexpr size_t NUM_CHANNELS = 4;
 #ifdef QCRT_TARGET_ESP32
@@ -110,6 +111,7 @@ struct ChannelFitResult {
 struct TrialResult {
     uint32_t trial_id = 0;
     uint32_t config_hash = 0;
+    char algo_version[16] = "1.0.0";
     bool passed = false;
     bool has_headline = false;
     uint16_t failed_gate_mask = GATE_NONE;

@@ -341,7 +341,7 @@ components:
           type: string
     DeviceInfoResponse:
       type: object
-      required: [mode, firmware_version, protocol_version, config_hash, mandatory_disclaimer]
+      required: [mode, firmware_version, protocol_version, algo_version, config_hash, mandatory_disclaimer]
       properties:
         mode:
           type: string
@@ -349,6 +349,8 @@ components:
           type: string
         protocol_version:
           type: integer
+        algo_version:
+          type: string
         config_hash:
           type: string
         mandatory_disclaimer:
@@ -557,6 +559,7 @@ components:
         - ci_label
         - channels
         - config_hash
+        - algo_version
         - firmware_version
         - protocol_version
         - crc_verified
@@ -599,6 +602,8 @@ components:
           additionalProperties:
             $ref: "#/components/schemas/ChannelMetrics"
         config_hash:
+          type: string
+        algo_version:
           type: string
         firmware_version:
           type: string

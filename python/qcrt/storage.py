@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from .constants import CHANNELS, MANDATORY_DISCLAIMER
+from .constants import ALGO_VERSION, CHANNELS, MANDATORY_DISCLAIMER
 
 
 class QcrtStorage:
@@ -52,6 +52,7 @@ class QcrtStorage:
                 missed_samples INTEGER NOT NULL,
                 config_hash TEXT NOT NULL,
                 config_json TEXT NOT NULL,
+                algo_version TEXT NOT NULL DEFAULT '1.0.0',
                 firmware_version TEXT NOT NULL,
                 protocol_version INTEGER NOT NULL,
                 crc_verified INTEGER NOT NULL,
@@ -100,6 +101,11 @@ class QcrtStorage:
             self._conn.execute("ALTER TABLE sessions ADD COLUMN hand TEXT")
         if "finger" not in existing_cols:
             self._conn.execute("ALTER TABLE sessions ADD COLUMN finger TEXT")
+        trial_cols = {
+            r[1] for r in self._conn.execute("PRAGMA table_info(trials)").fetchall()
+        }
+        if "algo_version" not in trial_cols:
+            self._conn.execute("ALTER TABLE trials ADD COLUMN algo_version TEXT NOT NULL DEFAULT '1.0.0'")
         self._conn.commit()
 
     def close(self) -> None:
@@ -164,9 +170,9 @@ class QcrtStorage:
             INSERT INTO trials (
                 session_id, passed, failed_gate_mask, primary_failed_gate, primary_channel,
                 t90_optical_s, fit_ci_low_s, fit_ci_high_s, ci_method, ci_label, t0_s,
-                missed_samples, config_hash, config_json, firmware_version, protocol_version,
+                missed_samples, config_hash, config_json, algo_version, firmware_version, protocol_version,
                 crc_verified, dropped_frames_recovered, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 session_id,
@@ -183,6 +189,7 @@ class QcrtStorage:
                 int(result["missed_samples"]),
                 result["config_hash"],
                 json.dumps(config_snapshot),
+                result.get("algo_version", ALGO_VERSION),
                 result["firmware_version"],
                 int(result["protocol_version"]),
                 1 if result.get("crc_verified", True) else 0,
@@ -289,6 +296,7 @@ class QcrtStorage:
             "missed_samples": int(t["missed_samples"]),
             "channels": channels,
             "config_hash": t["config_hash"],
+            "algo_version": t["algo_version"],
             "firmware_version": t["firmware_version"],
             "protocol_version": int(t["protocol_version"]),
             "crc_verified": bool(t["crc_verified"]),

@@ -49,6 +49,12 @@ void evaluate_trial(
     std::memset(&out_result, 0, sizeof(TrialResult));
     out_result.trial_id = trial_id;
     out_result.config_hash = compute_config_hash(cfg);
+    const size_t algo_len = std::strlen(ALGO_VERSION);
+    const size_t copy_len = (algo_len < sizeof(out_result.algo_version) - 1)
+        ? algo_len
+        : (sizeof(out_result.algo_version) - 1);
+    std::memcpy(out_result.algo_version, ALGO_VERSION, copy_len);
+    out_result.algo_version[copy_len] = '\0';
     out_result.ci_method = cfg.ci_method;
     out_result.primary_channel = ChannelId::NONE;
     out_result.sample_count = static_cast<uint32_t>(frame_count);

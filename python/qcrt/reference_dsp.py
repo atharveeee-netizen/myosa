@@ -8,7 +8,7 @@ from typing import Any, Dict, List
 import numpy as np
 from scipy.optimize import least_squares
 
-from .constants import CHANNELS, FLAG_LED_ON, LN10, MANDATORY_DISCLAIMER, QcrtConfig
+from .constants import ALGO_VERSION, CHANNELS, FLAG_LED_ON, LN10, MANDATORY_DISCLAIMER, QcrtConfig
 
 
 def normalize_recovery_ref(intensity: np.ndarray, i_base: float, i_rel: float) -> np.ndarray:
@@ -168,6 +168,7 @@ def evaluate_trial_reference(
         }
 
     return {
+        "algo_version": ALGO_VERSION,
         "primary_channel": best_ch,
         "t0_s": t0_refined_s,
         "channels": channels_out,

@@ -79,6 +79,7 @@ typedef struct {
 typedef struct {
     uint32_t trial_id;
     uint32_t config_hash;
+    char algo_version[16];
     uint8_t passed;
     uint8_t has_headline;
     uint16_t failed_gate_mask;
@@ -112,6 +113,7 @@ typedef struct {
 } qcrt_c_windows_t;
 
 QCRT_API const char* qcrt_mandatory_disclaimer(void);
+QCRT_API const char* qcrt_algo_version(void);
 QCRT_API void qcrt_default_config(qcrt_c_config_t* out_cfg);
 QCRT_API uint32_t qcrt_config_hash(const qcrt_c_config_t* cfg);
 QCRT_API int qcrt_evaluate_trial(

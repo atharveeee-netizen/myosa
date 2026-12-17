@@ -20,6 +20,7 @@ inline void fnv1a_val(uint32_t& h, const T& v) {
 
 uint32_t compute_config_hash(const Config& cfg) {
     uint32_t h = 2166136261u;
+    fnv1a_bytes(h, ALGO_VERSION, std::strlen(ALGO_VERSION));
     fnv1a_val(h, cfg.piston_area_cm2);
     fnv1a_val(h, cfg.indenter_area_cm2);
     fnv1a_val(h, cfg.force_min_n);

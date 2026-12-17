@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from .constants import (
+    ALGO_VERSION,
     CHANNELS,
     CI_METHOD_TO_INT,
     GATE_NAMES,
@@ -87,6 +88,7 @@ class _CTrialResult(ctypes.Structure):
     _fields_ = [
         ("trial_id", ctypes.c_uint32),
         ("config_hash", ctypes.c_uint32),
+        ("algo_version", ctypes.c_char * 16),
         ("passed", ctypes.c_uint8),
         ("has_headline", ctypes.c_uint8),
         ("failed_gate_mask", ctypes.c_uint16),
@@ -150,6 +152,7 @@ class CppCoreBridge:
 
     def _configure_signatures(self) -> None:
         self._lib.qcrt_mandatory_disclaimer.restype = ctypes.c_char_p
+        self._lib.qcrt_algo_version.restype = ctypes.c_char_p
         self._lib.qcrt_default_config.argtypes = [ctypes.POINTER(_CConfig)]
         self._lib.qcrt_config_hash.argtypes = [ctypes.POINTER(_CConfig)]
         self._lib.qcrt_config_hash.restype = ctypes.c_uint32
@@ -181,6 +184,9 @@ class CppCoreBridge:
 
     def mandatory_disclaimer(self) -> str:
         return self._lib.qcrt_mandatory_disclaimer().decode("utf-8")
+
+    def algo_version(self) -> str:
+        return self._lib.qcrt_algo_version().decode("utf-8")
 
     def _to_c_config(self, cfg: QcrtConfig) -> _CConfig:
         c = _CConfig()
@@ -305,6 +311,7 @@ class CppCoreBridge:
         return {
             "trial_id": int(c_res.trial_id),
             "config_hash": f"0x{c_res.config_hash:08x}",
+            "algo_version": c_res.algo_version.decode("utf-8") or ALGO_VERSION,
             "passed": passed,
             "has_headline": has_headline,
             "failed_gate_mask": int(c_res.failed_gate_mask),

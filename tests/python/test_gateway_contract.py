@@ -374,3 +374,59 @@ def test_u09_session_hand_finger_and_ble_consent_enforcement(tmp_path: Path) -> 
         assert with_consent["consent_verified"] is True
         assert with_consent["hand"] == "right"
         assert with_consent["finger"] == "middle"
+
+
+def test_h01_algo_version_freeze_result_api_and_exports(tmp_path: Path) -> None:
+    """H-01: ALGO_VERSION appears in C++ core, reference DSP, gateway API, and CSV/Parquet exports."""
+    import csv
+    import pyarrow.parquet as pq
+    from qcrt.constants import ALGO_VERSION, QcrtConfig
+    from qcrt.core_bridge import CppCoreBridge
+    from qcrt.reference_dsp import evaluate_trial_reference
+    from qcrt.simulator import SimScenario, simulate_trial
+
+    assert ALGO_VERSION == "1.0.0"
+    bridge = CppCoreBridge()
+    assert bridge.algo_version() == ALGO_VERSION
+
+    cfg = QcrtConfig()
+    sim = simulate_trial(SimScenario(true_tau_s=1.6, seed=1101), cfg)
+    cpp_res = bridge.evaluate_trial(1, cfg, sim["frames"], sim["windows"])
+    ref_res = evaluate_trial_reference(cfg, sim["frames"], sim["windows"])
+    assert cpp_res["algo_version"] == ALGO_VERSION
+    assert ref_res["algo_version"] == ALGO_VERSION
+
+    app = create_app(tmp_path / "h01.sqlite3", demo_mode=True)
+    with TestClient(app) as client:
+        info = client.get("/api/v1/device/info").json()
+        assert info["algo_version"] == ALGO_VERSION
+
+        sid = client.post(
+            "/api/v1/sessions",
+            json={"subject_code": "ALG-01", "source_type": "simulated", "consent_verified": False},
+        ).json()["session_id"]
+        tr = client.post("/api/v1/trials/run", json={"session_id": sid, "seed": 1102}).json()
+        assert tr["algo_version"] == ALGO_VERSION
+        fetched = client.get(f"/api/v1/trials/{tr['trial_id']}").json()
+        assert fetched["algo_version"] == ALGO_VERSION
+
+        csv_exp = client.post(
+            f"/api/v1/exports/{sid}",
+            json={"format": "csv", "output_dir": str(tmp_path / "exp_csv")},
+        ).json()
+        with Path(csv_exp["data_path"]).open("r", encoding="utf-8", newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        assert rows and rows[0]["algo_version"] == ALGO_VERSION
+
+        pq_exp = client.post(
+            f"/api/v1/exports/{sid}",
+            json={"format": "parquet", "output_dir": str(tmp_path / "exp_pq")},
+        ).json()
+        tbl = pq.read_table(pq_exp["data_path"]).to_pylist()
+        assert tbl and tbl[0]["algo_version"] == ALGO_VERSION
+
+    freeze_doc = ROOT / "docs" / "ALGORITHM_FREEZE.md"
+    assert freeze_doc.exists()
+    doc_txt = freeze_doc.read_text(encoding="utf-8")
+    assert ALGO_VERSION in doc_txt
+    assert "config_hash" in doc_txt

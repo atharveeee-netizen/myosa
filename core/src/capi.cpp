@@ -45,6 +45,10 @@ const char* qcrt_mandatory_disclaimer(void) {
     return qcrt::MANDATORY_DISCLAIMER;
 }
 
+const char* qcrt_algo_version(void) {
+    return qcrt::ALGO_VERSION;
+}
+
 void qcrt_default_config(qcrt_c_config_t* out_cfg) {
     if (!out_cfg) return;
     const qcrt::Config d{};
@@ -122,6 +126,8 @@ int qcrt_evaluate_trial(
     std::memset(out_res, 0, sizeof(qcrt_c_trial_result_t));
     out_res->trial_id = cpp_res.trial_id;
     out_res->config_hash = cpp_res.config_hash;
+    std::memcpy(out_res->algo_version, cpp_res.algo_version, sizeof(out_res->algo_version));
+    out_res->algo_version[sizeof(out_res->algo_version) - 1] = '\0';
     out_res->passed = cpp_res.passed ? 1 : 0;
     out_res->has_headline = cpp_res.has_headline ? 1 : 0;
     out_res->failed_gate_mask = cpp_res.failed_gate_mask;
