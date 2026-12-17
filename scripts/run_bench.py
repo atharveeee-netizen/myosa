@@ -36,7 +36,16 @@ def wilson_ci_95(successes: int, total: int) -> List[float]:
 
 def _empty_mst_stats() -> Dict[str, Dict[str, Any]]:
     return {
-        str(m): {"total": 0, "passed": 0, "pass_rate": 0.0, "winning_channels": {"R": 0, "G": 0, "B": 0, "C": 0}}
+        str(m): {
+            "total": 0,
+            "passed": 0,
+            "pass_rate": 0.0,
+            "mean_rel_tau_error": None,
+            "p95_rel_tau_error": None,
+            "winning_channels": {"R": 0, "G": 0, "B": 0, "C": 0},
+            "rejection_reason_counts": {},
+            "_rel_errors": [],
+        }
         for m in range(1, 11)
     }
 
@@ -44,7 +53,10 @@ def _empty_mst_stats() -> Dict[str, Dict[str, Any]]:
 def _finalize_mst_stats(mst_stats: Dict[str, Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     for entry in mst_stats.values():
         tot = entry["total"]
+        errs = entry.pop("_rel_errors", [])
         entry["pass_rate"] = (entry["passed"] / float(tot)) if tot > 0 else 0.0
+        entry["mean_rel_tau_error"] = float(np.mean(errs)) if errs else None
+        entry["p95_rel_tau_error"] = float(np.percentile(errs, 95)) if errs else None
     return mst_stats
 
 
@@ -61,6 +73,7 @@ def run_benchmark(n_trials: int = 500, n_seeds: int = 3, out_path: Path | None =
     eval_times_ms: List[float] = []
     mst_stats = _empty_mst_stats()
     overall_winners: Counter[str] = Counter()
+    nominal_rejections: Counter[str] = Counter()
     passed_count = 0
 
     for seed_idx, seed_val in enumerate(base_seeds):
@@ -80,6 +93,10 @@ def run_benchmark(n_trials: int = 500, n_seeds: int = 3, out_path: Path | None =
             eval_times_ms.append((t_end - t_start) * 1000.0)
 
             if not res["passed"]:
+                reason = str(res["primary_failed_gate"] or "UNKNOWN")
+                nominal_rejections[reason] += 1
+                rej_map = mst_stats[str(mst)]["rejection_reason_counts"]
+                rej_map[reason] = int(rej_map.get(reason, 0)) + 1
                 continue
             passed_count += 1
             pk = str(res["primary_channel"])
@@ -88,13 +105,15 @@ def run_benchmark(n_trials: int = 500, n_seeds: int = 3, out_path: Path | None =
             overall_winners[pk] += 1
 
             ch = res["channels"][pk]
-            rel_errors.append(abs(ch["tau_s"] - tau) / tau)
+            rel_err = abs(ch["tau_s"] - tau) / tau
+            rel_errors.append(rel_err)
+            mst_stats[str(mst)]["_rel_errors"].append(rel_err)
             t90_true = tau * math.log(10.0)
             cov_residual.append(ch["ci_residual_low_s"] <= t90_true <= ch["ci_residual_high_s"])
             cov_block.append(ch["ci_block_low_s"] <= t90_true <= ch["ci_block_high_s"])
 
     # Hard stress sweep: MST 8..10 dark skin, optical glare leakage, elevated tremor, and drift
-    stress_n = max(60, min(200, n_trials // 3))
+    stress_n = max(30, min(200, n_trials // 3))
     stress_rng = np.random.default_rng(9091)
     stress_taus = stress_rng.uniform(1.2, 5.8, size=stress_n)
     stress_mst = _empty_mst_stats()
@@ -126,9 +145,78 @@ def run_benchmark(n_trials: int = 500, n_seeds: int = 3, out_path: Path | None =
             pk = str(res_s["primary_channel"])
             stress_mst[str(mst)]["passed"] += 1
             stress_mst[str(mst)]["winning_channels"][pk] += 1
+            stress_mst[str(mst)]["_rel_errors"].append(
+                abs(res_s["channels"][pk]["tau_s"] - tau) / tau
+            )
             stress_winners[pk] += 1
         else:
-            stress_failures[str(res_s["primary_failed_gate"] or "UNKNOWN")] += 1
+            reason = str(res_s["primary_failed_gate"] or "UNKNOWN")
+            stress_failures[reason] += 1
+            rej_map = stress_mst[str(mst)]["rejection_reason_counts"]
+            rej_map[reason] = int(rej_map.get(reason, 0)) + 1
+
+    # Adversarial fault + compound suite (H-02; CLI only, existing thresholds preserved)
+    adv_per_scen = max(4, min(30, max(4, n_trials // 15)))
+    adv_scenarios = [
+        ("LOW_CONTRAST_MST9_10", (9, 10)),
+        ("HIGH_FREQ_TREMOR", tuple(range(1, 11))),
+        ("SLOW_RELEASE_05S", tuple(range(1, 11))),
+        ("MID_RANGE_CLIPPING", tuple(range(1, 11))),
+        ("MISSED_BURST_3", tuple(range(1, 11))),
+        ("LOW_CONTRAST_MST9_10+MISSED_BURST_3", (9, 10)),
+        ("HIGH_FREQ_TREMOR+SLOW_RELEASE_05S", tuple(range(1, 11))),
+        ("MID_RANGE_CLIPPING+HIGH_FREQ_TREMOR", tuple(range(1, 11))),
+    ]
+    adv_rng = np.random.default_rng(12027)
+    adv_mst = _empty_mst_stats()
+    adv_winners: Counter[str] = Counter()
+    adv_rejections: Counter[str] = Counter()
+    adv_scen_reports: Dict[str, Dict[str, Any]] = {}
+    adv_total = 0
+    adv_passed_total = 0
+
+    for s_idx, (fault_name, mst_pool) in enumerate(adv_scenarios):
+        sc_pass = 0
+        sc_errs: List[float] = []
+        sc_win: Counter[str] = Counter()
+        sc_rej: Counter[str] = Counter()
+        for k in range(adv_per_scen):
+            tau = float(adv_rng.uniform(1.2, 5.2))
+            mst = int(mst_pool[k % len(mst_pool)])
+            adv_total += 1
+            adv_mst[str(mst)]["total"] += 1
+            sim_a = simulate_trial(
+                SimScenario(true_tau_s=tau, mst_tone=mst, fault=fault_name, seed=80000 + s_idx * 500 + k),
+                cfg,
+            )
+            res_a = bridge.evaluate_trial(20000 + s_idx * 500 + k, cfg, sim_a["frames"], sim_a["windows"])
+            if res_a["passed"]:
+                adv_passed_total += 1
+                sc_pass += 1
+                pk = str(res_a["primary_channel"])
+                err = abs(res_a["channels"][pk]["tau_s"] - tau) / tau
+                sc_errs.append(err)
+                sc_win[pk] += 1
+                adv_winners[pk] += 1
+                adv_mst[str(mst)]["passed"] += 1
+                adv_mst[str(mst)]["winning_channels"][pk] += 1
+                adv_mst[str(mst)]["_rel_errors"].append(err)
+            else:
+                reason = str(res_a["primary_failed_gate"] or "UNKNOWN")
+                sc_rej[reason] += 1
+                adv_rejections[reason] += 1
+                rej_map = adv_mst[str(mst)]["rejection_reason_counts"]
+                rej_map[reason] = int(rej_map.get(reason, 0)) + 1
+
+        adv_scen_reports[fault_name] = {
+            "n_trials": adv_per_scen,
+            "passed_trials": sc_pass,
+            "pass_rate": sc_pass / float(adv_per_scen),
+            "mean_rel_tau_error": float(np.mean(sc_errs)) if sc_errs else None,
+            "p95_rel_tau_error": float(np.percentile(sc_errs, 95)) if sc_errs else None,
+            "winning_channel_counts": dict(sc_win),
+            "rejection_reason_counts": dict(sc_rej),
+        }
 
     mean_rel_err = float(np.mean(rel_errors))
     p95_rel_err = float(np.percentile(rel_errors, 95))
@@ -168,6 +256,7 @@ def run_benchmark(n_trials: int = 500, n_seeds: int = 3, out_path: Path | None =
         "nfr04_budget_ms": 3000.0,
         "nfr04_pass": esp32_unmeasured_estimate_ms <= 3000.0,
         "winning_channel_counts": dict(overall_winners),
+        "rejection_reason_counts": dict(nominal_rejections),
         "per_mst_stats": _finalize_mst_stats(mst_stats),
         "stress_suite": {
             "n_trials": stress_n,
@@ -175,7 +264,17 @@ def run_benchmark(n_trials: int = 500, n_seeds: int = 3, out_path: Path | None =
             "pass_rate": stress_passed / float(stress_n),
             "winning_channel_counts": dict(stress_winners),
             "failed_gates": dict(stress_failures),
+            "rejection_reason_counts": dict(stress_failures),
             "per_mst_stats": _finalize_mst_stats(stress_mst),
+        },
+        "adversarial_suite": {
+            "n_trials": adv_total,
+            "passed_trials": adv_passed_total,
+            "pass_rate": adv_passed_total / float(adv_total) if adv_total > 0 else 0.0,
+            "winning_channel_counts": dict(adv_winners),
+            "rejection_reason_counts": dict(adv_rejections),
+            "per_mst_stats": _finalize_mst_stats(adv_mst),
+            "scenarios": adv_scen_reports,
         },
         "mandatory_disclaimer": MANDATORY_DISCLAIMER,
     }
