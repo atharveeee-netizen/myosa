@@ -699,3 +699,54 @@ def test_h12_docs_trace_status_matrix_and_changelog_synced() -> None:
     assert "BootCheck" in adr3 and "import-serial" in adr4
 
 
+def test_x07_settings_service_lock_session_lock_and_hash_history(tmp_path: Path) -> None:
+    """X-07: Changing hold/LED/G9 requires --service, locks once session has trials, and logs config_hash changes."""
+    normal_client = TestClient(create_app(tmp_path / "x07_norm.sqlite3", demo_mode=True, service_mode=False))
+    # Normal mode blocks modifying hold_duration_s, led_mode, or enable_g9_cold_hands
+    deny_led = normal_client.put("/api/v1/device/config", json={"led_mode": "GREEN_525NM"})
+    assert deny_led.status_code == 403
+    deny_hold = normal_client.put("/api/v1/device/config", json={"hold_duration_s": 7.0})
+    assert deny_hold.status_code == 403
+    deny_g9 = normal_client.put("/api/v1/device/config", json={"enable_g9_cold_hands": True})
+    assert deny_g9.status_code == 403
+
+    # Service mode allows edits before trials exist and logs every config_hash transition with timestamp
+    svc_app = create_app(tmp_path / "x07_svc.sqlite3", demo_mode=True, service_mode=True)
+    svc_client = TestClient(svc_app)
+    s1 = svc_client.post(
+        "/api/v1/sessions",
+        json={"subject_code": "X07-A", "source_type": "simulated", "consent_verified": False},
+    ).json()
+    sid1 = s1["session_id"]
+
+    upd1 = svc_client.put("/api/v1/device/config", json={"hold_duration_s": 6.0, "led_mode": "GREEN_525NM", "session_id": sid1})
+    assert upd1.status_code == 200
+    h1 = upd1.json()["config_hash"]
+    hist = svc_client.get("/api/v1/device/config/history").json()
+    assert len(hist) == 1
+    assert hist[0]["new_config_hash"] == h1
+    assert hist[0]["changed_at"]
+
+    # Record a trial -> settings now locked until a new session begins
+    tr = svc_client.post("/api/v1/trials/run", json={"session_id": sid1, "true_tau_s": 1.6, "seed": 707})
+    assert tr.status_code == 201
+    assert svc_client.get("/api/v1/device/config").json()["locked"] is True
+
+    locked_upd = svc_client.put("/api/v1/device/config", json={"hold_duration_s": 8.0})
+    assert locked_upd.status_code == 409
+    assert "new session" in locked_upd.json()["detail"].lower()
+
+    # Starting a new session (with no trials yet) unlocks settings again
+    s2 = svc_client.post(
+        "/api/v1/sessions",
+        json={"subject_code": "X07-B", "source_type": "simulated", "consent_verified": False},
+    ).json()
+    sid2 = s2["session_id"]
+    upd2 = svc_client.put("/api/v1/device/config", json={"hold_duration_s": 7.0, "session_id": sid2})
+    assert upd2.status_code == 200
+    assert upd2.json()["config_hash"] != h1
+    hist2 = svc_client.get("/api/v1/device/config/history").json()
+    assert len(hist2) == 2 and hist2[0]["old_config_hash"] == h1
+
+
+

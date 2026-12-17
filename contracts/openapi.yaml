@@ -75,8 +75,18 @@ paths:
               schema:
                 $ref: "#/components/schemas/DeviceInfoResponse"
   /api/v1/device/config:
+    get:
+      summary: Get active device measurement configuration and session lock state
+      operationId: getDeviceConfig
+      responses:
+        "200":
+          description: Active configuration snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigAckResponse"
     put:
-      summary: Update trial configuration on active device
+      summary: Update trial configuration on active device (service mode; locked once session has trials)
       operationId: updateDeviceConfig
       requestBody:
         required: true
@@ -91,6 +101,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConfigAckResponse"
+  /api/v1/device/config/history:
+    get:
+      summary: List timestamped configuration hash changes
+      operationId: listConfigChanges
+      responses:
+        "200":
+          description: Chronological list of configuration changes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ConfigChangeRecord"
   /api/v1/sessions:
     get:
       summary: List recorded sessions
@@ -367,6 +390,9 @@ components:
         bootstrap_seed:
           type: integer
           default: 1337
+        session_id:
+          type: integer
+          nullable: true
     ConfigAckResponse:
       type: object
       required: [config_hash, config, mandatory_disclaimer]
@@ -375,8 +401,31 @@ components:
           type: string
         config:
           $ref: "#/components/schemas/DeviceConfig"
+        locked:
+          type: boolean
+        active_session_id:
+          type: integer
+          nullable: true
         mandatory_disclaimer:
           type: string
+    ConfigChangeRecord:
+      type: object
+      required: [change_id, old_config_hash, new_config_hash, changed_at, hold_duration_s, led_mode, enable_g9_cold_hands]
+      properties:
+        change_id:
+          type: integer
+        old_config_hash:
+          type: string
+        new_config_hash:
+          type: string
+        changed_at:
+          type: string
+        hold_duration_s:
+          type: number
+        led_mode:
+          type: string
+        enable_g9_cold_hands:
+          type: boolean
     DeviceInfoResponse:
       type: object
       required: [mode, firmware_version, protocol_version, algo_version, config_hash, mandatory_disclaimer]

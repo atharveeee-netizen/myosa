@@ -5,7 +5,7 @@
 import { apiRequest, openGatewayWebSocket } from './api.js';
 import { setConnectionChip, setModeChip, setTrialChip, showBanner, state } from './state.js';
 import { ERRORS, MANDATORY_DISCLAIMER_TEXT, STRINGS, VIEW_META } from './strings.js';
-import { bindDeviceEvents, updateDeviceFooter } from './views/device.js';
+import { bindDeviceEvents, renderSettingsPanel, updateDeviceFooter } from './views/device.js';
 import { bindHelpEvents } from './views/help.js';
 import {
   bindMeasureEvents,
@@ -129,10 +129,11 @@ async function handleGatewayEvent(msg) {
 async function initGateway() {
   setConnectionChip('connecting');
   try {
-    const [health, info, sessions] = await Promise.all([
+    const [health, info, sessions, cfgAck] = await Promise.all([
       apiRequest('/api/v1/health'),
       apiRequest('/api/v1/device/info'),
       apiRequest('/api/v1/sessions'),
+      apiRequest('/api/v1/device/config'),
     ]);
     state.demoMode = Boolean(health.demo_mode);
     state.serviceMode = Boolean(health.service_mode);
@@ -162,6 +163,7 @@ async function initGateway() {
     if (sessions.length > 0) {
       const last = sessions[sessions.length - 1];
       state.sessionId = last.session_id;
+      state.sessionHasTrials = Boolean(last.trial_count && last.trial_count > 0);
       const idEl = document.getElementById('subject-id-input');
       const handEl = document.getElementById('subject-hand-select');
       const fingerEl = document.getElementById('subject-finger-select');
@@ -173,6 +175,8 @@ async function initGateway() {
       if (noteEl && last.notes) noteEl.value = last.notes;
       if (consentEl) consentEl.checked = Boolean(last.consent_verified);
     }
+    const cfgHist = state.serviceMode ? await apiRequest('/api/v1/device/config/history').catch(() => []) : [];
+    renderSettingsPanel(cfgAck, cfgHist);
     syncSubjectState();
     const connectWs = () => {
       openGatewayWebSocket(handleGatewayEvent, () => {

@@ -29,6 +29,8 @@ export const state = {
   holdRemainingS: 5.0,
   holdTimerId: null,
   deviceInfo: null,
+  deviceConfig: null,
+  sessionHasTrials: false,
   g9Enabled: false,
   lastCalibration: null,
 };

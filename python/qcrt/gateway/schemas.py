@@ -53,12 +53,25 @@ class DeviceConfigModel(BaseModel):
     quality_good_max_ci_rel_width: float = Field(default=0.25, ge=0.01, le=2.0)
     quality_good_max_spikes: int = Field(default=4, ge=0, le=100)
     bootstrap_seed: int = 1337
+    session_id: Optional[int] = None
 
 
 class ConfigAckResponse(BaseModel):
     config_hash: str
     config: DeviceConfigModel
+    locked: bool = False
+    active_session_id: Optional[int] = None
     mandatory_disclaimer: str
+
+
+class ConfigChangeRecord(BaseModel):
+    change_id: int
+    old_config_hash: str
+    new_config_hash: str
+    changed_at: str
+    hold_duration_s: float
+    led_mode: str
+    enable_g9_cold_hands: bool
 
 
 class DeviceInfoResponse(BaseModel):
@@ -127,6 +140,7 @@ class SessionSummary(BaseModel):
     algo_version: str = ALGO_VERSION
     notes: Optional[str] = None
     created_at: str
+    trial_count: int = 0
     mandatory_disclaimer: str
 
 

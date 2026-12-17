@@ -772,3 +772,126 @@ def test_x05_needs_review_warning_displays_both_sources(tmp_path: Path) -> None:
         app.state.qcrt.storage.close()
 
 
+def test_x07_settings_summary_normal_vs_service_and_session_lock(tmp_path: Path) -> None:
+    """X-07: Normal mode shows read-only plain summary; --service unlocks editing unless session has trials."""
+    import json
+    import subprocess
+    import threading
+    import time
+    import urllib.request
+
+    index_html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    assert 'id="device-settings-summary"' in index_html
+    assert 'id="device-settings-edit"' in index_html
+    assert 'id="settings-lock-notice"' in index_html
+    assert 'id="cfg-history-tbody"' in index_html
+    assert 'id="new-session-btn"' in index_html
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from ui_screenshots import MinimalCdpClient, _find_browser, _free_port  # type: ignore
+
+    try:
+        browser_exe = _find_browser()
+    except RuntimeError:
+        return
+
+    import uvicorn
+
+    for mode_idx, svc_flag in enumerate((False, True)):
+        app = create_app(tmp_path / f"x07_ui_{mode_idx}.sqlite3", demo_mode=True, service_mode=svc_flag)
+        port = _free_port()
+        server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+        th = threading.Thread(target=server.run, daemon=True)
+        th.start()
+        base_url = f"http://127.0.0.1:{port}"
+        for _ in range(50):
+            try:
+                with urllib.request.urlopen(f"{base_url}/api/v1/health", timeout=1.0) as r:
+                    if r.status == 200:
+                        break
+            except Exception:
+                time.sleep(0.1)
+
+        cdp_port = _free_port()
+        proc = subprocess.Popen(
+            [
+                browser_exe,
+                "--headless=new",
+                "--disable-gpu",
+                f"--remote-debugging-port={cdp_port}",
+                f"--user-data-dir={tmp_path / f'prof_{mode_idx}'}",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "about:blank",
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        try:
+            ws_url = None
+            for _ in range(50):
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{cdp_port}/json/list", timeout=1.0) as r:
+                        for tg in json.loads(r.read().decode("utf-8")):
+                            if tg.get("type") == "page" and tg.get("webSocketDebuggerUrl"):
+                                ws_url = tg["webSocketDebuggerUrl"]
+                                break
+                    if ws_url:
+                        break
+                except Exception:
+                    time.sleep(0.1)
+            assert ws_url
+            cdp = MinimalCdpClient(ws_url)
+            try:
+                cdp.call("Page.enable")
+                cdp.call("Runtime.enable")
+                cdp.call("Page.navigate", {"url": f"{base_url}/"})
+                time.sleep(0.6)
+                out = cdp.call(
+                    "Runtime.evaluate",
+                    {
+                        "expression": """
+                        (async () => {
+                          const editWrap = document.getElementById('device-settings-edit');
+                          const summaryVisible = !document.getElementById('device-settings-summary').hidden;
+                          const editHidden = editWrap.hidden;
+                          let lockedAfterTrial = null;
+                          if (!editHidden) {
+                            const { renderTrial } = await import('/js/views/measure.js');
+                            renderTrial({
+                              trial_id: 1, passed: true, quality_label: 'Good', failed_gate_mask: 0,
+                              t90_optical_s: 3.1, fit_ci_low_s: 2.9, fit_ci_high_s: 3.3,
+                              primary_channel: 'C', config_hash: '0x12345678', ci_method: 'moving_block',
+                              mandatory_disclaimer: 'Non-diagnostic perfusion indicator. Not a diagnosis of sepsis or shock. Does not replace clinical judgment.',
+                              channels: { C: { t90_optical_s: 3.1, ci_block_low_s: 2.9, ci_block_high_s: 3.3, r2: 0.98 } }
+                            }, []);
+                            lockedAfterTrial = document.getElementById('save-cfg-btn').disabled && !document.getElementById('settings-lock-notice').hidden;
+                          }
+                          return { summaryVisible, editHidden, lockedAfterTrial };
+                        })()
+                        """,
+                        "awaitPromise": True,
+                        "returnByValue": True,
+                    },
+                ).get("result", {}).get("value")
+                assert out["summaryVisible"] is True
+                if svc_flag:
+                    assert out["editHidden"] is False
+                    assert out["lockedAfterTrial"] is True
+                else:
+                    assert out["editHidden"] is True
+            finally:
+                cdp.close()
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=4)
+            except Exception:
+                proc.kill()
+            server.should_exit = True
+            th.join(timeout=2)
+            app.state.qcrt.storage.close()
+
+
+
+

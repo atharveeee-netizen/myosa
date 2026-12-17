@@ -417,28 +417,63 @@
         <header class="card-header">
           <div>
             <h2 class="card-title">Measurement Settings</h2>
-            <p class="card-subtitle">Active hold duration and optical settings</p>
+            <p class="card-subtitle">Active press hold time, light color, and skin surface check</p>
           </div>
+          <span id="cfg-summary-hash" class="id-code">--</span>
         </header>
-        <div class="field">
-          <label for="cfg-hold-s" class="field-label">Hold Duration (5–10 s)</label>
-          <input id="cfg-hold-s" type="number" min="5" max="10" step="0.5" value="5.0" class="field-input">
+        <div id="device-settings-summary" class="flex flex-col gap-2 text-sm">
+          <div class="flex justify-between py-1 border-b border-slate-200"><span>Hold time</span><span id="cfg-summary-hold" class="font-semibold tabular-nums">5.0 s</span></div>
+          <div class="flex justify-between py-1 border-b border-slate-200"><span>Light color</span><span id="cfg-summary-led" class="font-semibold">White light (default)</span></div>
+          <div class="flex justify-between py-1 border-b border-slate-200"><span>Skin surface check</span><span id="cfg-summary-g9" class="font-semibold">Off (default)</span></div>
+          <p id="device-settings-readonly-note" class="card-subtitle m-0 pt-1">
+            Fixed measurement settings are active. Start the gateway with service mode enabled to edit settings.
+          </p>
         </div>
-        <div class="field">
-          <label for="cfg-led-mode" class="field-label">Illumination Mode</label>
-          <select id="cfg-led-mode" class="field-select">
-            <option value="WHITE">White LED (Default)</option>
-            <option value="GREEN_525NM">Green 525 nm LED</option>
-          </select>
+
+        <div id="device-settings-edit" hidden class="flex flex-col gap-4 pt-3 border-t border-slate-200">
+          <div id="settings-lock-notice" hidden class="banner banner--warn rounded-md text-sm">
+            <span class="material-symbols-outlined shrink-0" aria-hidden="true">lock</span>
+            <div class="flex flex-1 flex-wrap items-center justify-between gap-2">
+              <span>Settings are locked after the current session has recorded measurements. Start a new session to change them.</span>
+              <button id="new-session-btn" type="button" class="btn btn-secondary">Start New Session</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="cfg-hold-s" class="field-label">Hold time (5–10 s)</label>
+            <input id="cfg-hold-s" type="number" min="5" max="10" step="0.5" value="5.0" class="field-input">
+          </div>
+          <div class="field">
+            <label for="cfg-led-mode" class="field-label">Light color</label>
+            <select id="cfg-led-mode" class="field-select">
+              <option value="WHITE">White light (default)</option>
+              <option value="GREEN_525NM">Green light (525 nm)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cfg-g9" class="field-label">Skin surface check</label>
+            <select id="cfg-g9" class="field-select">
+              <option value="false">Off (default)</option>
+              <option value="true">Enabled</option>
+            </select>
+          </div>
+          <button id="save-cfg-btn" type="button" class="btn btn-primary">Save Settings</button>
+
+          <div class="pt-2 border-t border-slate-200 flex flex-col gap-2">
+            <h3 class="field-label m-0">Settings Change History</h3>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Time</th>
+                    <th scope="col">Settings Summary</th>
+                    <th scope="col">Code</th>
+                  </tr>
+                </thead>
+                <tbody id="cfg-history-tbody"></tbody>
+              </table>
+            </div>
+          </div>
         </div>
-        <div class="field">
-          <label for="cfg-g9" class="field-label">Cold Surface Temperature Check</label>
-          <select id="cfg-g9" class="field-select">
-            <option value="false">Off (Default)</option>
-            <option value="true">Enabled</option>
-          </select>
-        </div>
-        <button id="save-cfg-btn" type="button" class="btn btn-primary">Save Settings</button>
       </article>
     </div>
 

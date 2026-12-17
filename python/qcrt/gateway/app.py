@@ -29,6 +29,7 @@ from ..exporter import ConsentRequiredError, export_session_dataset
 from ..storage import QcrtStorage
 from .schemas import (
     ConfigAckResponse,
+    ConfigChangeRecord,
     CreateSessionRequest,
     DeviceConfigModel,
     DeviceConnectRequest,
@@ -69,6 +70,13 @@ class GatewayState:
         self.active_trial_id: Optional[int] = None
         self.active_trial_task: Optional[asyncio.Task[Any]] = None
         self.active_abort_event: Optional[asyncio.Event] = None
+        self.active_session_id: Optional[int] = None
+
+    def is_config_locked(self, session_id: Optional[int] = None) -> bool:
+        sid = session_id if session_id is not None else self.active_session_id
+        if sid is None:
+            return False
+        return self.storage.has_trials(sid)
 
     def device_payload(self) -> Dict[str, Any]:
         info = dict(self.device.device_info(self.cfg))
@@ -198,25 +206,67 @@ def create_app(
         await state.broadcast({"event": "disconnected", "reason": "Disconnected by user", "mandatory_disclaimer": MANDATORY_DISCLAIMER})
         return DeviceInfoResponse(**payload)
 
-    @app.put("/api/v1/device/config", response_model=ConfigAckResponse)
-    def update_device_config(req: DeviceConfigModel) -> ConfigAckResponse:
-        state.cfg.hold_duration_s = req.hold_duration_s
-        state.cfg.record_duration_s = req.record_duration_s
-        state.cfg.led_mode = req.led_mode
-        state.cfg.ci_method = req.ci_method
-        state.cfg.force_min_n = req.force_min_n
-        state.cfg.force_max_n = req.force_max_n
-        state.cfg.enable_g9_cold_hands = req.enable_g9_cold_hands
-        state.cfg.enable_spike_rejection = req.enable_spike_rejection
-        state.cfg.g7_mode = req.g7_mode
-        state.cfg.g7_min_cnr = req.g7_min_cnr
-        state.cfg.quality_good_min_r2 = req.quality_good_min_r2
-        state.cfg.quality_good_max_ci_rel_width = req.quality_good_max_ci_rel_width
-        state.cfg.quality_good_max_spikes = req.quality_good_max_spikes
-        state.cfg.bootstrap_seed = req.bootstrap_seed
+    @app.get("/api/v1/device/config", response_model=ConfigAckResponse)
+    def get_device_config() -> ConfigAckResponse:
         return ConfigAckResponse(
             config_hash=state.bridge.config_hash(state.cfg),
-            config=req,
+            config=DeviceConfigModel(**asdict(state.cfg)),
+            locked=state.is_config_locked(),
+            active_session_id=state.active_session_id,
+            mandatory_disclaimer=MANDATORY_DISCLAIMER,
+        )
+
+    @app.get("/api/v1/device/config/history", response_model=List[ConfigChangeRecord])
+    def get_device_config_history() -> List[ConfigChangeRecord]:
+        return [ConfigChangeRecord(**c) for c in state.storage.list_config_changes()]
+
+    @app.put("/api/v1/device/config", response_model=ConfigAckResponse)
+    def update_device_config(req: DeviceConfigModel) -> ConfigAckResponse:
+        service_only_changed = (
+            abs(float(req.hold_duration_s) - float(state.cfg.hold_duration_s)) > 1e-6
+            or str(req.led_mode) != str(state.cfg.led_mode)
+            or bool(req.enable_g9_cold_hands) != bool(state.cfg.enable_g9_cold_hands)
+        )
+        if service_only_changed and not state.service_mode:
+            raise HTTPException(
+                status_code=403,
+                detail="Adjusting hold time, light color, or surface temperature check requires service mode (--service).",
+            )
+
+        candidate = QcrtConfig(
+            hold_duration_s=req.hold_duration_s,
+            record_duration_s=req.record_duration_s,
+            led_mode=req.led_mode,
+            ci_method=req.ci_method,
+            force_min_n=req.force_min_n,
+            force_max_n=req.force_max_n,
+            enable_g9_cold_hands=req.enable_g9_cold_hands,
+            enable_spike_rejection=req.enable_spike_rejection,
+            g7_mode=req.g7_mode,
+            g7_min_cnr=req.g7_min_cnr,
+            quality_good_min_r2=req.quality_good_min_r2,
+            quality_good_max_ci_rel_width=req.quality_good_max_ci_rel_width,
+            quality_good_max_spikes=req.quality_good_max_spikes,
+            bootstrap_seed=req.bootstrap_seed,
+        )
+        old_hash = state.bridge.config_hash(state.cfg)
+        new_hash = state.bridge.config_hash(candidate)
+        target_sid = req.session_id if req.session_id is not None else state.active_session_id
+        if new_hash != old_hash and state.is_config_locked(target_sid):
+            raise HTTPException(
+                status_code=409,
+                detail="Settings are locked because the current session already has measurements. Start a new session before changing settings.",
+            )
+
+        state.cfg = candidate
+        if new_hash != old_hash:
+            state.storage.record_config_change(old_hash, new_hash, asdict(state.cfg))
+
+        return ConfigAckResponse(
+            config_hash=new_hash,
+            config=DeviceConfigModel(**asdict(state.cfg)),
+            locked=state.is_config_locked(target_sid),
+            active_session_id=state.active_session_id,
             mandatory_disclaimer=MANDATORY_DISCLAIMER,
         )
 
@@ -240,6 +290,7 @@ def create_app(
             ambient_light_lux=req.ambient_light_lux,
             operator_id=req.operator_id,
         )
+        state.active_session_id = int(sess["session_id"])
         return SessionSummary(**sess)
 
     @app.get("/api/v1/sessions/{session_id}/summary", response_model=SessionStatsSummary)
@@ -259,7 +310,7 @@ def create_app(
         sess = state.storage.get_session(req.session_id)
         if sess is None:
             raise HTTPException(status_code=404, detail=f"Session {req.session_id} not found")
-
+        state.active_session_id = int(req.session_id)
         params: Dict[str, Any] = {
             "true_tau_s": req.true_tau_s,
             "mst_tone": sess["mst_tone"] if sess["mst_tone"] is not None else 4,
@@ -424,6 +475,7 @@ def create_app(
             raise HTTPException(status_code=409, detail="Measurement already in progress")
 
         run_tid = len(state.storage.list_session_trials(req.session_id)) + 1
+        state.active_session_id = int(req.session_id)
         abort_evt = asyncio.Event()
         state.active_trial_id = run_tid
         state.active_abort_event = abort_evt

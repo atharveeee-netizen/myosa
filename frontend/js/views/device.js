@@ -2,10 +2,97 @@
  * Bluetooth device discovery, connection control, and measurement settings.
  */
 
-import { apiRequest } from '../api.js';
+import { apiRequest, ensureSession } from '../api.js';
 import { setConnectionChip, setModeChip, showBanner, state } from '../state.js';
 import { ERRORS } from '../strings.js';
 import { updateStatusChips } from '../status.js';
+
+function formatLedPlain(ledMode) {
+  if (ledMode === 'GREEN_525NM') return 'Green light (525 nm)';
+  if (ledMode === 'OFF') return 'Light off';
+  return 'White light (default)';
+}
+
+export function renderSettingsPanel(cfgAck = null, historyRows = null) {
+  if (cfgAck) {
+    state.deviceConfig = cfgAck;
+    if (cfgAck.locked != null) state.sessionHasTrials = Boolean(cfgAck.locked);
+    if (cfgAck.config) state.g9Enabled = Boolean(cfgAck.config.enable_g9_cold_hands);
+  }
+  const activeAck = cfgAck || state.deviceConfig || { config_hash: (state.deviceInfo && state.deviceInfo.config_hash) || '--', config: {} };
+  const cfg = activeAck.config || {};
+
+  const holdVal = Number(cfg.hold_duration_s != null ? cfg.hold_duration_s : 5.0);
+  const ledVal = cfg.led_mode || 'WHITE';
+  const g9Val = Boolean(cfg.enable_g9_cold_hands);
+
+  const sumHold = document.getElementById('cfg-summary-hold');
+  const sumLed = document.getElementById('cfg-summary-led');
+  const sumG9 = document.getElementById('cfg-summary-g9');
+  const sumHash = document.getElementById('cfg-summary-hash');
+  const roNote = document.getElementById('device-settings-readonly-note');
+  if (sumHold) sumHold.textContent = `${holdVal.toFixed(1)} s`;
+  if (sumLed) sumLed.textContent = formatLedPlain(ledVal);
+  if (sumG9) sumG9.textContent = g9Val ? 'Enabled' : 'Off (default)';
+  if (sumHash) sumHash.textContent = activeAck.config_hash || '--';
+  if (roNote) roNote.hidden = Boolean(state.serviceMode);
+
+  const editWrap = document.getElementById('device-settings-edit');
+  if (editWrap) editWrap.hidden = !state.serviceMode;
+
+  const locked = Boolean(state.sessionHasTrials || (cfgAck && cfgAck.locked));
+  const lockNotice = document.getElementById('settings-lock-notice');
+  if (lockNotice) lockNotice.hidden = !locked;
+
+  const holdEl = document.getElementById('cfg-hold-s');
+  const ledEl = document.getElementById('cfg-led-mode');
+  const g9El = document.getElementById('cfg-g9');
+  const saveBtn = document.getElementById('save-cfg-btn');
+  if (holdEl) {
+    if (cfg.hold_duration_s != null) holdEl.value = String(cfg.hold_duration_s);
+    holdEl.disabled = locked;
+  }
+  if (ledEl) {
+    if (cfg.led_mode != null) ledEl.value = String(cfg.led_mode);
+    ledEl.disabled = locked;
+  }
+  if (g9El) {
+    g9El.value = g9Val ? 'true' : 'false';
+    g9El.disabled = locked;
+  }
+  if (saveBtn) saveBtn.disabled = locked;
+
+  if (Array.isArray(historyRows)) {
+    const tbody = document.getElementById('cfg-history-tbody');
+    if (tbody) {
+      tbody.replaceChildren();
+      [...historyRows].reverse().forEach((item) => {
+        const tr = document.createElement('tr');
+        const tdTime = document.createElement('td');
+        tdTime.className = 'tabular-nums';
+        tdTime.textContent = formatLastSeen(item.changed_at);
+        const tdDesc = document.createElement('td');
+        tdDesc.textContent = `${Number(item.hold_duration_s).toFixed(1)} s · ${formatLedPlain(item.led_mode)} · ${item.enable_g9_cold_hands ? 'Surface check On' : 'Surface check Off'}`;
+        const tdCode = document.createElement('td');
+        tdCode.className = 'id-code';
+        tdCode.textContent = item.new_config_hash;
+        tr.append(tdTime, tdDesc, tdCode);
+        tbody.appendChild(tr);
+      });
+    }
+  }
+}
+
+export async function refreshConfigHistory() {
+  if (!state.serviceMode) return;
+  try {
+    const [cfgAck, hist] = await Promise.all([
+      apiRequest('/api/v1/device/config'),
+      apiRequest('/api/v1/device/config/history'),
+    ]);
+    renderSettingsPanel(cfgAck, hist);
+  } catch (_) {}
+}
 
 function formatLastSeen(isoStr) {
   if (!isoStr) return 'Never';
@@ -153,6 +240,32 @@ export function bindDeviceEvents() {
   if (discBtn) discBtn.addEventListener('click', disconnectActiveDevice);
   if (demoBtn) demoBtn.addEventListener('click', () => connectSelectedDevice('DEMO-VIRTUAL'));
 
+  window.addEventListener('qcrt-settings-sync', () => {
+    renderSettingsPanel(state.deviceConfig, null);
+  });
+
+  const newSessBtn = document.getElementById('new-session-btn');
+  if (newSessBtn) {
+    newSessBtn.addEventListener('click', async () => {
+      state.sessionId = null;
+      state.sessionSignature = null;
+      state.sessionHasTrials = false;
+      try {
+        if (/^[A-Za-z0-9_-]{1,32}$/.test(state.subject.subjectCode || '')) {
+          await ensureSession(state);
+          await refreshConfigHistory();
+          showBanner('Started a new session. Settings unlocked.', false);
+          return;
+        }
+      } catch (e) {
+        showBanner(e.message);
+        return;
+      }
+      renderSettingsPanel({ ...(state.deviceConfig || {}), locked: false }, null);
+      showBanner('Enter or confirm Subject ID on Measure to start a new session.', false);
+    });
+  }
+
   const saveCfgBtn = document.getElementById('save-cfg-btn');
   if (saveCfgBtn) {
     saveCfgBtn.addEventListener('click', async () => {
@@ -168,9 +281,11 @@ export function bindDeviceEvents() {
             record_duration_s: 10.0,
             led_mode: (ledEl && ledEl.value) || 'WHITE',
             enable_g9_cold_hands: state.g9Enabled,
+            session_id: state.sessionId,
           }),
         });
         if (state.deviceInfo) updateDeviceFooter({ ...state.deviceInfo, config_hash: ack.config_hash });
+        await refreshConfigHistory();
         showBanner('Measurement settings saved.', false);
       } catch (e) {
         showBanner(e.message);

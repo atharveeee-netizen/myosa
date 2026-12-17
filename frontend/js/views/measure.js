@@ -313,6 +313,8 @@ export function renderTrial(trial, frames) {
   state.currentTrial = trial;
   state.currentFrames = frames || [];
   state.activeTrialId = null;
+  state.sessionHasTrials = true;
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('qcrt-settings-sync'));
 
   const t90El = document.getElementById('headline-t90');
   const ciEl = document.getElementById('headline-ci');

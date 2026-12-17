@@ -115,6 +115,13 @@ class QcrtStorage:
                 rows_json TEXT NOT NULL,
                 report_json TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS config_changes (
+                change_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                old_config_hash TEXT NOT NULL,
+                new_config_hash TEXT NOT NULL,
+                config_json TEXT NOT NULL,
+                changed_at TEXT NOT NULL
+            );
             """
         )
         self._conn.commit()
@@ -214,6 +221,9 @@ class QcrtStorage:
         row = self._conn.execute("SELECT * FROM sessions WHERE session_id = ?", (session_id,)).fetchone()
         if row is None:
             return None
+        cnt_row = self._conn.execute(
+            "SELECT COUNT(*) AS cnt FROM trials WHERE session_id = ?", (session_id,)
+        ).fetchone()
         return {
             "session_id": int(row["session_id"]),
             "subject_code": row["subject_code"],
@@ -229,8 +239,15 @@ class QcrtStorage:
             "algo_version": row["algo_version"],
             "notes": row["notes"],
             "created_at": row["created_at"],
+            "trial_count": int(cnt_row["cnt"]) if cnt_row is not None else 0,
             "mandatory_disclaimer": MANDATORY_DISCLAIMER,
         }
+
+    def has_trials(self, session_id: int) -> bool:
+        cnt = self._conn.execute(
+            "SELECT COUNT(*) FROM trials WHERE session_id = ?", (session_id,)
+        ).fetchone()
+        return bool(cnt and int(cnt[0]) > 0)
 
     def list_sessions(self) -> List[Dict[str, Any]]:
         rows = self._conn.execute("SELECT session_id FROM sessions ORDER BY session_id ASC").fetchall()
@@ -512,6 +529,53 @@ class QcrtStorage:
                     "device_id": r["device_id"],
                     "timestamp": r["timestamp"],
                     **rep,
+                }
+            )
+        return out
+
+    def record_config_change(
+        self,
+        old_config_hash: str,
+        new_config_hash: str,
+        config_snapshot: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        ts = datetime.now(timezone.utc).isoformat()
+        cur = self._conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO config_changes (old_config_hash, new_config_hash, config_json, changed_at)
+            VALUES (?, ?, ?, ?)
+            """,
+            (old_config_hash, new_config_hash, json.dumps(config_snapshot), ts),
+        )
+        self._conn.commit()
+        cid = int(cur.lastrowid or 0)
+        return {
+            "change_id": cid,
+            "old_config_hash": old_config_hash,
+            "new_config_hash": new_config_hash,
+            "changed_at": ts,
+            "hold_duration_s": float(config_snapshot.get("hold_duration_s", 5.0)),
+            "led_mode": str(config_snapshot.get("led_mode", "WHITE")),
+            "enable_g9_cold_hands": bool(config_snapshot.get("enable_g9_cold_hands", False)),
+        }
+
+    def list_config_changes(self) -> List[Dict[str, Any]]:
+        rows = self._conn.execute(
+            "SELECT change_id, old_config_hash, new_config_hash, config_json, changed_at FROM config_changes ORDER BY change_id ASC"
+        ).fetchall()
+        out: List[Dict[str, Any]] = []
+        for r in rows:
+            snap = json.loads(r["config_json"])
+            out.append(
+                {
+                    "change_id": int(r["change_id"]),
+                    "old_config_hash": r["old_config_hash"],
+                    "new_config_hash": r["new_config_hash"],
+                    "changed_at": r["changed_at"],
+                    "hold_duration_s": float(snap.get("hold_duration_s", 5.0)),
+                    "led_mode": str(snap.get("led_mode", "WHITE")),
+                    "enable_g9_cold_hands": bool(snap.get("enable_g9_cold_hands", False)),
                 }
             )
         return out
