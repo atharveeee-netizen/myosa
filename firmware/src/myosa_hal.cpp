@@ -306,7 +306,7 @@ uint64_t MyosaHal::clock_us() {
 
 bool MyosaHal::read_optical_rgbc(uint16_t out_rgbc[NUM_CHANNELS], bool& out_valid) {
     out_valid = false;
-    if (!lock_i2c(15)) return false;
+    if (!lock_i2c(25)) return false;
     uint8_t st = 0;
     if (!i2c_read8(hw::I2C_ADDR_APDS9960, APDS_REG_STATUS, st)) {
         unlock_i2c();
@@ -446,7 +446,19 @@ void MyosaHal::oled_update(
     const TrialResult* result_or_null
 ) {
     if (!g_oled_ready || state == FsmState::RECORD) return;  // FR-10: silent in RECORD
+    static bool has_drawn = false;
+    static FsmState last_drawn_state = FsmState::IDLE;
+    static uint64_t last_drawn_us = 0;
+    const uint64_t now = clock_us();
+    const bool state_changed = !has_drawn || (state != last_drawn_state);
+    const bool force_view = (state == FsmState::PRESS || state == FsmState::HOLD);
+    if (!state_changed && (!force_view || (now - last_drawn_us) < 500000ull)) {
+        return;
+    }
     if (!lock_i2c(10)) return;
+    has_drawn = true;
+    last_drawn_state = state;
+    last_drawn_us = now;
     g_oled.clearDisplay();
     g_oled.setTextSize(1);
     g_oled.setCursor(0, 0);

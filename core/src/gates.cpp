@@ -36,6 +36,22 @@ inline float clamp_unit(float x) {
     if (x < -1.0f) return -1.0f;
     return x;
 }
+
+size_t extract_rec_intensity(
+    const SensorFrame* frames,
+    size_t t0_idx,
+    size_t rec_e,
+    size_t ch_idx,
+    float dark_mean_k,
+    float* rec_intensity
+) {
+    size_t r_idx = 0;
+    for (size_t i = t0_idx; i < rec_e && r_idx < MAX_RECORD_SAMPLES; ++i) {
+        if ((frames[i].flags & FLAG_LED_ON) == 0u) continue;
+        rec_intensity[r_idx++] = static_cast<float>(frames[i].rgbc[ch_idx]) - dark_mean_k;
+    }
+    return r_idx;
+}
 }  // namespace
 
 void evaluate_trial(
@@ -335,11 +351,9 @@ void evaluate_trial(
         ch.pass_g6 = (peak_raw > 0.0f) && (peak_raw < clip_thresh);
 
         // Extract recording intensities
-        size_t r_idx = 0;
-        for (size_t i = t0_idx; i < rec_e && r_idx < MAX_RECORD_SAMPLES; ++i) {
-            if ((frames[i].flags & FLAG_LED_ON) == 0u) continue;
-            ws.rec_intensity[r_idx++] = static_cast<float>(frames[i].rgbc[k]) - dark_mean[k];
-        }
+        const size_t r_idx = extract_rec_intensity(
+            frames, t0_idx, rec_e, k, dark_mean[k], ws.rec_intensity
+        );
 
         // Release value: mean of first up to 2 frames within [0, 0.065 s]
         double rel_sum = 0.0;
@@ -375,6 +389,7 @@ void evaluate_trial(
                 : 999.0f;
             ch.pass_g8 = (ch.r2 >= cfg.min_r2) && (ch.t90_interp_s > 0.05f) && (rel_diff <= cfg.max_t90_rel_diff);
 
+#ifndef QCRT_TARGET_ESP32
             if (ch.pass_g6 && ch.pass_g7 && ch.pass_g8) {
                 const BootstrapInterval ci_res = run_bootstrap_ci(
                     ws.rec_times_s, ws.rec_norm, r_idx,
@@ -393,6 +408,7 @@ void evaluate_trial(
                 ch.ci_block_low_s = ci_blk.low_s;
                 ch.ci_block_high_s = ci_blk.high_s;
             }
+#endif
         }
 
         ch.passed = ch.pass_g6 && ch.pass_g7 && ch.pass_g8;
@@ -421,14 +437,37 @@ void evaluate_trial(
 
     if (out_result.passed) {
         const size_t pk = static_cast<size_t>(best_ch);
-        out_result.has_headline = true;
-        out_result.t90_optical_s = out_result.channels[pk].t90_optical_s;
+        ChannelFitResult& pch = out_result.channels[pk];
+#ifdef QCRT_TARGET_ESP32
+        const size_t r_idx = extract_rec_intensity(
+            frames, t0_idx, rec_e, pk, dark_mean[pk], ws.rec_intensity
+        );
+        if (r_idx >= 6 && std::fabs(pch.i_rel - pch.i_base) > 1.0f) {
+            normalize_recovery(ws.rec_intensity, r_idx, pch.i_base, pch.i_rel, ws.rec_norm);
+        }
+        const float rate_per_s = (pch.tau_s > 1e-4f) ? (1.0f / pch.tau_s) : 0.5f;
+        const BootstrapInterval ci = run_bootstrap_ci(
+            ws.rec_times_s, ws.rec_norm, r_idx,
+            pch.amplitude, rate_per_s, pch.offset,
+            cfg.ci_method, cfg.bootstrap_iterations, cfg.bootstrap_block_len,
+            cfg.bootstrap_seed + static_cast<uint32_t>(pk), &ws.boot_ws
+        );
         if (cfg.ci_method == CiMethod::RESIDUAL) {
-            out_result.fit_ci_low_s = out_result.channels[pk].ci_residual_low_s;
-            out_result.fit_ci_high_s = out_result.channels[pk].ci_residual_high_s;
+            pch.ci_residual_low_s = ci.low_s;
+            pch.ci_residual_high_s = ci.high_s;
         } else {
-            out_result.fit_ci_low_s = out_result.channels[pk].ci_block_low_s;
-            out_result.fit_ci_high_s = out_result.channels[pk].ci_block_high_s;
+            pch.ci_block_low_s = ci.low_s;
+            pch.ci_block_high_s = ci.high_s;
+        }
+#endif
+        out_result.has_headline = true;
+        out_result.t90_optical_s = pch.t90_optical_s;
+        if (cfg.ci_method == CiMethod::RESIDUAL) {
+            out_result.fit_ci_low_s = pch.ci_residual_low_s;
+            out_result.fit_ci_high_s = pch.ci_residual_high_s;
+        } else {
+            out_result.fit_ci_low_s = pch.ci_block_low_s;
+            out_result.fit_ci_high_s = pch.ci_block_high_s;
         }
     } else {
         out_result.has_headline = false;
