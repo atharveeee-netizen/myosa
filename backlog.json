@@ -248,6 +248,7 @@
       "id": "H-03",
       "release": "R4",
       "status": "done",
+      "commit": "7b2c521",
       "title": "Median-of-3 Hampel-style optical spike rejection before normalization in C++ core and Python reference DSP",
       "fr_nfr": ["FR-06", "FR-31", "NFR-01", "NFR-06"],
       "depends_on": ["H-02"],
@@ -256,8 +257,9 @@
     {
       "id": "H-04",
       "release": "R4",
-      "status": "ready",
+      "status": "awaiting_human_gate",
       "human_gate": true,
+      "human_gate_checklist": "docs/M3_BRINGUP_CHECKLIST.md",
       "title": "G7 contrast-to-noise option (g7_mode=absolute|cnr, default absolute) with ADR-005 and per-MST bench comparison",
       "fr_nfr": ["FR-08", "FR-09", "FR-30"],
       "depends_on": ["H-03"],

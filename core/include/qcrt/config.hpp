@@ -50,6 +50,10 @@ struct Config {
     // Pre-normalization outlier spike rejection (H-03)
     bool enable_spike_rejection = true;
 
+    // Gate G7 contrast mode (H-04, ADR-005; default preserves frozen ABSOLUTE behavior)
+    G7Mode g7_mode = G7Mode::ABSOLUTE;
+    float g7_min_cnr = 6.0f;
+
     float force_to_hpa(float force_n) const {
         // Eq. (1): deltaP(Pa) = F(N) / (Ap_cm2 * 1e-4); 1 hPa = 100 Pa => F / (Ap_cm2 * 0.01)
         return force_n / (piston_area_cm2 * 0.01f);

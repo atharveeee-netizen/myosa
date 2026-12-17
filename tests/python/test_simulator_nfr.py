@@ -200,3 +200,34 @@ def test_h03_spike_rejection_improves_spiked_pass_rate_without_clean_regression(
 
     assert pass_on > pass_off
     assert pass_on >= 12
+
+
+def test_h04_g7_mode_cnr_and_bench_per_mst_comparison() -> None:
+    """H-04: Default g7_mode is absolute; cnr uses baseline noise without skin-tone input; bench compares both."""
+    from qcrt.reference_dsp import evaluate_trial_reference
+
+    assert (ROOT / "docs" / "adr" / "ADR-005-g7-contrast-to-noise.md").exists()
+    bridge = CppCoreBridge()
+    cfg_abs = QcrtConfig()
+    assert cfg_abs.g7_mode == "absolute"
+    cfg_cnr = QcrtConfig(g7_mode="cnr")
+    assert bridge.config_hash(cfg_abs) != bridge.config_hash(cfg_cnr)
+
+    sim = simulate_trial(SimScenario(true_tau_s=1.8, mst_tone=9, seed=4201), cfg_cnr)
+    cpp_res = bridge.evaluate_trial(1, cfg_cnr, sim["frames"], sim["windows"])
+    ref_res = evaluate_trial_reference(cfg_cnr, sim["frames"], sim["windows"])
+    assert cpp_res["passed"] is True
+    assert cpp_res["primary_channel"] == ref_res["primary_channel"]
+    pk = str(cpp_res["primary_channel"])
+    assert cpp_res["channels"][pk]["cnr"] >= cfg_cnr.g7_min_cnr
+    assert abs(cpp_res["channels"][pk]["cnr"] - ref_res["channels"][pk]["cnr"]) < 1e-3
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from run_bench import run_benchmark
+
+    rep = run_benchmark(n_trials=20, n_seeds=1)
+    assert "h04_g7_mode_comparison" in rep
+    comp = rep["h04_g7_mode_comparison"]
+    assert "absolute" in comp and "cnr" in comp
+    assert "per_mst_pass_rate" in comp["absolute"]
+    assert "per_mst_pass_rate" in comp["cnr"]

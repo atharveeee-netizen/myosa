@@ -47,6 +47,8 @@ class DeviceConfigModel(BaseModel):
     force_max_n: float = 5.0
     enable_g9_cold_hands: bool = False
     enable_spike_rejection: bool = True
+    g7_mode: Literal["absolute", "cnr"] = "absolute"
+    g7_min_cnr: float = Field(default=6.0, ge=1.0, le=30.0)
     bootstrap_seed: int = 1337
 
 
@@ -132,6 +134,7 @@ class ChannelMetricsModel(BaseModel):
     amplitude: float
     offset: float
     contrast_counts: float
+    cnr: float = 0.0
     ci_residual_low_s: float
     ci_residual_high_s: float
     ci_block_low_s: float

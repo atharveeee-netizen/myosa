@@ -71,6 +71,7 @@ class QcrtStorage:
                 amplitude REAL NOT NULL,
                 offset REAL NOT NULL,
                 contrast_counts REAL NOT NULL,
+                cnr REAL NOT NULL DEFAULT 0.0,
                 ci_residual_low_s REAL NOT NULL,
                 ci_residual_high_s REAL NOT NULL,
                 ci_block_low_s REAL NOT NULL,
@@ -109,6 +110,11 @@ class QcrtStorage:
             self._conn.execute("ALTER TABLE trials ADD COLUMN algo_version TEXT NOT NULL DEFAULT '1.0.0'")
         if "rejected_spike_count" not in trial_cols:
             self._conn.execute("ALTER TABLE trials ADD COLUMN rejected_spike_count INTEGER NOT NULL DEFAULT 0")
+        ch_cols = {
+            r[1] for r in self._conn.execute("PRAGMA table_info(channel_results)").fetchall()
+        }
+        if "cnr" not in ch_cols:
+            self._conn.execute("ALTER TABLE channel_results ADD COLUMN cnr REAL NOT NULL DEFAULT 0.0")
         self._conn.commit()
 
     def close(self) -> None:
@@ -210,9 +216,9 @@ class QcrtStorage:
                 """
                 INSERT INTO channel_results (
                     trial_id, channel, tau_s, t90_optical_s, t90_interp_s, r2, amplitude, offset,
-                    contrast_counts, ci_residual_low_s, ci_residual_high_s,
+                    contrast_counts, cnr, ci_residual_low_s, ci_residual_high_s,
                     ci_block_low_s, ci_block_high_s, passed
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     tid,
@@ -224,6 +230,7 @@ class QcrtStorage:
                     ch["amplitude"],
                     ch["offset"],
                     ch["contrast_counts"],
+                    float(ch.get("cnr", 0.0)),
                     ch["ci_residual_low_s"],
                     ch["ci_residual_high_s"],
                     ch["ci_block_low_s"],
@@ -276,6 +283,7 @@ class QcrtStorage:
                 "amplitude": float(r["amplitude"]),
                 "offset": float(r["offset"]),
                 "contrast_counts": float(r["contrast_counts"]),
+                "cnr": float(r["cnr"]),
                 "ci_residual_low_s": float(r["ci_residual_low_s"]),
                 "ci_residual_high_s": float(r["ci_residual_high_s"]),
                 "ci_block_low_s": float(r["ci_block_low_s"]),

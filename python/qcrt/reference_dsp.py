@@ -176,9 +176,13 @@ def evaluate_trial_reference(
             ch_spikes += n_spk
         if len(base_raw) > 0:
             peak_raw = max(peak_raw, float(np.max(base_raw)))
-            i_base = float(np.mean(base_raw - dark_mean[ch]))
+            base_corr = base_raw - dark_mean[ch]
+            i_base = float(np.mean(base_corr))
+            sigma_raw = float(np.std(base_corr, ddof=1)) if len(base_corr) > 1 else 2.0
+            sigma_eff = max(sigma_raw, 2.0)
         else:
             i_base = 0.0
+            sigma_eff = 2.0
 
         hold_raw = np.array([f[key] for f in press_hold_frames], dtype=np.float64)
         if cfg.enable_spike_rejection and len(hold_raw) >= 3:
@@ -199,8 +203,12 @@ def evaluate_trial_reference(
         rel_samples = [rec_vals[j] for j in range(min(2, len(rec_vals))) if rec_times[j] <= 0.065]
         i_rel = float(np.mean(rel_samples)) if rel_samples else float(rec_vals[0])
         contrast = i_rel - i_base
+        cnr = contrast / sigma_eff
         pass_g6 = 0.0 < peak_raw < clip_thresh
-        pass_g7 = contrast >= cfg.min_contrast_counts
+        if cfg.g7_mode == "cnr":
+            pass_g7 = (contrast > 0.0) and (cnr >= cfg.g7_min_cnr)
+        else:
+            pass_g7 = contrast >= cfg.min_contrast_counts
         norm = normalize_recovery_ref(rec_vals, i_base, i_rel)
         fit = fit_exponential_ref(rec_times, norm)
         t90_int = model_free_t90_ref(rec_times, norm)
@@ -216,6 +224,7 @@ def evaluate_trial_reference(
             "t90_interp_s": t90_int,
             "r2": fit["r2"],
             "contrast_counts": contrast,
+            "cnr": cnr,
             "rejected_spikes": ch_spikes,
             "passed": passed,
         }

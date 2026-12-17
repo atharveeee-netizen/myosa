@@ -48,6 +48,7 @@ GATE_G9_COLD_HANDS = 0x0100
 
 LED_MODE_TO_INT = {"WHITE": 0, "GREEN_525NM": 1, "OFF": 2}
 CI_METHOD_TO_INT = {"residual": 0, "moving_block": 1}
+G7_MODE_TO_INT = {"absolute": 0, "cnr": 1}
 
 
 @dataclass
@@ -81,6 +82,8 @@ class QcrtConfig:
     bootstrap_seed: int = 1337
     piston_area_cm2: float = 7.1
     enable_spike_rejection: bool = True
+    g7_mode: str = "absolute"
+    g7_min_cnr: float = 6.0
 
     def force_to_hpa(self, force_n: float) -> float:
         return force_n / (self.piston_area_cm2 * 0.01)

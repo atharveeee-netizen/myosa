@@ -206,6 +206,8 @@ def create_app(
         state.cfg.force_max_n = req.force_max_n
         state.cfg.enable_g9_cold_hands = req.enable_g9_cold_hands
         state.cfg.enable_spike_rejection = req.enable_spike_rejection
+        state.cfg.g7_mode = req.g7_mode
+        state.cfg.g7_min_cnr = req.g7_min_cnr
         state.cfg.bootstrap_seed = req.bootstrap_seed
         return ConfigAckResponse(
             config_hash=state.bridge.config_hash(state.cfg),

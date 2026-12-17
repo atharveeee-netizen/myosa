@@ -329,6 +329,13 @@ components:
         enable_spike_rejection:
           type: boolean
           default: true
+        g7_mode:
+          type: string
+          enum: [absolute, cnr]
+          default: absolute
+        g7_min_cnr:
+          type: number
+          default: 6.0
         bootstrap_seed:
           type: integer
           default: 1337
@@ -535,6 +542,8 @@ components:
         offset:
           type: number
         contrast_counts:
+          type: number
+        cnr:
           type: number
         ci_residual_low_s:
           type: number

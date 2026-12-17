@@ -28,3 +28,8 @@
 - [ ] Verify APDS9960 raw driver (`Nc = 9`, `ATIME = 0xF7`, `~25 ms` integration) triggers `AVALID` at `36 Hz` with zero missed samples over a `20 s` run (`NFR-03`).
 - [ ] Confirm OLED produces zero I2C traffic during `RECORD` (`FR-10`).
 - [ ] Benchmark on-device `ANALYSE` runtime (`200` warm-started bootstrap refits) and confirm `<= 3.0 s` (`NFR-04`).
+
+## 5. Gate G7 Contrast Mode Review (`HUMAN-GATE: H-04`)
+- [ ] Run `python scripts/run_bench.py --trials 500` and compare `h04_g7_mode_comparison.absolute.per_mst_pass_rate` vs `h04_g7_mode_comparison.cnr.per_mst_pass_rate` across MST 1..10.
+- [ ] On initial physical MYOSA captures across Fitzpatrick/MST skin tones and dimmed optical coupling, record LED-on baseline noise `sigma_base` and verify `cnr = contrast_counts / max(sigma_base, 2.0)` avoids glare false passes without regressing low-contrast sensitivity.
+- [ ] Record human decision in `docs/adr/ADR-005-g7-contrast-to-noise.md` (`absolute` retained as default vs `cnr` promoted via new `ALGO_VERSION` cut).

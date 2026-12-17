@@ -36,6 +36,8 @@ qcrt::Config to_cpp_config(const qcrt_c_config_t& c) {
     cfg.bootstrap_block_len = c.bootstrap_block_len;
     cfg.bootstrap_seed = c.bootstrap_seed;
     cfg.enable_spike_rejection = (c.enable_spike_rejection != 0);
+    cfg.g7_mode = static_cast<qcrt::G7Mode>(c.g7_mode);
+    cfg.g7_min_cnr = c.g7_min_cnr;
     return cfg;
 }
 }  // namespace
@@ -79,6 +81,8 @@ void qcrt_default_config(qcrt_c_config_t* out_cfg) {
     out_cfg->bootstrap_block_len = d.bootstrap_block_len;
     out_cfg->bootstrap_seed = d.bootstrap_seed;
     out_cfg->enable_spike_rejection = d.enable_spike_rejection ? 1 : 0;
+    out_cfg->g7_mode = static_cast<uint8_t>(d.g7_mode);
+    out_cfg->g7_min_cnr = d.g7_min_cnr;
 }
 
 uint32_t qcrt_config_hash(const qcrt_c_config_t* cfg) {
@@ -162,6 +166,7 @@ int qcrt_evaluate_trial(
         dst.i_rel = src.i_rel;
         dst.contrast_counts = src.contrast_counts;
         dst.peak_counts = src.peak_counts;
+        dst.cnr = src.cnr;
         dst.ci_residual_low_s = src.ci_residual_low_s;
         dst.ci_residual_high_s = src.ci_residual_high_s;
         dst.ci_block_low_s = src.ci_block_low_s;

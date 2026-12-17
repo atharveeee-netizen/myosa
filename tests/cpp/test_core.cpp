@@ -390,6 +390,44 @@ void test_nfr07_edge_branches_and_dump_helpers() {
         assert(res_off.rejected_spike_count == 0u);
         assert(qcrt::compute_config_hash(cfg_spk) != qcrt::compute_config_hash(cfg_nospk));
     }
+
+    // H-04: g7_mode = ABSOLUTE (default) vs CNR using measured baseline noise
+    {
+        auto quiet_low = make_nominal_trial(1.8f, 4.2f, 5.0f);
+        for (size_t i = quiet_low.win.baseline_start + 4; i < quiet_low.win.baseline_end; ++i) {
+            const uint16_t jit = (i % 2 == 0) ? 4u : 0u;
+            quiet_low.frames[i].rgbc[0] = static_cast<uint16_t>(2120u + jit);
+            quiet_low.frames[i].rgbc[1] = static_cast<uint16_t>(2625u + jit);
+            quiet_low.frames[i].rgbc[2] = static_cast<uint16_t>(1718u + jit);
+            quiet_low.frames[i].rgbc[3] = static_cast<uint16_t>(4236u + jit);
+        }
+        // Scale recovery amplitude from baseline (~95 counts on C: passes CNR with low noise, fails ABSOLUTE 120)
+        for (size_t i = quiet_low.win.hold_start; i < quiet_low.win.record_end; ++i) {
+            if ((quiet_low.frames[i].flags & qcrt::FLAG_LED_ON) == 0u) continue;
+            const uint16_t excess_c = (quiet_low.frames[i].rgbc[3] > 4240u)
+                ? static_cast<uint16_t>(quiet_low.frames[i].rgbc[3] - 4240u)
+                : 0u;
+            const float scale = 95.0f / 1800.0f;
+            quiet_low.frames[i].rgbc[0] = static_cast<uint16_t>(2122u + static_cast<uint16_t>(excess_c * 0.40f * scale));
+            quiet_low.frames[i].rgbc[1] = static_cast<uint16_t>(2627u + static_cast<uint16_t>(excess_c * 0.55f * scale));
+            quiet_low.frames[i].rgbc[2] = static_cast<uint16_t>(1720u + static_cast<uint16_t>(excess_c * 0.20f * scale));
+            quiet_low.frames[i].rgbc[3] = static_cast<uint16_t>(4238u + static_cast<uint16_t>(excess_c * scale));
+        }
+        qcrt::Config cfg_abs{};
+        assert(cfg_abs.g7_mode == qcrt::G7Mode::ABSOLUTE);
+        qcrt::TrialResult res_abs{};
+        qcrt::evaluate_trial(59, cfg_abs, quiet_low.frames, quiet_low.count, quiet_low.win, res_abs);
+        assert(!res_abs.passed);
+        assert((res_abs.failed_gate_mask & qcrt::GATE_G7_CONTRAST) != 0);
+
+        qcrt::Config cfg_cnr{};
+        cfg_cnr.g7_mode = qcrt::G7Mode::CNR;
+        assert(qcrt::compute_config_hash(cfg_abs) != qcrt::compute_config_hash(cfg_cnr));
+        qcrt::TrialResult res_cnr{};
+        qcrt::evaluate_trial(60, cfg_cnr, quiet_low.frames, quiet_low.count, quiet_low.win, res_cnr);
+        assert(res_cnr.channels[3].cnr >= cfg_cnr.g7_min_cnr);
+        assert(res_cnr.passed);
+    }
 }
 
 }  // namespace

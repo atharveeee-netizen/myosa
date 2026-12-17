@@ -52,6 +52,11 @@ enum class CiMethod : uint8_t {
     MOVING_BLOCK = 1
 };
 
+enum class G7Mode : uint8_t {
+    ABSOLUTE = 0,
+    CNR = 1
+};
+
 enum FrameFlags : uint16_t {
     FLAG_NONE = 0x0000,
     FLAG_LED_ON = 0x0001,
@@ -98,6 +103,7 @@ struct ChannelFitResult {
     float i_rel = 0.0f;
     float contrast_counts = 0.0f;
     float peak_counts = 0.0f;
+    float cnr = 0.0f;
     float ci_residual_low_s = 0.0f;
     float ci_residual_high_s = 0.0f;
     float ci_block_low_s = 0.0f;

@@ -338,6 +338,15 @@ void evaluate_trial(
             base_sum += static_cast<double>(ws.rec_intensity[i] - dark_mean[k]);
         }
         ch.i_base = (base_cnt > 0) ? static_cast<float>(base_sum / static_cast<double>(base_cnt)) : 0.0f;
+        double var_sum = 0.0;
+        for (size_t i = 0; i < base_cnt; ++i) {
+            const double d = static_cast<double>(ws.rec_intensity[i] - dark_mean[k]) - static_cast<double>(ch.i_base);
+            var_sum += d * d;
+        }
+        const float sigma_raw = (base_cnt > 1)
+            ? static_cast<float>(std::sqrt(var_sum / static_cast<double>(base_cnt - 1)))
+            : 2.0f;
+        const float sigma_eff = (sigma_raw > 2.0f) ? sigma_raw : 2.0f;
 
         // Press/hold raw LED-on segment peak check (with optional spike rejection)
         size_t hold_raw_cnt = 0;
@@ -390,7 +399,12 @@ void evaluate_trial(
         }
         ch.i_rel = (rel_cnt > 0) ? static_cast<float>(rel_sum / static_cast<double>(rel_cnt)) : 0.0f;
         ch.contrast_counts = ch.i_rel - ch.i_base;
-        ch.pass_g7 = (ch.contrast_counts >= cfg.min_contrast_counts);
+        ch.cnr = ch.contrast_counts / sigma_eff;
+        if (cfg.g7_mode == G7Mode::CNR) {
+            ch.pass_g7 = (ch.contrast_counts > 0.0f) && (ch.cnr >= cfg.g7_min_cnr);
+        } else {
+            ch.pass_g7 = (ch.contrast_counts >= cfg.min_contrast_counts);
+        }
 
         if (r_idx >= 6 && std::fabs(ch.contrast_counts) > 1.0f) {
             normalize_recovery(ws.rec_intensity, r_idx, ch.i_base, ch.i_rel, ws.rec_norm);

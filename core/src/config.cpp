@@ -56,6 +56,9 @@ uint32_t compute_config_hash(const Config& cfg) {
     fnv1a_val(h, cfg.bootstrap_seed);
     const uint8_t spk = cfg.enable_spike_rejection ? 1u : 0u;
     fnv1a_val(h, spk);
+    const uint8_t g7m = static_cast<uint8_t>(cfg.g7_mode);
+    fnv1a_val(h, g7m);
+    fnv1a_val(h, cfg.g7_min_cnr);
     return h;
 }
 

@@ -11,6 +11,7 @@ from .constants import (
     ALGO_VERSION,
     CHANNELS,
     CI_METHOD_TO_INT,
+    G7_MODE_TO_INT,
     GATE_NAMES,
     LED_MODE_TO_INT,
     MANDATORY_DISCLAIMER,
@@ -45,6 +46,8 @@ class _CConfig(ctypes.Structure):
         ("bootstrap_block_len", ctypes.c_uint16),
         ("bootstrap_seed", ctypes.c_uint32),
         ("enable_spike_rejection", ctypes.c_uint8),
+        ("g7_mode", ctypes.c_uint8),
+        ("g7_min_cnr", ctypes.c_float),
     ]
 
 
@@ -74,6 +77,7 @@ class _CChannelResult(ctypes.Structure):
         ("i_rel", ctypes.c_float),
         ("contrast_counts", ctypes.c_float),
         ("peak_counts", ctypes.c_float),
+        ("cnr", ctypes.c_float),
         ("ci_residual_low_s", ctypes.c_float),
         ("ci_residual_high_s", ctypes.c_float),
         ("ci_block_low_s", ctypes.c_float),
@@ -219,6 +223,8 @@ class CppCoreBridge:
         c.bootstrap_block_len = cfg.bootstrap_block_len
         c.bootstrap_seed = cfg.bootstrap_seed
         c.enable_spike_rejection = 1 if cfg.enable_spike_rejection else 0
+        c.g7_mode = G7_MODE_TO_INT[cfg.g7_mode]
+        c.g7_min_cnr = cfg.g7_min_cnr
         return c
 
     def config_hash(self, cfg: QcrtConfig) -> str:
@@ -297,6 +303,7 @@ class CppCoreBridge:
                 "i_rel": float(ch.i_rel),
                 "contrast_counts": float(ch.contrast_counts),
                 "peak_counts": float(ch.peak_counts),
+                "cnr": float(ch.cnr),
                 "ci_residual_low_s": float(ch.ci_residual_low_s),
                 "ci_residual_high_s": float(ch.ci_residual_high_s),
                 "ci_block_low_s": float(ch.ci_block_low_s),

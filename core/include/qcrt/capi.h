@@ -42,6 +42,8 @@ typedef struct {
     uint16_t bootstrap_block_len;
     uint32_t bootstrap_seed;
     uint8_t enable_spike_rejection;
+    uint8_t g7_mode;
+    float g7_min_cnr;
 } qcrt_c_config_t;
 
 typedef struct {
@@ -67,6 +69,7 @@ typedef struct {
     float i_rel;
     float contrast_counts;
     float peak_counts;
+    float cnr;
     float ci_residual_low_s;
     float ci_residual_high_s;
     float ci_block_low_s;

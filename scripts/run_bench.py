@@ -234,6 +234,47 @@ def run_benchmark(n_trials: int = 500, n_seeds: int = 3, out_path: Path | None =
         if bridge.evaluate_trial(30100 + m_idx, cfg_no_spk, s_sp["frames"], s_sp["windows"])["passed"]:
             spk_pass_off += 1
 
+    # H-04: per-MST comparison between g7_mode = absolute (default) vs cnr
+    cfg_abs = QcrtConfig(g7_mode="absolute")
+    cfg_cnr = QcrtConfig(g7_mode="cnr")
+    g7_per_mst = max(2, min(10, max(2, n_trials // 50)))
+    g7_modes_out: Dict[str, Dict[str, Any]] = {}
+    g7_sims: List[tuple[int, Dict[str, Any]]] = []
+    for mst in range(1, 11):
+        for k_g in range(g7_per_mst):
+            # Attenuated/glare coupling at higher MST or borderline dimming
+            glare = 0.05 if mst <= 7 else 0.14
+            sim_g = simulate_trial(
+                SimScenario(
+                    true_tau_s=1.5 + 0.4 * (k_g % 4),
+                    mst_tone=mst,
+                    glare_leak_frac=glare,
+                    seed=95000 + mst * 100 + k_g,
+                ),
+                cfg_abs,
+            )
+            g7_sims.append((mst, sim_g))
+
+    for mode_name, mode_cfg in (("absolute", cfg_abs), ("cnr", cfg_cnr)):
+        m_tot: Counter[str] = Counter()
+        m_pass: Counter[str] = Counter()
+        tot_pass = 0
+        for g_idx, (mst, sim_g) in enumerate(g7_sims):
+            m_tot[str(mst)] += 1
+            res_g = bridge.evaluate_trial(35000 + g_idx, mode_cfg, sim_g["frames"], sim_g["windows"])
+            if res_g["passed"]:
+                m_pass[str(mst)] += 1
+                tot_pass += 1
+        g7_modes_out[mode_name] = {
+            "n_trials": len(g7_sims),
+            "passed_trials": tot_pass,
+            "overall_pass_rate": tot_pass / float(len(g7_sims)),
+            "per_mst_pass_rate": {
+                str(m): (m_pass[str(m)] / float(m_tot[str(m)]) if m_tot[str(m)] > 0 else 0.0)
+                for m in range(1, 11)
+            },
+        }
+
     mean_rel_err = float(np.mean(rel_errors))
     p95_rel_err = float(np.percentile(rel_errors, 95))
     max_rel_err = float(np.max(rel_errors))
@@ -278,6 +319,11 @@ def run_benchmark(n_trials: int = 500, n_seeds: int = 3, out_path: Path | None =
             "stored_baseline_v1_0_0_mean_rel_err": 0.010202,
             "stored_baseline_v1_0_0_p95_rel_err": 0.026805,
             "non_regression_within_0_1pp": (mean_rel_err <= 0.010202 + 0.001) and (p95_rel_err <= 0.026805 + 0.001),
+        },
+        "h04_g7_mode_comparison": {
+            "human_gate_status": "awaiting_human_decision",
+            "default_mode": cfg.g7_mode,
+            **g7_modes_out,
         },
         "winning_channel_counts": dict(overall_winners),
         "rejection_reason_counts": dict(nominal_rejections),
