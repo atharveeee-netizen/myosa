@@ -224,3 +224,27 @@ def test_u11_device_scan_select_connect_and_slim_footer() -> None:
     assert 'id="footer-disclaimer"' in footer_chunk
     assert "36 Hz" not in footer_chunk
     assert "cfg:" not in footer_chunk
+
+
+def test_u12_plain_errors_empty_states_and_auto_reconnect() -> None:
+    """U-12: Plain-language errors, empty states, no raw HTTP codes, and automatic BLE/WS reconnect."""
+    strings_js = (ROOT / "frontend" / "js" / "strings.js").read_text(encoding="utf-8")
+    api_js = (ROOT / "frontend" / "js" / "api.js").read_text(encoding="utf-8")
+    main_js = (ROOT / "frontend" / "js" / "main.js").read_text(encoding="utf-8")
+    index_html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+
+    for msg in (
+        "Bluetooth is turned off or unavailable.",
+        "Connection to the sensor was lost.",
+        "The measurement timed out before finishing.",
+        "Nothing recorded yet",
+    ):
+        assert (msg in strings_js) or (msg in index_html), f"Missing plain-language state/error: {msg}"
+
+    assert "friendlyError" in api_js
+    assert "attemptAutoReconnect" in main_js
+    for js_file in (ROOT / "frontend" / "js").rglob("*.js"):
+        txt = js_file.read_text(encoding="utf-8")
+        assert "res.status" not in txt or "friendlyError" in txt
+        assert "HTTP $" not in txt
+        assert "Request error (" not in txt

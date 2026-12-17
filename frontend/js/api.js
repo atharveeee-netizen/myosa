@@ -1,25 +1,65 @@
 /**
- * Local gateway REST and WebSocket client.
+ * Local gateway REST and WebSocket client with plain-language error mapping.
  */
 
+import { ERRORS } from './strings.js';
+
+export function friendlyError(status, detail = '', errorCode = '') {
+  const low = `${errorCode} ${detail}`.toLowerCase();
+  if (errorCode === 'bluetooth_off' || low.includes('bluetooth') || low.includes('bleak')) {
+    return ERRORS.bluetoothOff;
+  }
+  if (low.includes('disconnect') || low.includes('connection lost') || low.includes('not connected')) {
+    return ERRORS.deviceLost;
+  }
+  if (low.includes('timed out') || low.includes('timeout')) {
+    return ERRORS.timeout;
+  }
+  if (status === 403 || low.includes('consent')) {
+    return ERRORS.consentRequired;
+  }
+  if (status === 409) {
+    return low.includes('progress')
+      ? 'A measurement is already in progress.'
+      : ERRORS.noDevice;
+  }
+  if (status === 422 || status === 400) {
+    return 'Please check the entered details and try again.';
+  }
+  if (status === 503 || status === 0) {
+    return ERRORS.serverUnavailable;
+  }
+  return 'An unexpected measurement issue occurred. Please check the sensor and try again.';
+}
+
 export async function apiRequest(url, opts = {}) {
-  const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json' },
-    ...opts,
-  });
+  let res;
+  try {
+    res = await fetch(url, {
+      headers: { 'Content-Type': 'application/json' },
+      ...opts,
+    });
+  } catch (_) {
+    throw new Error(ERRORS.serverUnavailable);
+  }
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || `Request error (${res.status})`);
+    const err = await res.json().catch(() => ({ detail: '' }));
+    throw new Error(friendlyError(res.status, err.detail || '', err.error_code || ''));
   }
   return res.json();
 }
 
 export async function fetchSessionDownload(sessionId, fmt) {
-  const url = `/api/v1/exports/${sessionId}/download?fmt=${encodeURIComponent(fmt)}`;
-  const res = await fetch(url);
+  let res;
+  try {
+    const url = `/api/v1/exports/${sessionId}/download?fmt=${encodeURIComponent(fmt)}`;
+    res = await fetch(url);
+  } catch (_) {
+    throw new Error(ERRORS.serverUnavailable);
+  }
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: `Request error (${res.status})` }));
-    throw new Error(err.detail || `Request error (${res.status})`);
+    const err = await res.json().catch(() => ({ detail: '' }));
+    throw new Error(friendlyError(res.status, err.detail || '', err.error_code || ''));
   }
   return res;
 }
@@ -31,7 +71,7 @@ export async function ensureSession(state, subjectMeta = null) {
   }
   const srcType = state.demoMode ? 'demo' : 'ble';
   if (srcType === 'ble' && !meta.consentVerified) {
-    throw new Error('Confirm participant consent before measuring on a Bluetooth sensor.');
+    throw new Error(ERRORS.consentRequired);
   }
   const sig = `${meta.subjectCode}|${srcType}|${meta.hand || ''}|${meta.finger || ''}|${Boolean(meta.consentVerified)}|${meta.notes || ''}`;
   if (state.sessionId !== null && state.sessionSignature === sig) {
@@ -53,7 +93,7 @@ export async function ensureSession(state, subjectMeta = null) {
   return state.sessionId;
 }
 
-export function openGatewayWebSocket(onMessage) {
+export function openGatewayWebSocket(onMessage, onClose = null) {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   try {
     const ws = new WebSocket(`${proto}//${location.host}/api/v1/ws`);
@@ -62,6 +102,9 @@ export function openGatewayWebSocket(onMessage) {
         const msg = JSON.parse(ev.data);
         if (onMessage) onMessage(msg);
       } catch (_) {}
+    };
+    ws.onclose = () => {
+      if (onClose) onClose();
     };
     return ws;
   } catch (_) {

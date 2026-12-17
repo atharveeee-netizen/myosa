@@ -198,6 +198,7 @@
       "id": "U-11",
       "release": "R3",
       "status": "done",
+      "commit": "e1bf853",
       "title": "Device view: BLE scan, select, connect/disconnect, status chip, firmware version, last seen, slim connection footer",
       "fr_nfr": ["FR-20"],
       "depends_on": ["U-10"],
@@ -206,7 +207,7 @@
     {
       "id": "U-12",
       "release": "R3",
-      "status": "ready",
+      "status": "done",
       "title": "Plain-language errors, empty states, friendly HTTP/WS error mapping, and automatic BLE reconnect loop",
       "fr_nfr": ["FR-20"],
       "depends_on": ["U-11"],

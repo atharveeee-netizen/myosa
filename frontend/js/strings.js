@@ -170,3 +170,15 @@ export const STRINGS = {
     demo: 'DEMO MODE',
   },
 };
+
+export const ERRORS = {
+  bluetoothOff: 'Bluetooth is turned off or unavailable.',
+  deviceLost: 'Connection to the sensor was lost.',
+  timeout: 'The measurement timed out before finishing.',
+  nothingRecorded: 'Nothing recorded yet',
+  consentRequired: 'Confirm participant consent before measuring or exporting Bluetooth recordings.',
+  noDevice: 'Connect a Bluetooth optical sensor before starting.',
+  reconnecting: 'Sensor disconnected — attempting to reconnect...',
+  reconnected: 'Sensor reconnected.',
+  serverUnavailable: 'Could not reach the local measurement service. Make sure it is running.',
+};

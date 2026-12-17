@@ -4,7 +4,7 @@
 
 import { apiRequest, openGatewayWebSocket } from './api.js';
 import { showBanner, state } from './state.js';
-import { MANDATORY_DISCLAIMER_TEXT, STRINGS, VIEW_META } from './strings.js';
+import { ERRORS, MANDATORY_DISCLAIMER_TEXT, STRINGS, VIEW_META } from './strings.js';
 import { bindDeviceEvents, updateDeviceFooter } from './views/device.js';
 import { bindHelpEvents } from './views/help.js';
 import {
@@ -46,9 +46,41 @@ export function switchView(viewName) {
   }
 }
 
+let lastBleAddress = null;
+let reconnectTimer = null;
+
+async function attemptAutoReconnect(attempt = 1) {
+  if (!lastBleAddress || state.demoMode) return;
+  const lbl = document.getElementById('gateway-status-label');
+  const dot = document.getElementById('gateway-status-dot');
+  if (lbl) lbl.textContent = `${ERRORS.reconnecting} (${attempt}/3)`;
+  if (dot) dot.style.background = 'var(--status-warn)';
+  showBanner(ERRORS.reconnecting, false);
+  try {
+    const info = await apiRequest('/api/v1/device/connect', {
+      method: 'POST',
+      body: JSON.stringify({ mode: 'ble', address_or_path: lastBleAddress }),
+    });
+    updateDeviceFooter(info);
+    if (info.connected) {
+      setMeasureState('ready');
+      showBanner(ERRORS.reconnected, false);
+      return;
+    }
+  } catch (_) {}
+  if (attempt < 3) {
+    reconnectTimer = setTimeout(() => attemptAutoReconnect(attempt + 1), 3000);
+  } else {
+    showBanner(ERRORS.deviceLost);
+  }
+}
+
 async function handleGatewayEvent(msg) {
   if (!msg || !msg.event) return;
   if (msg.event === 'device_state') {
+    if (msg.mode === 'ble' && msg.connected && msg.address) {
+      lastBleAddress = msg.address;
+    }
     updateDeviceFooter(msg);
     if (!msg.connected && !['resting', 'pressing', 'holding', 'releasing', 'recording', 'analysing'].includes(state.measureState)) {
       setMeasureState('no_device');
@@ -67,9 +99,16 @@ async function handleGatewayEvent(msg) {
     const frames = await apiRequest(`/api/v1/trials/${msg.trial.trial_id}/frames`).catch(() => state.liveFrames);
     renderTrial(msg.trial, frames);
   } else if (msg.event === 'disconnected') {
-    setMeasureState('no_device', msg.reason || 'Sensor disconnected.');
+    setMeasureState('no_device', ERRORS.deviceLost);
+    if (msg.reason !== 'Disconnected by user') {
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      attemptAutoReconnect(1);
+    } else {
+      lastBleAddress = null;
+    }
   } else if (msg.event === 'error') {
-    setMeasureState('error', msg.message || 'Measurement error.');
+    const txt = (msg.message || '').toLowerCase().includes('time') ? ERRORS.timeout : (msg.message || ERRORS.deviceLost);
+    setMeasureState('error', txt);
   }
 }
 
@@ -119,13 +158,18 @@ async function initGateway() {
       if (consentEl) consentEl.checked = Boolean(last.consent_verified);
     }
     syncSubjectState();
-    openGatewayWebSocket(handleGatewayEvent);
+    const connectWs = () => {
+      openGatewayWebSocket(handleGatewayEvent, () => {
+        setTimeout(connectWs, 3000);
+      });
+    };
+    connectWs();
   } catch (_) {
     const dot = document.getElementById('gateway-status-dot');
     const lbl = document.getElementById('gateway-status-label');
     if (dot) dot.style.background = 'var(--status-err)';
     if (lbl) lbl.textContent = STRINGS.gatewayOffline;
-    setMeasureState('error', STRINGS.gatewayOfflineHint);
+    setMeasureState('error', ERRORS.serverUnavailable);
   }
 }
 

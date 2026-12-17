@@ -4,7 +4,7 @@
 
 import { apiRequest } from '../api.js';
 import { showBanner, state } from '../state.js';
-import { STRINGS } from '../strings.js';
+import { ERRORS } from '../strings.js';
 
 function formatLastSeen(isoStr) {
   if (!isoStr) return 'Never';
@@ -92,7 +92,7 @@ export async function scanBluetoothDevices() {
       }
     }
   } catch (e) {
-    showBanner(e.message || STRINGS.gatewayOfflineHint);
+    showBanner(e.message || ERRORS.bluetoothOff);
   } finally {
     if (scanBtn) scanBtn.disabled = false;
   }
