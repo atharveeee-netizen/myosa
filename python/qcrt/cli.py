@@ -32,6 +32,12 @@ def build_parser() -> argparse.ArgumentParser:
     serve_p.add_argument("--db", default="qcrt_gateway.sqlite3")
     serve_p.add_argument("--host", default="127.0.0.1")
     serve_p.add_argument("--port", type=int, default=8000)
+    serve_p.add_argument(
+        "--demo",
+        action="store_true",
+        default=False,
+        help="Enable simulated demo mode and simulator endpoints",
+    )
 
     cal_p = sub.add_parser("calibrate", help="Run HX711/TMP117 bench calibration (FR-33)")
     cal_p.add_argument("--force-csv", required=True, type=Path)
@@ -60,7 +66,7 @@ def main(argv: list[str] | None = None) -> int:
                 "This server has no authentication; bind to 127.0.0.1 or place behind an authenticated TLS reverse proxy.",
                 file=sys.stderr,
             )
-        app = create_app(args.db)
+        app = create_app(args.db, demo_mode=bool(args.demo))
         uvicorn.run(app, host=args.host, port=args.port)
         return 0
 

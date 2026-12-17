@@ -33,9 +33,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DeviceInfoResponse"
+  /api/v1/device/scan:
+    get:
+      summary: Scan for nearby Bluetooth optical refill sensors
+      operationId: scanDevices
+      responses:
+        "200":
+          description: Discovered peripherals
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceScanResponse"
+        "503":
+          description: Bluetooth adapter unavailable or disabled
   /api/v1/device/connect:
     post:
-      summary: Connect device backend (simulated, file_replay, or ble)
+      summary: Connect device backend (ble, file_replay, or demo simulator when enabled)
       operationId: connectDevice
       requestBody:
         required: true
@@ -46,6 +59,17 @@ paths:
       responses:
         "200":
           description: Connected device status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceInfoResponse"
+  /api/v1/device/disconnect:
+    post:
+      summary: Disconnect active measurement hardware
+      operationId: disconnectDevice
+      responses:
+        "200":
+          description: Disconnected device info
           content:
             application/json:
               schema:
@@ -96,9 +120,43 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SessionSummary"
+  /api/v1/trials/start:
+    post:
+      summary: Start an asynchronous streaming trial over the connected device and WebSocket
+      operationId: startTrial
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrialStartRequest"
+      responses:
+        "202":
+          description: Streaming measurement started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrialStartResponse"
+  /api/v1/trials/{trial_id}/abort:
+    post:
+      summary: Abort an active streaming measurement
+      operationId: abortTrial
+      parameters:
+        - name: trial_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Abort acknowledgment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrialAbortResponse"
   /api/v1/trials/run:
     post:
-      summary: Execute or capture a single trial on the connected device
+      summary: Execute a synchronous demo trial (available only with --demo)
       operationId: runTrial
       requestBody:
         required: true
@@ -190,13 +248,46 @@ components:
           type: string
         mandatory_disclaimer:
           type: string
+        demo_mode:
+          type: boolean
+    ScannedDevice:
+      type: object
+      required: [name, address]
+      properties:
+        name:
+          type: string
+        address:
+          type: string
+        rssi:
+          type: integer
+          nullable: true
+        is_qcrt:
+          type: boolean
+    DeviceScanResponse:
+      type: object
+      required: [devices, bluetooth_available, mandatory_disclaimer]
+      properties:
+        devices:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScannedDevice"
+        bluetooth_available:
+          type: boolean
+        error_code:
+          type: string
+          nullable: true
+        detail:
+          type: string
+          nullable: true
+        mandatory_disclaimer:
+          type: string
     DeviceConnectRequest:
       type: object
       required: [mode]
       properties:
         mode:
           type: string
-          enum: [simulated, file_replay, ble]
+          enum: [simulated, demo, file_replay, ble]
         address_or_path:
           type: string
           nullable: true
@@ -257,6 +348,58 @@ components:
         protocol_version:
           type: integer
         config_hash:
+          type: string
+        mandatory_disclaimer:
+          type: string
+        connected:
+          type: boolean
+        address:
+          type: string
+          nullable: true
+        name:
+          type: string
+          nullable: true
+        last_seen:
+          type: string
+          nullable: true
+        demo_mode:
+          type: boolean
+    TrialStartRequest:
+      type: object
+      required: [session_id]
+      properties:
+        session_id:
+          type: integer
+        scenario:
+          type: string
+        true_tau_s:
+          type: number
+        fault:
+          type: string
+          nullable: true
+        seed:
+          type: integer
+    TrialStartResponse:
+      type: object
+      required: [trial_id, session_id, state, mandatory_disclaimer]
+      properties:
+        trial_id:
+          type: integer
+        session_id:
+          type: integer
+        state:
+          type: string
+        mandatory_disclaimer:
+          type: string
+    TrialAbortResponse:
+      type: object
+      required: [trial_id, aborted, state, mandatory_disclaimer]
+      properties:
+        trial_id:
+          type: integer
+        aborted:
+          type: boolean
+        state:
           type: string
         mandatory_disclaimer:
           type: string

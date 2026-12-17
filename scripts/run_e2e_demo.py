@@ -23,7 +23,7 @@ def run_demo(out_dir: Path | None = None) -> dict:
     if db_path.exists():
         db_path.unlink()
 
-    app = create_app(db_path)
+    app = create_app(db_path, demo_mode=True)
     client = TestClient(app)
 
     # 1. Connect simulated MYOSA device & create pseudonymized demo session

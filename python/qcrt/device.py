@@ -2,12 +2,49 @@
 
 from __future__ import annotations
 
+import asyncio
+import datetime
 import json
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from .constants import FIRMWARE_VERSION, MANDATORY_DISCLAIMER, PROTOCOL_VERSION, QcrtConfig
+
+
+class BluetoothUnavailableError(RuntimeError):
+    """Raised when OS Bluetooth adapter is disabled or bleak is missing."""
+
+
+class DeviceDisconnectedError(RuntimeError):
+    """Raised when BLE connection drops unexpectedly."""
+
+
+async def scan_ble_devices(timeout_s: float = 4.0) -> List[Dict[str, Any]]:
+    """Scan nearby Bluetooth Low Energy peripherals for WANTWO MYOSA hardware."""
+    try:
+        from bleak import BleakScanner  # type: ignore
+    except ImportError as exc:
+        raise BluetoothUnavailableError(
+            "Bluetooth support is not installed on this system."
+        ) from exc
+    try:
+        found = await BleakScanner.discover(timeout=timeout_s, return_adv=True)
+    except Exception as exc:
+        raise BluetoothUnavailableError(f"Bluetooth adapter unavailable: {exc}") from exc
+
+    devices: List[Dict[str, Any]] = []
+    items = found.values() if isinstance(found, dict) else [(d, None) for d in found]
+    for entry in items:
+        dev, adv = entry if isinstance(entry, tuple) else (entry, None)
+        name = str(getattr(dev, "name", None) or (getattr(adv, "local_name", None) if adv else "") or "Unknown Device")
+        addr = str(getattr(dev, "address", ""))
+        rssi = getattr(adv, "rssi", None) if adv else getattr(dev, "rssi", None)
+        low = name.lower()
+        is_qcrt = any(tok in low for tok in ("qcrt", "wantwo", "myosa"))
+        devices.append({"name": name, "address": addr, "rssi": int(rssi) if rssi is not None else None, "is_qcrt": is_qcrt})
+    devices.sort(key=lambda d: (not d["is_qcrt"], -(d["rssi"] if d["rssi"] is not None else -120)))
+    return devices
 from .core_bridge import CppCoreBridge
 from .protocol import (
     BLE_CHAR_CONTROL_UUID,
@@ -55,6 +92,10 @@ class SimulatedDevice(DeviceInterface):
         self.seed = seed
         self.drop_every_n = drop_every_n
         self.bridge = CppCoreBridge()
+        self.connected = True
+        self.address: Optional[str] = "DEMO-VIRTUAL"
+        self.name: Optional[str] = "Demo Sensor"
+        self.last_seen: Optional[str] = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
     def device_info(self, cfg: QcrtConfig) -> Dict[str, Any]:
         return {
@@ -63,7 +104,47 @@ class SimulatedDevice(DeviceInterface):
             "protocol_version": PROTOCOL_VERSION,
             "config_hash": self.bridge.config_hash(cfg),
             "mandatory_disclaimer": MANDATORY_DISCLAIMER,
+            "connected": self.connected,
+            "address": self.address,
+            "name": self.name,
+            "last_seen": self.last_seen,
         }
+
+    async def stream_trial(
+        self,
+        trial_id: int,
+        cfg: QcrtConfig,
+        scenario_params: Optional[Dict[str, Any]] = None,
+        on_state: Optional[Callable[[Dict[str, Any]], Awaitable[None]]] = None,
+        on_frame: Optional[Callable[[Dict[str, Any]], Awaitable[None]]] = None,
+        abort_event: Optional[asyncio.Event] = None,
+    ) -> Dict[str, Any]:
+        res = self.run_trial(trial_id, cfg, scenario_params)
+        frames = res["frames"]
+        win = res["windows"]
+        n = len(frames)
+        for idx, frame in enumerate(frames):
+            if abort_event is not None and abort_event.is_set():
+                raise asyncio.CancelledError("Trial aborted by user")
+            if on_state is not None:
+                if idx == 0:
+                    await on_state({"state": "resting"})
+                elif idx == win.get("press_start"):
+                    await on_state({"state": "pressing"})
+                elif idx == win.get("hold_start"):
+                    await on_state({"state": "holding"})
+                elif idx == win.get("hold_end"):
+                    await on_state({"state": "releasing"})
+                elif idx == win.get("record_start"):
+                    await on_state({"state": "recording"})
+            if on_frame is not None and (idx % 4 == 0 or idx == n - 1):
+                await on_frame(frame)
+            if idx % 20 == 0:
+                await asyncio.sleep(0)
+        if on_state is not None:
+            await on_state({"state": "analysing"})
+        self.last_seen = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        return res
 
     def run_trial(
         self,
@@ -136,6 +217,9 @@ class FileReplayDevice(DeviceInterface):
             "protocol_version": PROTOCOL_VERSION,
             "config_hash": self.bridge.config_hash(cfg),
             "mandatory_disclaimer": MANDATORY_DISCLAIMER,
+            "connected": True,
+            "address": str(self.replay_path),
+            "name": self.replay_path.name,
         }
 
     def run_trial(
@@ -280,27 +364,43 @@ class BleDevice(DeviceInterface):
 
     mode = "ble"
 
-    def __init__(self, address: str, transport: Optional[BleGattTransport] = None) -> None:
-        self.address = address
+    def __init__(
+        self,
+        address: Optional[str] = None,
+        transport: Optional[BleGattTransport] = None,
+        name: Optional[str] = None,
+    ) -> None:
+        self.address: Optional[str] = address or None
+        self.name: Optional[str] = name or ("MYOSA qCRT" if self.address else None)
+        self.connected: bool = bool(self.address)
+        self.last_seen: Optional[str] = (
+            datetime.datetime.now(datetime.timezone.utc).isoformat() if self.connected else None
+        )
         self.transport: BleGattTransport = transport or BleakGattTransport()
         self.bridge = CppCoreBridge()
+
+    def disconnect(self) -> None:
+        self.connected = False
 
     def device_info(self, cfg: QcrtConfig) -> Dict[str, Any]:
         return {
             "mode": self.mode,
-            "firmware_version": FIRMWARE_VERSION,
+            "firmware_version": FIRMWARE_VERSION if self.connected else "unavailable",
             "protocol_version": PROTOCOL_VERSION,
             "config_hash": self.bridge.config_hash(cfg),
             "mandatory_disclaimer": MANDATORY_DISCLAIMER,
+            "connected": self.connected,
+            "address": self.address,
+            "name": self.name,
+            "last_seen": self.last_seen,
         }
 
-    def run_trial(
+    def _finalize_raw_trial(
         self,
         trial_id: int,
         cfg: QcrtConfig,
-        scenario_params: Optional[Dict[str, Any]] = None,
+        raw: Dict[str, Any],
     ) -> Dict[str, Any]:
-        raw = self.transport.execute_trial(self.address, trial_id, cfg)
         stream_frames: List[Dict[str, Any]] = []
         for pkt in raw.get("frame_packets", []):
             _, dec = decode_frame_packet(pkt)
@@ -334,4 +434,45 @@ class BleDevice(DeviceInterface):
         res["dropped_frames_recovered"] = recovered_count
         res["firmware_version"] = FIRMWARE_VERSION
         res["protocol_version"] = PROTOCOL_VERSION
+        self.last_seen = datetime.datetime.now(datetime.timezone.utc).isoformat()
         return res
+
+    def run_trial(
+        self,
+        trial_id: int,
+        cfg: QcrtConfig,
+        scenario_params: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        if not self.connected or not self.address:
+            raise DeviceDisconnectedError("No Bluetooth sensor connected")
+        raw = self.transport.execute_trial(self.address, trial_id, cfg)
+        return self._finalize_raw_trial(trial_id, cfg, raw)
+
+    async def stream_trial(
+        self,
+        trial_id: int,
+        cfg: QcrtConfig,
+        scenario_params: Optional[Dict[str, Any]] = None,
+        on_state: Optional[Callable[[Dict[str, Any]], Awaitable[None]]] = None,
+        on_frame: Optional[Callable[[Dict[str, Any]], Awaitable[None]]] = None,
+        abort_event: Optional[asyncio.Event] = None,
+    ) -> Dict[str, Any]:
+        if not self.connected or not self.address:
+            raise DeviceDisconnectedError("No Bluetooth sensor connected")
+        stream_fn = getattr(self.transport, "stream_trial", None)
+        if callable(stream_fn):
+            raw = await stream_fn(
+                self.address,
+                trial_id,
+                cfg,
+                on_state=on_state,
+                on_frame=on_frame,
+                abort_event=abort_event,
+            )
+        else:
+            if on_state is not None:
+                await on_state({"state": "recording"})
+            raw = await asyncio.to_thread(self.transport.execute_trial, self.address, trial_id, cfg)
+        if on_state is not None:
+            await on_state({"state": "analysing"})
+        return self._finalize_raw_trial(trial_id, cfg, raw)

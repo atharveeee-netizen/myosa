@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, Literal, Optional
+from typing import Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -10,6 +10,22 @@ class HealthResponse(BaseModel):
     status: str
     api_version: str
     openapi_version: str
+    mandatory_disclaimer: str
+    demo_mode: bool = False
+
+
+class ScannedDevice(BaseModel):
+    name: str
+    address: str
+    rssi: Optional[int] = None
+    is_qcrt: bool = False
+
+
+class DeviceScanResponse(BaseModel):
+    devices: List[ScannedDevice]
+    bluetooth_available: bool = True
+    error_code: Optional[str] = None
+    detail: Optional[str] = None
     mandatory_disclaimer: str
 
 
@@ -41,6 +57,33 @@ class DeviceInfoResponse(BaseModel):
     firmware_version: str
     protocol_version: int
     config_hash: str
+    mandatory_disclaimer: str
+    connected: bool = False
+    address: Optional[str] = None
+    name: Optional[str] = None
+    last_seen: Optional[str] = None
+    demo_mode: bool = False
+
+
+class TrialStartRequest(BaseModel):
+    session_id: int
+    scenario: str = Field(default="nominal", pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    true_tau_s: float = Field(default=1.5, ge=0.3, le=15.0)
+    fault: Optional[str] = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,32}$")
+    seed: int = 42
+
+
+class TrialStartResponse(BaseModel):
+    trial_id: int
+    session_id: int
+    state: str
+    mandatory_disclaimer: str
+
+
+class TrialAbortResponse(BaseModel):
+    trial_id: int
+    aborted: bool
+    state: str
     mandatory_disclaimer: str
 
 

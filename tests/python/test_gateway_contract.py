@@ -28,10 +28,11 @@ def test_fr22_openapi_contract_paths_match_gateway(tmp_path: Path) -> None:
 
 def test_fr20_fr21_fr24_fr25_end_to_end_gateway_and_consent_gate(tmp_path: Path) -> None:
     """FR-20, FR-21, FR-24, FR-25: Device modes, persistence, CSV/Parquet export, and consent gate."""
-    app = create_app(tmp_path / "gw2.sqlite3")
+    app = create_app(tmp_path / "gw2.sqlite3", demo_mode=True)
     client = TestClient(app)
 
     assert client.get("/api/v1/health").json()["mandatory_disclaimer"] == MANDATORY_DISCLAIMER
+    assert client.get("/api/v1/health").json()["demo_mode"] is True
     assert client.get("/api/v1/device/info").json()["mode"] == "simulated"
 
     # Update config
@@ -195,3 +196,118 @@ def test_offline_assets_cors_and_xss_input_validation(tmp_path: Path) -> None:
     assert ok_cors.headers.get("access-control-allow-origin") == "http://127.0.0.1:8000"
     bad_cors = client.get("/api/v1/health", headers={"Origin": "https://untrusted.example"})
     assert "access-control-allow-origin" not in bad_cors.headers
+
+
+def test_u05_hardware_first_default_scan_start_abort_and_ws(tmp_path: Path) -> None:
+    """U-05: Real BLE is default, --demo gates simulator routes, /device/scan & /trials/start + abort + WS work."""
+    import asyncio
+    from qcrt.constants import QcrtConfig
+    from qcrt.simulator import SimScenario, simulate_trial
+
+    async def fake_scan() -> list[dict]:
+        return [{"name": "WANTWO-MYOSA", "address": "AA:BB:CC:DD:EE:01", "rssi": -54, "is_qcrt": True}]
+
+    app = create_app(tmp_path / "hw.sqlite3", ble_scanner=fake_scan)
+    with TestClient(app) as client:
+        health = client.get("/api/v1/health").json()
+        assert health["demo_mode"] is False
+
+        info = client.get("/api/v1/device/info").json()
+        assert info["mode"] == "ble"
+        assert info["connected"] is False
+
+        # Simulator / /trials/run gated behind --demo
+        assert client.post("/api/v1/device/connect", json={"mode": "simulated"}).status_code == 403
+        assert client.post("/api/v1/device/connect", json={"mode": "demo"}).status_code == 403
+        s_hw = client.post(
+            "/api/v1/sessions",
+            json={"subject_code": "HW_001", "source_type": "ble", "consent_verified": True},
+        ).json()
+        assert client.post("/api/v1/trials/run", json={"session_id": s_hw["session_id"]}).status_code == 403
+
+        # Device scan + connect
+        scanned = client.get("/api/v1/device/scan").json()
+        assert scanned["bluetooth_available"] is True
+        assert scanned["devices"][0]["address"] == "AA:BB:CC:DD:EE:01"
+
+        conn = client.post(
+            "/api/v1/device/connect",
+            json={"mode": "ble", "address_or_path": "AA:BB:CC:DD:EE:01"},
+        )
+        assert conn.status_code == 200
+        assert conn.json()["connected"] is True
+
+        # Attach fake streaming BLE transport for async start + WS events + abort test
+        sim_raw = simulate_trial(SimScenario(true_tau_s=1.5, seed=901), QcrtConfig())
+        from qcrt.protocol import encode_dump_chunks, encode_frame_packet
+
+        class SlowMockTransport:
+            def __init__(self) -> None:
+                self.aborted = False
+                self.wait_for_abort = False
+
+            async def stream_trial(
+                self,
+                address: str,
+                trial_id: int,
+                cfg: QcrtConfig,
+                on_state: object = None,
+                on_frame: object = None,
+                abort_event: asyncio.Event | None = None,
+            ) -> dict:
+                if callable(on_state):
+                    await on_state({"state": "resting"})
+                if self.wait_for_abort and abort_event is not None:
+                    await abort_event.wait()
+                    self.aborted = True
+                    raise asyncio.CancelledError()
+                pkts = []
+                for idx, f in enumerate(sim_raw["frames"]):
+                    if abort_event is not None and abort_event.is_set():
+                        self.aborted = True
+                        raise asyncio.CancelledError()
+                    pkt = encode_frame_packet(f, trial_id)
+                    pkts.append(pkt)
+                    if idx < 5 and callable(on_frame):
+                        await on_frame(f)
+                return {
+                    "frame_packets": pkts,
+                    "dump_chunks": encode_dump_chunks(trial_id, sim_raw["frames"]),
+                    "state_packets": [],
+                    "result_packets": [],
+                    "windows": sim_raw["windows"],
+                    "imu_override": sim_raw["frames"],
+                }
+
+        transport = SlowMockTransport()
+        app.state.qcrt.device.transport = transport
+
+        with client.websocket_connect("/api/v1/ws") as ws:
+            hello = ws.receive_json()
+            assert hello["event"] in ("connected", "device_state")
+
+            started = client.post(
+                "/api/v1/trials/start",
+                json={"session_id": s_hw["session_id"]},
+            )
+            assert started.status_code == 202
+            assert started.json()["trial_id"] >= 1
+
+            seen_events = set()
+            for _ in range(30):
+                ev = ws.receive_json()
+                seen_events.add(ev["event"])
+                if ev["event"] == "result":
+                    break
+            assert "trial_state" in seen_events
+            assert "frame" in seen_events
+            assert "result" in seen_events
+
+        # Start second trial and abort it cleanly
+        transport.wait_for_abort = True
+        started2 = client.post("/api/v1/trials/start", json={"session_id": s_hw["session_id"]})
+        assert started2.status_code == 202
+        tid2 = started2.json()["trial_id"]
+        aborted = client.post(f"/api/v1/trials/{tid2}/abort")
+        assert aborted.status_code == 200
+        assert aborted.json()["aborted"] is True

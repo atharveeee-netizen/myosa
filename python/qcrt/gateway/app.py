@@ -6,19 +6,27 @@ import asyncio
 from dataclasses import asdict
 import math
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, List, Optional, Set
 
 import numpy as np
 from fastapi import FastAPI, HTTPException, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from ..analysis import bland_altman, compute_icc
 from ..calibration import calibrate_bench_rows
 from ..constants import MANDATORY_DISCLAIMER, QcrtConfig
 from ..core_bridge import CppCoreBridge
-from ..device import BleDevice, DeviceInterface, FileReplayDevice, SimulatedDevice
+from ..device import (
+    BleDevice,
+    BluetoothUnavailableError,
+    DeviceDisconnectedError,
+    DeviceInterface,
+    FileReplayDevice,
+    SimulatedDevice,
+    scan_ble_devices,
+)
 from ..exporter import ConsentRequiredError, export_session_dataset
 from ..simulator import SimScenario, simulate_trial
 from ..storage import QcrtStorage
@@ -28,22 +36,45 @@ from .schemas import (
     DeviceConfigModel,
     DeviceConnectRequest,
     DeviceInfoResponse,
+    DeviceScanResponse,
     ExportRequest,
     ExportResponse,
     HealthResponse,
     RunTrialRequest,
+    ScannedDevice,
     SessionSummary,
+    TrialAbortResponse,
     TrialResultResponse,
+    TrialStartRequest,
+    TrialStartResponse,
 )
 
 
 class GatewayState:
-    def __init__(self, db_path: Path | str) -> None:
+    def __init__(
+        self,
+        db_path: Path | str,
+        demo_mode: bool = False,
+        ble_scanner: Optional[Callable[[], Any]] = None,
+    ) -> None:
         self.storage = QcrtStorage(db_path)
         self.cfg = QcrtConfig()
-        self.device: DeviceInterface = SimulatedDevice(seed=42)
+        self.demo_mode = bool(demo_mode)
+        self.ble_scanner = ble_scanner
+        self.device: DeviceInterface = (
+            SimulatedDevice(seed=42) if self.demo_mode else BleDevice(address="")
+        )
         self.bridge = CppCoreBridge()
         self.ws_clients: Set[WebSocket] = set()
+        self.active_trial_id: Optional[int] = None
+        self.active_trial_task: Optional[asyncio.Task[Any]] = None
+        self.active_abort_event: Optional[asyncio.Event] = None
+
+    def device_payload(self) -> Dict[str, Any]:
+        info = dict(self.device.device_info(self.cfg))
+        info.setdefault("connected", True)
+        info["demo_mode"] = self.demo_mode
+        return info
 
     async def broadcast(self, event: Dict[str, Any]) -> None:
         dead: List[WebSocket] = []
@@ -59,6 +90,8 @@ class GatewayState:
 def create_app(
     db_path: Path | str = "qcrt_gateway.sqlite3",
     cors_origins: Optional[List[str]] = None,
+    demo_mode: bool = False,
+    ble_scanner: Optional[Callable[[], Any]] = None,
 ) -> FastAPI:
     app = FastAPI(title="WANTWO qCRT Gateway API", version="1.0.0")
     allowed_origins = cors_origins if cors_origins is not None else [
@@ -72,7 +105,7 @@ def create_app(
         allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type"],
     )
-    state = GatewayState(db_path)
+    state = GatewayState(db_path, demo_mode=demo_mode, ble_scanner=ble_scanner)
     app.state.qcrt = state
 
     @app.get("/api/v1/health", response_model=HealthResponse)
@@ -82,15 +115,50 @@ def create_app(
             api_version="1.0.0",
             openapi_version="3.0.3",
             mandatory_disclaimer=MANDATORY_DISCLAIMER,
+            demo_mode=state.demo_mode,
         )
 
     @app.get("/api/v1/device/info", response_model=DeviceInfoResponse)
     def get_device_info() -> DeviceInfoResponse:
-        return DeviceInfoResponse(**state.device.device_info(state.cfg))
+        return DeviceInfoResponse(**state.device_payload())
+
+    @app.get("/api/v1/device/scan", response_model=DeviceScanResponse)
+    async def scan_devices() -> DeviceScanResponse | Response:
+        try:
+            if state.ble_scanner is not None:
+                res = state.ble_scanner()
+                raw_list = await res if asyncio.iscoroutine(res) else res
+            elif state.demo_mode:
+                raw_list = [
+                    {"name": "Demo Sensor", "address": "DEMO-VIRTUAL", "rssi": -42, "is_qcrt": True}
+                ]
+            else:
+                raw_list = await scan_ble_devices(timeout_s=3.5)
+        except BluetoothUnavailableError as exc:
+            return JSONResponse(
+                status_code=503,
+                content=DeviceScanResponse(
+                    devices=[],
+                    bluetooth_available=False,
+                    error_code="bluetooth_off",
+                    detail=str(exc),
+                    mandatory_disclaimer=MANDATORY_DISCLAIMER,
+                ).model_dump(),
+            )
+        return DeviceScanResponse(
+            devices=[ScannedDevice(**d) for d in raw_list],
+            bluetooth_available=True,
+            mandatory_disclaimer=MANDATORY_DISCLAIMER,
+        )
 
     @app.post("/api/v1/device/connect", response_model=DeviceInfoResponse)
-    def connect_device(req: DeviceConnectRequest) -> DeviceInfoResponse:
+    async def connect_device(req: DeviceConnectRequest) -> DeviceInfoResponse:
         if req.mode in ("simulated", "demo"):
+            if not state.demo_mode:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Simulated mode is only available when gateway starts with --demo",
+                )
             state.device = SimulatedDevice(seed=req.seed)
         elif req.mode == "file_replay":
             if not req.address_or_path:
@@ -100,7 +168,28 @@ def create_app(
             if not req.address_or_path:
                 raise HTTPException(status_code=400, detail="address_or_path required for ble")
             state.device = BleDevice(req.address_or_path)
-        return DeviceInfoResponse(**state.device.device_info(state.cfg))
+        payload = state.device_payload()
+        await state.broadcast({
+            "event": "device_state",
+            "state": "connected" if payload["connected"] else "disconnected",
+            **payload,
+        })
+        return DeviceInfoResponse(**payload)
+
+    @app.post("/api/v1/device/disconnect", response_model=DeviceInfoResponse)
+    async def disconnect_device() -> DeviceInfoResponse:
+        if state.active_abort_event is not None:
+            state.active_abort_event.set()
+        if state.active_trial_task is not None and not state.active_trial_task.done():
+            state.active_trial_task.cancel()
+        if isinstance(state.device, BleDevice):
+            state.device.disconnect()
+        else:
+            state.device = BleDevice(address="")
+        payload = state.device_payload()
+        await state.broadcast({"event": "device_state", "state": "disconnected", **payload})
+        await state.broadcast({"event": "disconnected", "reason": "Disconnected by user", "mandatory_disclaimer": MANDATORY_DISCLAIMER})
+        return DeviceInfoResponse(**payload)
 
     @app.put("/api/v1/device/config", response_model=ConfigAckResponse)
     def update_device_config(req: DeviceConfigModel) -> ConfigAckResponse:
@@ -136,6 +225,11 @@ def create_app(
 
     @app.post("/api/v1/trials/run", response_model=TrialResultResponse, status_code=201)
     async def run_trial(req: RunTrialRequest) -> TrialResultResponse:
+        if not state.demo_mode:
+            raise HTTPException(
+                status_code=403,
+                detail="/api/v1/trials/run is only available when started with --demo",
+            )
         sess = state.storage.get_session(req.session_id)
         if sess is None:
             raise HTTPException(status_code=404, detail=f"Session {req.session_id} not found")
@@ -157,7 +251,154 @@ def create_app(
             "trial": saved,
             "mandatory_disclaimer": MANDATORY_DISCLAIMER,
         })
+        await state.broadcast({
+            "event": "result",
+            "trial_id": saved["trial_id"],
+            "trial": saved,
+            "mandatory_disclaimer": MANDATORY_DISCLAIMER,
+        })
         return TrialResultResponse(**saved)
+
+    async def _run_streaming_trial(
+        run_tid: int,
+        req: TrialStartRequest,
+        sess: Dict[str, Any],
+        abort_evt: asyncio.Event,
+    ) -> None:
+        params: Dict[str, Any] = {
+            "true_tau_s": req.true_tau_s,
+            "mst_tone": sess["mst_tone"] if sess["mst_tone"] is not None else 4,
+            "fault": req.fault,
+            "seed": req.seed,
+        }
+
+        async def _on_state(st: Dict[str, Any]) -> None:
+            await state.broadcast({
+                "event": "trial_state",
+                "trial_id": run_tid,
+                "state": st.get("state", "running"),
+                "mandatory_disclaimer": MANDATORY_DISCLAIMER,
+            })
+
+        async def _on_frame(fr: Dict[str, Any]) -> None:
+            await state.broadcast({
+                "event": "frame",
+                "trial_id": run_tid,
+                "frame": fr,
+            })
+
+        try:
+            await _on_state({"state": "starting"})
+            stream_fn = getattr(state.device, "stream_trial", None)
+            if callable(stream_fn):
+                raw_res = await stream_fn(
+                    run_tid,
+                    state.cfg,
+                    params,
+                    on_state=_on_state,
+                    on_frame=_on_frame,
+                    abort_event=abort_evt,
+                )
+            else:
+                await _on_state({"state": "recording"})
+                raw_res = await asyncio.to_thread(state.device.run_trial, run_tid, state.cfg, params)
+                await _on_state({"state": "analysing"})
+
+            frames = raw_res.pop("frames")
+            raw_res.pop("windows", None)
+            saved = state.storage.save_trial(req.session_id, raw_res, asdict(state.cfg), frames)
+            await state.broadcast({
+                "event": "trial_state",
+                "trial_id": run_tid,
+                "state": "result" if saved["passed"] else "rejected",
+                "mandatory_disclaimer": MANDATORY_DISCLAIMER,
+            })
+            await state.broadcast({
+                "event": "result",
+                "trial_id": saved["trial_id"],
+                "trial": saved,
+                "frames_count": len(frames),
+                "mandatory_disclaimer": MANDATORY_DISCLAIMER,
+            })
+        except asyncio.CancelledError:
+            await state.broadcast({
+                "event": "trial_state",
+                "trial_id": run_tid,
+                "state": "aborted",
+                "mandatory_disclaimer": MANDATORY_DISCLAIMER,
+            })
+        except DeviceDisconnectedError as exc:
+            if isinstance(state.device, BleDevice):
+                state.device.disconnect()
+            payload = state.device_payload()
+            await state.broadcast({"event": "device_state", "state": "disconnected", **payload})
+            await state.broadcast({
+                "event": "disconnected",
+                "trial_id": run_tid,
+                "reason": str(exc) or "Device connection lost",
+                "mandatory_disclaimer": MANDATORY_DISCLAIMER,
+            })
+        except Exception as exc:
+            await state.broadcast({
+                "event": "error",
+                "trial_id": run_tid,
+                "error_code": "trial_failed",
+                "message": str(exc),
+                "mandatory_disclaimer": MANDATORY_DISCLAIMER,
+            })
+        finally:
+            if state.active_trial_id == run_tid:
+                state.active_trial_id = None
+                state.active_trial_task = None
+                state.active_abort_event = None
+
+    @app.post("/api/v1/trials/start", response_model=TrialStartResponse, status_code=202)
+    async def start_trial(req: TrialStartRequest) -> TrialStartResponse:
+        sess = state.storage.get_session(req.session_id)
+        if sess is None:
+            raise HTTPException(status_code=404, detail=f"Session {req.session_id} not found")
+        info = state.device_payload()
+        if not info.get("connected", False):
+            raise HTTPException(status_code=409, detail="No measurement device connected")
+        if state.active_trial_task is not None and not state.active_trial_task.done():
+            raise HTTPException(status_code=409, detail="Measurement already in progress")
+
+        run_tid = len(state.storage.list_session_trials(req.session_id)) + 1
+        abort_evt = asyncio.Event()
+        state.active_trial_id = run_tid
+        state.active_abort_event = abort_evt
+        state.active_trial_task = asyncio.create_task(
+            _run_streaming_trial(run_tid, req, sess, abort_evt)
+        )
+        return TrialStartResponse(
+            trial_id=run_tid,
+            session_id=req.session_id,
+            state="starting",
+            mandatory_disclaimer=MANDATORY_DISCLAIMER,
+        )
+
+    @app.post("/api/v1/trials/{trial_id}/abort", response_model=TrialAbortResponse)
+    async def abort_trial(trial_id: int) -> TrialAbortResponse:
+        if state.active_trial_id == trial_id and state.active_abort_event is not None:
+            state.active_abort_event.set()
+            if state.active_trial_task is not None and not state.active_trial_task.done():
+                state.active_trial_task.cancel()
+                try:
+                    await state.active_trial_task
+                except BaseException:
+                    pass
+            return TrialAbortResponse(
+                trial_id=trial_id,
+                aborted=True,
+                state="aborted",
+                mandatory_disclaimer=MANDATORY_DISCLAIMER,
+            )
+        return TrialAbortResponse(
+            trial_id=trial_id,
+            aborted=False,
+            state="idle",
+            mandatory_disclaimer=MANDATORY_DISCLAIMER,
+        )
 
     @app.get("/api/v1/trials/{trial_id}", response_model=TrialResultResponse)
     def get_trial(trial_id: int) -> TrialResultResponse:
@@ -189,9 +430,11 @@ def create_app(
         await ws.accept()
         state.ws_clients.add(ws)
         try:
+            dev_info = state.device_payload()
             await ws.send_json({
-                "event": "connected",
-                "mandatory_disclaimer": MANDATORY_DISCLAIMER,
+                "event": "device_state",
+                "state": "connected" if dev_info.get("connected") else "disconnected",
+                **dev_info,
             })
             while True:
                 await asyncio.wait_for(ws.receive_text(), timeout=30.0)
