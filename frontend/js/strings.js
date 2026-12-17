@@ -144,10 +144,10 @@ export const MEASURE_STATES = {
 };
 
 export const VIEW_META = {
-  measure: { title: 'Measure', badge: 'READY', tag: 'STANDBY' },
-  records: { title: 'Records', badge: 'SAVED SESSIONS', tag: 'PSEUDONYMISED' },
-  device: { title: 'Device', badge: 'HARDWARE', tag: 'BLUETOOTH' },
-  help: { title: 'Help', badge: 'GUIDE', tag: 'OPERATOR INFO' },
+  measure: { title: 'Measure' },
+  records: { title: 'Records' },
+  device: { title: 'Device' },
+  help: { title: 'Help' },
 };
 
 export const STRINGS = {

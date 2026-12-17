@@ -50,7 +50,7 @@
       <div class="flex flex-wrap items-center gap-3">
         <h1 id="page-title" class="sr-only">Measure</h1>
         <span class="status-chip" role="status">
-          <span id="header-badge-text" class="tabular-nums">READY</span>
+          <span id="header-badge-text" class="tabular-nums">Not connected</span>
         </span>
         <div id="topbar-measure" class="flex flex-wrap items-center gap-2">
           <div id="demo-preset-wrap" hidden>
@@ -102,7 +102,7 @@
       <p id="mandatory-disclaimer-banner" class="m-0 flex-1">
         Non-diagnostic perfusion indicator. Not a diagnosis of sepsis or shock. Does not replace clinical judgment.
       </p>
-      <span id="sub-banner-tag" class="id-code">STANDBY</span>
+      <span id="sub-banner-tag" class="id-code">No sensor</span>
     </div>
 
     <!-- Transient Status Banner -->
@@ -421,11 +421,17 @@
     <article id="service-calibration-card" hidden class="card">
       <header class="card-header">
         <div>
-          <h2 class="card-title">Guided Pressure Check (Service Mode)</h2>
-          <p class="card-subtitle">Verify sensor force-to-pressure scaling and thermal offset</p>
+          <h2 class="card-title">Pressure Calibration (Service Mode)</h2>
+          <p class="card-subtitle">Enter readings taken against a reference load cell. Results appear only after at least 5 readings covering 3 N or more.</p>
         </div>
-        <button id="run-service-cal-btn" type="button" class="btn btn-secondary">Run Check</button>
+        <button id="run-service-cal-btn" type="button" class="btn btn-secondary">Calculate</button>
       </header>
+      <div class="field">
+        <label for="svc-cal-input" class="field-label">Readings (one per line: force in N, then pressure in hPa)</label>
+        <textarea id="svc-cal-input" class="field-input" rows="6" spellcheck="false" placeholder="Paste or type one reading per line"></textarea>
+        <label for="svc-cal-file" class="field-label">Or load a text or CSV file</label>
+        <input id="svc-cal-file" type="file" accept=".csv,.txt,text/csv,text/plain">
+      </div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
         <div class="card"><span class="card-subtitle">Effective Area</span><span id="svc-cal-area" class="text-xl font-bold tabular-nums">-- cm²</span></div>
         <div class="card"><span class="card-subtitle">Linearity</span><span id="svc-cal-r2" class="text-xl font-bold tabular-nums">--</span></div>
