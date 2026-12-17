@@ -59,7 +59,7 @@
       "verify_cmd": "full_suite"
     },
     {
-      "id": "H-01",
+      "id": "M3-01",
       "release": "R2",
       "kind": "human_gate",
       "title": "Milestone M3 hardware bring-up on physical MYOSA Mini Kit (400 kHz I2C scan, confirm MPU6050 0x69 vs 0x68, GPIO4/OLED_RESET)",
@@ -68,30 +68,30 @@
       "verify_cmd": "human_gate"
     },
     {
-      "id": "H-02",
+      "id": "M3-02",
       "release": "R2",
       "kind": "human_gate",
       "title": "On-device ESP32 esp_timer_get_time() ANALYSE benchmark via Serial command 'b' (confirm <= 3.0 s)",
       "fr_nfr": ["NFR-04"],
-      "depends_on": ["H-01"],
+      "depends_on": ["M3-01"],
       "verify_cmd": "human_gate"
     },
     {
-      "id": "H-03",
+      "id": "M3-03",
       "release": "R2",
       "kind": "human_gate",
       "title": "End-to-end live BLE GATT trial from BleDevice/bleak to physical ESP32 MYOSA hardware",
       "fr_nfr": ["FR-11", "FR-20", "FR-23"],
-      "depends_on": ["H-01", "T-05"],
+      "depends_on": ["M3-01", "T-05"],
       "verify_cmd": "human_gate"
     },
     {
-      "id": "H-04",
+      "id": "M3-04",
       "release": "R1",
       "kind": "human_gate",
       "title": "Bench pneumatic calibration (HX711/BMP180) and sealed-chamber thermal-drift (TMP117) bench study",
       "fr_nfr": ["FR-33"],
-      "depends_on": ["H-01", "T-06"],
+      "depends_on": ["M3-01", "T-06"],
       "verify_cmd": "human_gate"
     },
     {
@@ -223,6 +223,117 @@
       "fr_nfr": ["FR-42"],
       "depends_on": ["U-12"],
       "verify_cmd": "ui_verify"
+    },
+    {
+      "id": "H-01",
+      "release": "R4",
+      "status": "ready",
+      "title": "Algorithm freeze: add ALGO_VERSION to C++ core, result, config_hash, exports, API, and docs/ALGORITHM_FREEZE.md",
+      "fr_nfr": ["FR-12", "FR-22", "FR-24", "FR-31"],
+      "depends_on": ["U-13"],
+      "verify_cmd": "full_suite"
+    },
+    {
+      "id": "H-02",
+      "release": "R4",
+      "status": "ready",
+      "title": "Adversarial simulator scenarios (MST 9-10 low contrast, tremor, slow release, mid clipping, 3-frame burst, compounds) and per-MST CLI bench report",
+      "fr_nfr": ["FR-30", "NFR-01", "NFR-02"],
+      "depends_on": ["H-01"],
+      "verify_cmd": "full_suite"
+    },
+    {
+      "id": "H-03",
+      "release": "R4",
+      "status": "ready",
+      "title": "Median-of-3 Hampel-style optical spike rejection before normalization in C++ core and Python reference DSP",
+      "fr_nfr": ["FR-06", "FR-31", "NFR-01", "NFR-06"],
+      "depends_on": ["H-02"],
+      "verify_cmd": "full_suite"
+    },
+    {
+      "id": "H-04",
+      "release": "R4",
+      "status": "ready",
+      "human_gate": true,
+      "title": "G7 contrast-to-noise option (g7_mode=absolute|cnr, default absolute) with ADR-005 and per-MST bench comparison",
+      "fr_nfr": ["FR-08", "FR-09", "FR-30"],
+      "depends_on": ["H-03"],
+      "verify_cmd": "full_suite"
+    },
+    {
+      "id": "H-05",
+      "release": "R4",
+      "status": "ready",
+      "title": "Deterministic quality_label (Good, Fair, Rejected) from provisional TRD rules, API, export, and UI label display",
+      "fr_nfr": ["FR-08", "FR-21", "FR-24", "FR-25"],
+      "depends_on": ["H-04"],
+      "verify_cmd": "full_suite"
+    },
+    {
+      "id": "H-06",
+      "release": "R4",
+      "status": "ready",
+      "title": "Session summary endpoint GET /api/v1/sessions/{id}/summary with OpenAPI v1.0 and contract tests",
+      "fr_nfr": ["FR-21", "FR-22"],
+      "depends_on": ["H-05"],
+      "verify_cmd": "full_suite"
+    },
+    {
+      "id": "H-07",
+      "release": "R4",
+      "status": "ready",
+      "human_gate": true,
+      "title": "On-device ESP32 esp_timer ANALYSE timing (analyse_us) over serial/result, gateway storage, and NFR-04 estimate label rule",
+      "fr_nfr": ["NFR-04", "FR-11", "FR-21"],
+      "depends_on": ["H-06"],
+      "verify_cmd": "full_suite"
+    },
+    {
+      "id": "H-08",
+      "release": "R4",
+      "status": "ready",
+      "human_gate": true,
+      "title": "Startup dark/offset self-check outside FSM with NVS storage and OK / Check hood device status (mock-HAL tests)",
+      "fr_nfr": ["FR-05", "FR-13", "FR-20"],
+      "depends_on": ["H-07"],
+      "verify_cmd": "full_suite"
+    },
+    {
+      "id": "H-09",
+      "release": "R4",
+      "status": "ready",
+      "title": "PlatformIO native test env running C++ core tests (pio test -e native) while keeping ESP32 compile job",
+      "fr_nfr": ["FR-40", "NFR-06", "NFR-07"],
+      "depends_on": ["H-08"],
+      "verify_cmd": "full_suite"
+    },
+    {
+      "id": "H-10",
+      "release": "R4",
+      "status": "ready",
+      "title": "Pilot data readiness: qcrt import-serial fallback, pilot session metadata fields, versioned export schema, DATA_DICTIONARY.md, PILOT_CHECKLIST.md",
+      "fr_nfr": ["FR-20", "FR-21", "FR-24", "FR-42", "NFR-09"],
+      "depends_on": ["H-09"],
+      "verify_cmd": "full_suite"
+    },
+    {
+      "id": "H-11",
+      "release": "R4",
+      "status": "ready",
+      "title": "Measurable optical mount specification in docs/HOOD_SPEC.md with EOI geometry and mentor open questions",
+      "fr_nfr": ["FR-42"],
+      "depends_on": ["H-10"],
+      "verify_cmd": "full_suite"
+    },
+    {
+      "id": "H-12",
+      "release": "R4",
+      "status": "ready",
+      "title": "Update PRD, TRD, TRACE.md, ADRs, README status matrix, and CHANGELOG for hardware & pilot readiness",
+      "fr_nfr": ["FR-40", "FR-41", "FR-42"],
+      "depends_on": ["H-11"],
+      "verify_cmd": "full_suite"
     }
   ]
 }

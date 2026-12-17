@@ -121,6 +121,17 @@ def verify_command(kind: str, with_syzygy: bool = False) -> tuple[bool, str]:
         if with_syzygy:
             return _syzygy_validate_docs(required=True)
         return True, ""
+    if kind == "ui_verify":
+        return _run([
+            py,
+            "-m",
+            "pytest",
+            "tests/python/test_ui_copy.py",
+            "tests/python/test_frontend_modules.py",
+            "tests/python/test_gateway_contract.py",
+            "tests/python/test_mandatory_wording.py",
+            "-q",
+        ])
     if kind == "human_gate":
         return True, "human_gate"
     return False, f"Unknown verify_cmd: {kind}"
@@ -145,7 +156,7 @@ def main(argv: List[str] | None = None) -> int:
     parser.add_argument("--max-retries", type=int, default=1, help="Retries after a failed check before marking blocked")
     parser.add_argument("--state-file", type=Path, default=DEFAULT_STATE_PATH)
     parser.add_argument("--report-out", type=Path, default=DEFAULT_REPORT_PATH)
-    parser.add_argument("--confirm-human-gate", action="append", default=[], help="Confirm a human_gate task ID (e.g. H-01)")
+    parser.add_argument("--confirm-human-gate", action="append", default=[], help="Confirm a human_gate task ID (e.g. M3-01)")
     args = parser.parse_args(argv)
 
     if args.verify_only:
