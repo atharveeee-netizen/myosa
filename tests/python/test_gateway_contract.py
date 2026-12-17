@@ -114,30 +114,16 @@ def test_fr20_fr21_fr24_fr25_end_to_end_gateway_and_consent_gate(tmp_path: Path)
     assert hist.status_code == 200
     assert len(hist.json()) == 2
 
-    bench = client.post("/api/v1/tools/bench", json={"trials": 12})
-    assert bench.status_code == 200
-    b_json = bench.json()
-    assert b_json["n_trials"] == 12
-    assert len(b_json["ablation_rows"]) == 4
-    assert b_json["mean_rel_tau_error_pct"] < 5.0
-
-    cal = client.post(
-        "/api/v1/tools/calibrate",
-        json={
-            "force_pressure_rows": [
-                {"hx711_force_n": 1.0, "bmp180_gauge_hpa": 14.1},
-                {"hx711_force_n": 3.0, "bmp180_gauge_hpa": 42.3},
-                {"hx711_force_n": 5.0, "bmp180_gauge_hpa": 70.5},
-            ]
-        },
+    # Normal app removes /tools/bench, /tools/calibrate, and /tools/analysis (U-07)
+    assert client.post("/api/v1/tools/bench", json={"trials": 12}).status_code == 404
+    assert (
+        client.post(
+            "/api/v1/tools/calibrate",
+            json={"force_pressure_rows": [{"hx711_force_n": 1.0, "bmp180_gauge_hpa": 14.1}]},
+        ).status_code
+        == 404
     )
-    assert cal.status_code == 200
-    assert 7.0 < cal.json()["effective_piston_area_cm2"] < 7.2
-
-    ana = client.get(f"/api/v1/tools/analysis/{sid_sim}")
-    assert ana.status_code == 200
-    assert ana.json()["passed_trials"] == 2
-    assert "icc_channels" in ana.json()
+    assert client.get(f"/api/v1/tools/analysis/{sid_sim}").status_code == 404
 
     dl_csv = client.get(f"/api/v1/exports/{sid_sim}/download?fmt=csv")
     assert dl_csv.status_code == 200
@@ -311,3 +297,30 @@ def test_u05_hardware_first_default_scan_start_abort_and_ws(tmp_path: Path) -> N
         aborted = client.post(f"/api/v1/trials/{tid2}/abort")
         assert aborted.status_code == 200
         assert aborted.json()["aborted"] is True
+
+
+def test_u07_service_mode_gates_calibration_and_removes_bench_routes(tmp_path: Path) -> None:
+    """U-07: Normal gateway rejects /tools/*; --service exposes guided calibration under Device only."""
+    srv_app = create_app(tmp_path / "svc.sqlite3", service_mode=True)
+    srv_client = TestClient(srv_app)
+
+    health = srv_client.get("/api/v1/health").json()
+    assert health["service_mode"] is True
+
+    cal = srv_client.post(
+        "/api/v1/tools/calibrate",
+        json={
+            "force_pressure_rows": [
+                {"hx711_force_n": 1.0, "bmp180_gauge_hpa": 14.1},
+                {"hx711_force_n": 3.0, "bmp180_gauge_hpa": 42.3},
+                {"hx711_force_n": 5.0, "bmp180_gauge_hpa": 70.5},
+            ]
+        },
+    )
+    assert cal.status_code == 200
+    assert 7.0 < cal.json()["effective_piston_area_cm2"] < 7.2
+    assert srv_client.post("/api/v1/tools/bench", json={"trials": 10}).status_code == 404
+    assert srv_client.get("/api/v1/tools/analysis/1").status_code == 404
+
+    fe_html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    assert 'id="service-calibration-card"' in fe_html

@@ -12,6 +12,7 @@ class HealthResponse(BaseModel):
     openapi_version: str
     mandatory_disclaimer: str
     demo_mode: bool = False
+    service_mode: bool = False
 
 
 class ScannedDevice(BaseModel):

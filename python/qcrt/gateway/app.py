@@ -4,17 +4,14 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import asdict
-import math
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set
 
-import numpy as np
 from fastapi import FastAPI, HTTPException, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from ..analysis import bland_altman, compute_icc
 from ..calibration import calibrate_bench_rows
 from ..constants import MANDATORY_DISCLAIMER, QcrtConfig
 from ..core_bridge import CppCoreBridge
@@ -28,7 +25,6 @@ from ..device import (
     scan_ble_devices,
 )
 from ..exporter import ConsentRequiredError, export_session_dataset
-from ..simulator import SimScenario, simulate_trial
 from ..storage import QcrtStorage
 from .schemas import (
     ConfigAckResponse,
@@ -55,11 +51,13 @@ class GatewayState:
         self,
         db_path: Path | str,
         demo_mode: bool = False,
+        service_mode: bool = False,
         ble_scanner: Optional[Callable[[], Any]] = None,
     ) -> None:
         self.storage = QcrtStorage(db_path)
         self.cfg = QcrtConfig()
         self.demo_mode = bool(demo_mode)
+        self.service_mode = bool(service_mode)
         self.ble_scanner = ble_scanner
         self.device: DeviceInterface = (
             SimulatedDevice(seed=42) if self.demo_mode else BleDevice(address="")
@@ -91,6 +89,7 @@ def create_app(
     db_path: Path | str = "qcrt_gateway.sqlite3",
     cors_origins: Optional[List[str]] = None,
     demo_mode: bool = False,
+    service_mode: bool = False,
     ble_scanner: Optional[Callable[[], Any]] = None,
 ) -> FastAPI:
     app = FastAPI(title="WANTWO qCRT Gateway API", version="1.0.0")
@@ -105,7 +104,12 @@ def create_app(
         allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type"],
     )
-    state = GatewayState(db_path, demo_mode=demo_mode, ble_scanner=ble_scanner)
+    state = GatewayState(
+        db_path,
+        demo_mode=demo_mode,
+        service_mode=service_mode,
+        ble_scanner=ble_scanner,
+    )
     app.state.qcrt = state
 
     @app.get("/api/v1/health", response_model=HealthResponse)
@@ -116,6 +120,7 @@ def create_app(
             openapi_version="3.0.3",
             mandatory_disclaimer=MANDATORY_DISCLAIMER,
             demo_mode=state.demo_mode,
+            service_mode=state.service_mode,
         )
 
     @app.get("/api/v1/device/info", response_model=DeviceInfoResponse)
@@ -490,121 +495,15 @@ def create_app(
             raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
         return state.storage.list_session_trials(session_id)
 
-    @app.post("/api/v1/tools/calibrate", include_in_schema=False)
-    def run_calibration_ui(payload: Dict[str, Any]) -> Dict[str, Any]:
-        fp_rows = payload.get("force_pressure_rows", [])
-        th_rows = payload.get("thermal_rows")
-        try:
-            return calibrate_bench_rows(fp_rows, th_rows)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    @app.post("/api/v1/tools/bench", include_in_schema=False)
-    def run_bench_ui(payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        n_trials = int((payload or {}).get("trials", 500))
-        n_trials = max(6, min(500, n_trials))
-        rng = np.random.default_rng(2027)
-        taus = rng.uniform(1.0, 6.0, size=n_trials)
-
-        rel_errs: List[float] = []
-        cov_blk: List[bool] = []
-        cov_res: List[bool] = []
-        meas_t90: List[float] = []
-        true_t90: List[float] = []
-        tau_buckets: Dict[int, List[float]] = {k: [] for k in range(1, 7)}
-        icc_rows: List[List[float]] = []
-
-        for i in range(n_trials):
-            tau = float(taus[i])
-            mst = 1 + (i % 10)
-            sim = simulate_trial(SimScenario(true_tau_s=tau, mst_tone=mst, seed=10000 + i), state.cfg)
-            r = state.bridge.evaluate_trial(i + 1, state.cfg, sim["frames"], sim["windows"])
-            if not r["passed"] or r["primary_channel"] is None:
-                continue
-            ch = r["channels"][r["primary_channel"]]
-            re = abs(ch["tau_s"] - tau) / tau
-            rel_errs.append(re)
-            t90_gt = tau * math.log(10.0)
-            meas_t90.append(float(ch["t90_optical_s"]))
-            true_t90.append(t90_gt)
-            cov_blk.append(ch["ci_block_low_s"] <= t90_gt <= ch["ci_block_high_s"])
-            cov_res.append(ch["ci_residual_low_s"] <= t90_gt <= ch["ci_residual_high_s"])
-            bucket = max(1, min(6, int(round(tau))))
-            tau_buckets[bucket].append(re * 100.0)
-            if all(r["channels"][c]["passed"] for c in ("R", "G", "B", "C")):
-                icc_rows.append([float(r["channels"][c]["t90_optical_s"]) for c in ("R", "G", "B", "C")])
-
-        ba = bland_altman(meas_t90, true_t90) if len(meas_t90) >= 2 else None
-        icc = compute_icc(np.asarray(icc_rows, dtype=np.float64)) if len(icc_rows) >= 2 else None
-        points = [
-            {"mean": float(0.5 * (m + t)), "diff": float(m - t)}
-            for m, t in zip(meas_t90[:40], true_t90[:40])
-        ]
-        tau_curve = [
-            {"tau_s": float(k), "mean_rel_err_pct": float(np.mean(v)) if v else 0.0}
-            for k, v in sorted(tau_buckets.items())
-        ]
-
-        # Run quick 4-config channel/polarizer/LED ablation on real C++17 core
-        ablation_configs = [
-            ("White LED + 0/90 Polarizers", "MST 1-4", 3, "WHITE", 0.0),
-            ("White LED + 0/90 Polarizers", "MST 5-10", 8, "WHITE", 0.0),
-            ("White LED (Unpolarized)", "MST 1-10", 5, "WHITE", 0.35),
-            ("525 nm Green LED (Ablation)", "MST 5-10", 8, "GREEN_525NM", 0.0),
-        ]
-        ablation_rows: List[Dict[str, Any]] = []
-        for label, cohort, mst, led_m, glare in ablation_configs:
-            cfg_a = QcrtConfig(led_mode=led_m)
-            sim_a = simulate_trial(
-                SimScenario(true_tau_s=1.8, mst_tone=mst, led_mode=led_m, glare_leak_frac=glare, seed=8100 + mst),
-                cfg_a,
-            )
-            res_a = state.bridge.evaluate_trial(1, cfg_a, sim_a["frames"], sim_a["windows"])
-            pk = res_a["primary_channel"] or ("G" if led_m == "GREEN_525NM" else "C")
-            ch_a = res_a["channels"][pk]
-            ablation_rows.append({
-                "configuration": label,
-                "mst_cohort": cohort,
-                "primary_channel": pk,
-                "contrast_counts": float(ch_a["contrast_counts"]),
-                "r2": float(ch_a["r2"]),
-                "rel_tau_err_pct": abs(float(ch_a["tau_s"]) - 1.8) / 1.8 * 100.0,
-            })
-
-        return {
-            "n_trials": n_trials,
-            "passed_trials": len(rel_errs),
-            "mean_rel_tau_error_pct": float(np.mean(rel_errs)) * 100.0 if rel_errs else 0.0,
-            "p95_rel_tau_error_pct": float(np.percentile(rel_errs, 95)) * 100.0 if rel_errs else 0.0,
-            "ci_block_coverage_pct": float(np.mean(cov_blk)) * 100.0 if cov_blk else 0.0,
-            "ci_residual_coverage_pct": float(np.mean(cov_res)) * 100.0 if cov_res else 0.0,
-            "bland_altman": ba,
-            "bland_altman_points": points,
-            "icc": icc,
-            "tau_error_curve": tau_curve,
-            "ablation_rows": ablation_rows,
-            "mandatory_disclaimer": MANDATORY_DISCLAIMER,
-        }
-
-    @app.get("/api/v1/tools/analysis/{session_id}", include_in_schema=False)
-    def run_session_analysis_ui(session_id: int) -> Dict[str, Any]:
-        trials = state.storage.list_session_trials(session_id)
-        passing = [t for t in trials if t["passed"] and t["t90_optical_s"] is not None]
-        out: Dict[str, Any] = {
-            "session_id": session_id,
-            "total_trials": len(trials),
-            "passed_trials": len(passing),
-            "mandatory_disclaimer": MANDATORY_DISCLAIMER,
-        }
-        if len(passing) >= 2:
-            r_vals = [float(t["channels"]["R"]["t90_optical_s"]) for t in passing]
-            g_vals = [float(t["channels"]["G"]["t90_optical_s"]) for t in passing]
-            b_vals = [float(t["channels"]["B"]["t90_optical_s"]) for t in passing]
-            c_vals = [float(t["channels"]["C"]["t90_optical_s"]) for t in passing]
-            mat = np.column_stack([r_vals, g_vals, b_vals, c_vals])
-            out["icc_channels"] = compute_icc(mat)
-            out["bland_altman_g_vs_c"] = bland_altman(g_vals, c_vals)
-        return out
+    if state.service_mode:
+        @app.post("/api/v1/tools/calibrate", include_in_schema=False)
+        def run_calibration_service(payload: Dict[str, Any]) -> Dict[str, Any]:
+            fp_rows = payload.get("force_pressure_rows", [])
+            th_rows = payload.get("thermal_rows")
+            try:
+                return calibrate_bench_rows(fp_rows, th_rows)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon_noop() -> Response:

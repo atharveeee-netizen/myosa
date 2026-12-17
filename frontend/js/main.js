@@ -55,6 +55,8 @@ async function initGateway() {
 
     document.getElementById('gateway-status-dot').className = 'inline-block w-2 h-2 rounded-full bg-light-primary';
     document.getElementById('gateway-status-label').textContent = STRINGS.gatewayConnected;
+    const svcCard = document.getElementById('service-calibration-card');
+    if (svcCard) svcCard.hidden = !health.service_mode;
     updateDeviceFooter(info);
     if (sessions.length > 0) state.sessionId = sessions[sessions.length - 1].session_id;
     openGatewayWebSocket((msg) => {

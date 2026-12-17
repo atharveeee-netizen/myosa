@@ -250,6 +250,8 @@ components:
           type: string
         demo_mode:
           type: boolean
+        service_mode:
+          type: boolean
     ScannedDevice:
       type: object
       required: [name, address]

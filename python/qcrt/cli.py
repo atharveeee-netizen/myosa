@@ -38,6 +38,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         help="Enable simulated demo mode and simulator endpoints",
     )
+    serve_p.add_argument(
+        "--service",
+        action="store_true",
+        default=False,
+        help="Enable guided hardware service calibration endpoints",
+    )
 
     cal_p = sub.add_parser("calibrate", help="Run HX711/TMP117 bench calibration (FR-33)")
     cal_p.add_argument("--force-csv", required=True, type=Path)
@@ -66,7 +72,11 @@ def main(argv: list[str] | None = None) -> int:
                 "This server has no authentication; bind to 127.0.0.1 or place behind an authenticated TLS reverse proxy.",
                 file=sys.stderr,
             )
-        app = create_app(args.db, demo_mode=bool(args.demo))
+        app = create_app(
+            args.db,
+            demo_mode=bool(args.demo),
+            service_mode=bool(args.service),
+        )
         uvicorn.run(app, host=args.host, port=args.port)
         return 0
 

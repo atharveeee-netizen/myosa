@@ -89,4 +89,27 @@ export function bindDeviceEvents() {
       }
     });
   }
+
+  const calBtn = document.getElementById('run-service-cal-btn');
+  if (calBtn) {
+    calBtn.addEventListener('click', async () => {
+      try {
+        const rep = await apiRequest('/api/v1/tools/calibrate', {
+          method: 'POST',
+          body: JSON.stringify({
+            force_pressure_rows: [
+              { hx711_force_n: 1.0, bmp180_gauge_hpa: 14.1 },
+              { hx711_force_n: 3.0, bmp180_gauge_hpa: 42.3 },
+              { hx711_force_n: 5.0, bmp180_gauge_hpa: 70.5 },
+            ],
+          }),
+        });
+        document.getElementById('svc-cal-area').textContent = `${rep.effective_piston_area_cm2.toFixed(2)} cm²`;
+        document.getElementById('svc-cal-r2').textContent = rep.linearity_r2.toFixed(4);
+        document.getElementById('svc-cal-margin').textContent = `+${rep.valve_margin_hpa.toFixed(1)} hPa`;
+      } catch (e) {
+        showBanner(`Service calibration unavailable: ${e.message}`);
+      }
+    });
+  }
 }

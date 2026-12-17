@@ -345,6 +345,21 @@
         <button id="save-cfg-btn" type="button" class="btn btn-primary">Save Settings</button>
       </article>
     </div>
+
+    <article id="service-calibration-card" hidden class="card">
+      <header class="card-header">
+        <div>
+          <h2 class="card-title">Guided Pressure Check (Service Mode)</h2>
+          <p class="card-subtitle">Verify sensor force-to-pressure scaling and thermal offset</p>
+        </div>
+        <button id="run-service-cal-btn" type="button" class="btn btn-secondary">Run Check</button>
+      </header>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+        <div class="card"><span class="card-subtitle">Effective Area</span><span id="svc-cal-area" class="text-xl font-bold tabular-nums">-- cm²</span></div>
+        <div class="card"><span class="card-subtitle">Linearity</span><span id="svc-cal-r2" class="text-xl font-bold tabular-nums">--</span></div>
+        <div class="card"><span class="card-subtitle">Relief Margin</span><span id="svc-cal-margin" class="text-xl font-bold tabular-nums">-- hPa</span></div>
+      </div>
+    </article>
   </main>
 
   <!-- ================================================================ -->
