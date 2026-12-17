@@ -44,6 +44,9 @@ typedef struct {
     uint8_t enable_spike_rejection;
     uint8_t g7_mode;
     float g7_min_cnr;
+    float quality_good_min_r2;
+    float quality_good_max_ci_rel_width;
+    uint32_t quality_good_max_spikes;
 } qcrt_c_config_t;
 
 typedef struct {
@@ -102,6 +105,7 @@ typedef struct {
     uint32_t missed_samples;
     uint32_t sample_count;
     uint32_t rejected_spike_count;
+    uint8_t quality_label;  // 0=Rejected, 1=Fair, 2=Good
     float analyse_time_ms;
     qcrt_c_channel_result_t channels[4];
 } qcrt_c_trial_result_t;

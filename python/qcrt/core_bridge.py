@@ -15,6 +15,7 @@ from .constants import (
     GATE_NAMES,
     LED_MODE_TO_INT,
     MANDATORY_DISCLAIMER,
+    QUALITY_LABEL_NAMES,
     QcrtConfig,
 )
 
@@ -48,6 +49,9 @@ class _CConfig(ctypes.Structure):
         ("enable_spike_rejection", ctypes.c_uint8),
         ("g7_mode", ctypes.c_uint8),
         ("g7_min_cnr", ctypes.c_float),
+        ("quality_good_min_r2", ctypes.c_float),
+        ("quality_good_max_ci_rel_width", ctypes.c_float),
+        ("quality_good_max_spikes", ctypes.c_uint32),
     ]
 
 
@@ -112,6 +116,7 @@ class _CTrialResult(ctypes.Structure):
         ("missed_samples", ctypes.c_uint32),
         ("sample_count", ctypes.c_uint32),
         ("rejected_spike_count", ctypes.c_uint32),
+        ("quality_label", ctypes.c_uint8),
         ("analyse_time_ms", ctypes.c_float),
         ("channels", _CChannelResult * 4),
     ]
@@ -225,6 +230,9 @@ class CppCoreBridge:
         c.enable_spike_rejection = 1 if cfg.enable_spike_rejection else 0
         c.g7_mode = G7_MODE_TO_INT[cfg.g7_mode]
         c.g7_min_cnr = cfg.g7_min_cnr
+        c.quality_good_min_r2 = cfg.quality_good_min_r2
+        c.quality_good_max_ci_rel_width = cfg.quality_good_max_ci_rel_width
+        c.quality_good_max_spikes = cfg.quality_good_max_spikes
         return c
 
     def config_hash(self, cfg: QcrtConfig) -> str:
@@ -342,6 +350,7 @@ class CppCoreBridge:
             "missed_samples": int(c_res.missed_samples),
             "sample_count": int(c_res.sample_count),
             "rejected_spike_count": int(c_res.rejected_spike_count),
+            "quality_label": QUALITY_LABEL_NAMES.get(int(c_res.quality_label), "Rejected"),
             "channels": channels,
             "mandatory_disclaimer": MANDATORY_DISCLAIMER,
         }

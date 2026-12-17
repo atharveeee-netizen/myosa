@@ -252,13 +252,20 @@ export function renderTrial(trial, frames) {
   if (discEl) discEl.textContent = trial.mandatory_disclaimer || MANDATORY_DISCLAIMER_TEXT;
   if (cfgEl) cfgEl.textContent = `Configuration ${trial.config_hash}`;
 
+  const qLabel = trial.quality_label || (trial.passed ? STRINGS.qualityGood : STRINGS.qualityRejected);
   if (trial.passed && trial.t90_optical_s != null) {
     setMeasureState('result');
     if (t90El) t90El.textContent = `${trial.t90_optical_s.toFixed(2)} s`;
     if (ciEl) ciEl.textContent = `Likely range: ${trial.fit_ci_low_s.toFixed(2)} – ${trial.fit_ci_high_s.toFixed(2)} s`;
-    if (qualityChip) qualityChip.className = 'status-chip status-chip--ok';
-    if (qualityIcon) qualityIcon.textContent = 'check_circle';
-    if (qualityText) qualityText.textContent = `Quality: ${STRINGS.qualityGood}`;
+    if (qLabel === STRINGS.qualityFair) {
+      if (qualityChip) qualityChip.className = 'status-chip status-chip--warn';
+      if (qualityIcon) qualityIcon.textContent = 'info';
+      if (qualityText) qualityText.textContent = `Quality: ${STRINGS.qualityFair}`;
+    } else {
+      if (qualityChip) qualityChip.className = 'status-chip status-chip--ok';
+      if (qualityIcon) qualityIcon.textContent = 'check_circle';
+      if (qualityText) qualityText.textContent = `Quality: ${STRINGS.qualityGood}`;
+    }
   } else {
     setMeasureState('rejected');
     if (t90El) t90El.textContent = '-- s';

@@ -258,6 +258,7 @@
       "id": "H-04",
       "release": "R4",
       "status": "awaiting_human_gate",
+      "commit": "58e83bf",
       "human_gate": true,
       "human_gate_checklist": "docs/M3_BRINGUP_CHECKLIST.md",
       "title": "G7 contrast-to-noise option (g7_mode=absolute|cnr, default absolute) with ADR-005 and per-MST bench comparison",
@@ -268,7 +269,7 @@
     {
       "id": "H-05",
       "release": "R4",
-      "status": "ready",
+      "status": "done",
       "title": "Deterministic quality_label (Good, Fair, Rejected) from provisional TRD rules, API, export, and UI label display",
       "fr_nfr": ["FR-08", "FR-21", "FR-24", "FR-25"],
       "depends_on": ["H-04"],

@@ -44,6 +44,7 @@ def export_session_dataset(
             "consent_verified": bool(session["consent_verified"]),
             "mst_tone": session["mst_tone"],
             "passed": bool(t["passed"]),
+            "quality_label": t.get("quality_label", "Good" if t["passed"] else "Rejected"),
             "failed_gate_mask": int(t["failed_gate_mask"]),
             "primary_failed_gate": t["primary_failed_gate"],
             "primary_channel": t["primary_channel"],

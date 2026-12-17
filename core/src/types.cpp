@@ -41,6 +41,16 @@ const char* channel_name(ChannelId ch) {
     }
 }
 
+const char* quality_label_name(QualityLabel q) {
+    switch (q) {
+        case QualityLabel::GOOD: return "Good";
+        case QualityLabel::FAIR: return "Fair";
+        case QualityLabel::REJECTED:
+        default:
+            return "Rejected";
+    }
+}
+
 uint8_t first_failed_gate(uint16_t mask) {
     for (uint8_t i = 0; i < 9; ++i) {
         if ((mask & static_cast<uint16_t>(1u << i)) != 0u) {

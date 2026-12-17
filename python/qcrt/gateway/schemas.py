@@ -49,6 +49,9 @@ class DeviceConfigModel(BaseModel):
     enable_spike_rejection: bool = True
     g7_mode: Literal["absolute", "cnr"] = "absolute"
     g7_min_cnr: float = Field(default=6.0, ge=1.0, le=30.0)
+    quality_good_min_r2: float = Field(default=0.95, ge=0.5, le=0.999)
+    quality_good_max_ci_rel_width: float = Field(default=0.25, ge=0.01, le=2.0)
+    quality_good_max_spikes: int = Field(default=4, ge=0, le=100)
     bootstrap_seed: int = 1337
 
 
@@ -146,6 +149,7 @@ class TrialResultResponse(BaseModel):
     trial_id: int
     session_id: int
     passed: bool
+    quality_label: Literal["Good", "Fair", "Rejected"] = "Rejected"
     failed_gate_mask: int
     primary_failed_gate: Optional[str] = None
     primary_channel: Optional[str] = None

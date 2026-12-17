@@ -54,6 +54,11 @@ struct Config {
     G7Mode g7_mode = G7Mode::ABSOLUTE;
     float g7_min_cnr = 6.0f;
 
+    // Provisional deterministic quality-label rules (H-05; subject to calibration review)
+    float quality_good_min_r2 = 0.95f;
+    float quality_good_max_ci_rel_width = 0.25f;
+    uint32_t quality_good_max_spikes = 4u;
+
     float force_to_hpa(float force_n) const {
         // Eq. (1): deltaP(Pa) = F(N) / (Ap_cm2 * 1e-4); 1 hPa = 100 Pa => F / (Ap_cm2 * 0.01)
         return force_n / (piston_area_cm2 * 0.01f);

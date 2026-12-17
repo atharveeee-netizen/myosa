@@ -154,11 +154,25 @@ def evaluate_trial_reference(
     t0_refined_s = float(frame_times[t0_idx])
 
     base_frames = [f for f in frames[windows["baseline_start"]:windows["baseline_end"]] if (f["flags"] & FLAG_LED_ON) != 0]
+    hold_frames = frames[windows["hold_start"]:windows["hold_end"]]
+    hold_forces = [cfg.hpa_to_force(float(gauge_p[i])) for i in range(windows["hold_start"], windows["hold_end"])]
+    preload_hpa = float(np.mean([gauge_p[i] for i in range(windows["baseline_start"], windows["baseline_end"]) if (frames[i]["flags"] & FLAG_LED_ON) != 0])) if base_frames else 0.0
+    max_press_hpa = float(np.max(gauge_p[windows["press_start"]:windows["hold_end"]])) if windows["hold_end"] > windows["press_start"] else 0.0
+    mean_hold_f = float(np.mean(hold_forces)) if hold_forces else 0.0
+    g1_ok = bool(base_frames and preload_hpa <= cfg.preload_max_hpa and hold_forces and cfg.force_min_n <= mean_hold_f <= cfg.force_max_n and max_press_hpa <= cfg.valve_limit_hpa)
+    hold_dur = (float(frame_times[windows["hold_end"] - 1] - frame_times[windows["hold_start"]]) + 1.0 / cfg.optical_fs_hz) if len(hold_frames) > 1 else 0.0
+    inband_frac = (sum(1 for x in hold_forces if cfg.force_min_n <= x <= cfg.force_max_n) / float(len(hold_forces))) if hold_forces else 0.0
+    g2_ok = bool(hold_dur >= cfg.hold_duration_s - 0.15 and inband_frac >= 0.85)
+    release_lag = float(frame_times[coarse_idx] - frame_times[rel_idx])
+    g3_ok = bool(-0.05 <= release_lag <= cfg.release_max_lag_s)
+    fs_eff = cfg.effective_full_scale()
+    dark_limit = cfg.dark_max_frac * fs_eff
+    g5_ok = bool(len(dark_frames) >= 2 and all(dark_mean[ch] <= dark_limit for ch in CHANNELS))
+
     press_hold_frames = [f for f in frames[windows["press_start"]:t0_idx] if (f["flags"] & FLAG_LED_ON) != 0]
     rec_indices = [i for i in range(t0_idx, rec_e) if (frames[i]["flags"] & FLAG_LED_ON) != 0]
     rec_times = np.array([frame_times[i] - t0_refined_s for i in rec_indices], dtype=np.float64)
 
-    fs_eff = cfg.effective_full_scale()
     clip_thresh = cfg.clip_frac * fs_eff
     channels_out: Dict[str, Dict[str, Any]] = {}
     best_ch = None
@@ -229,8 +243,21 @@ def evaluate_trial_reference(
             "passed": passed,
         }
 
+    passed_trial = bool(g1_ok and g2_ok and g3_ok and g5_ok and best_ch is not None)
+    if passed_trial and best_ch is not None:
+        pk_r2 = float(channels_out[best_ch]["r2"])
+        is_good = (
+            pk_r2 >= cfg.quality_good_min_r2
+            and total_rejected_spikes <= cfg.quality_good_max_spikes
+        )
+        quality_label = "Good" if is_good else "Fair"
+    else:
+        quality_label = "Rejected"
+
     return {
         "algo_version": ALGO_VERSION,
+        "passed": passed_trial,
+        "quality_label": quality_label,
         "primary_channel": best_ch,
         "t0_s": t0_refined_s,
         "rejected_spike_count": total_rejected_spikes,

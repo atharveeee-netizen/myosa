@@ -40,6 +40,7 @@ class QcrtStorage:
                 trial_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 session_id INTEGER NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
                 passed INTEGER NOT NULL,
+                quality_label TEXT NOT NULL DEFAULT 'Rejected',
                 failed_gate_mask INTEGER NOT NULL,
                 primary_failed_gate TEXT,
                 primary_channel TEXT,
@@ -110,6 +111,8 @@ class QcrtStorage:
             self._conn.execute("ALTER TABLE trials ADD COLUMN algo_version TEXT NOT NULL DEFAULT '1.0.0'")
         if "rejected_spike_count" not in trial_cols:
             self._conn.execute("ALTER TABLE trials ADD COLUMN rejected_spike_count INTEGER NOT NULL DEFAULT 0")
+        if "quality_label" not in trial_cols:
+            self._conn.execute("ALTER TABLE trials ADD COLUMN quality_label TEXT NOT NULL DEFAULT 'Rejected'")
         ch_cols = {
             r[1] for r in self._conn.execute("PRAGMA table_info(channel_results)").fetchall()
         }
@@ -177,15 +180,16 @@ class QcrtStorage:
         cur.execute(
             """
             INSERT INTO trials (
-                session_id, passed, failed_gate_mask, primary_failed_gate, primary_channel,
+                session_id, passed, quality_label, failed_gate_mask, primary_failed_gate, primary_channel,
                 t90_optical_s, fit_ci_low_s, fit_ci_high_s, ci_method, ci_label, t0_s,
                 missed_samples, rejected_spike_count, config_hash, config_json, algo_version, firmware_version, protocol_version,
                 crc_verified, dropped_frames_recovered, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 session_id,
                 1 if result["passed"] else 0,
+                str(result.get("quality_label") or ("Good" if result["passed"] else "Rejected")),
                 int(result["failed_gate_mask"]),
                 result["primary_failed_gate"],
                 result["primary_channel"],
@@ -296,6 +300,7 @@ class QcrtStorage:
             "trial_id": int(t["trial_id"]),
             "session_id": int(t["session_id"]),
             "passed": bool(t["passed"]),
+            "quality_label": str(t["quality_label"]) if "quality_label" in t.keys() else ("Good" if t["passed"] else "Rejected"),
             "failed_gate_mask": int(t["failed_gate_mask"]),
             "primary_failed_gate": t["primary_failed_gate"],
             "primary_channel": t["primary_channel"],

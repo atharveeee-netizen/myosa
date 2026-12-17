@@ -208,6 +208,9 @@ def create_app(
         state.cfg.enable_spike_rejection = req.enable_spike_rejection
         state.cfg.g7_mode = req.g7_mode
         state.cfg.g7_min_cnr = req.g7_min_cnr
+        state.cfg.quality_good_min_r2 = req.quality_good_min_r2
+        state.cfg.quality_good_max_ci_rel_width = req.quality_good_max_ci_rel_width
+        state.cfg.quality_good_max_spikes = req.quality_good_max_spikes
         state.cfg.bootstrap_seed = req.bootstrap_seed
         return ConfigAckResponse(
             config_hash=state.bridge.config_hash(state.cfg),

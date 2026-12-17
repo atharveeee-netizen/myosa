@@ -57,6 +57,12 @@ enum class G7Mode : uint8_t {
     CNR = 1
 };
 
+enum class QualityLabel : uint8_t {
+    REJECTED = 0,
+    FAIR = 1,
+    GOOD = 2
+};
+
 enum FrameFlags : uint16_t {
     FLAG_NONE = 0x0000,
     FLAG_LED_ON = 0x0001,
@@ -136,6 +142,7 @@ struct TrialResult {
     uint32_t missed_samples = 0;
     uint32_t sample_count = 0;
     uint32_t rejected_spike_count = 0;
+    QualityLabel quality_label = QualityLabel::REJECTED;
     float analyse_time_ms = 0.0f;
     ChannelFitResult channels[NUM_CHANNELS];
 };
@@ -143,6 +150,7 @@ struct TrialResult {
 const char* state_name(FsmState s);
 const char* gate_name(uint8_t gate_index);
 const char* channel_name(ChannelId ch);
+const char* quality_label_name(QualityLabel q);
 uint8_t first_failed_gate(uint16_t mask);
 
 }  // namespace qcrt

@@ -59,6 +59,9 @@ uint32_t compute_config_hash(const Config& cfg) {
     const uint8_t g7m = static_cast<uint8_t>(cfg.g7_mode);
     fnv1a_val(h, g7m);
     fnv1a_val(h, cfg.g7_min_cnr);
+    fnv1a_val(h, cfg.quality_good_min_r2);
+    fnv1a_val(h, cfg.quality_good_max_ci_rel_width);
+    fnv1a_val(h, cfg.quality_good_max_spikes);
     return h;
 }
 

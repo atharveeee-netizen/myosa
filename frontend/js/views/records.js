@@ -88,7 +88,8 @@ function openRecordDrawer(trial, frames) {
     trial.t90_optical_s != null ? `${trial.t90_optical_s.toFixed(2)} s` : 'Not available';
   document.getElementById('record-drawer-range').textContent =
     trial.fit_ci_low_s != null ? `${trial.fit_ci_low_s.toFixed(2)} – ${trial.fit_ci_high_s.toFixed(2)} s` : '--';
-  document.getElementById('record-drawer-quality').textContent = trial.passed ? 'Accepted' : 'Rejected';
+  const drawerQ = trial.quality_label || (trial.passed ? STRINGS.qualityGood : STRINGS.qualityRejected);
+  document.getElementById('record-drawer-quality').textContent = drawerQ;
   document.getElementById('record-drawer-config').textContent = trial.config_hash || '--';
   document.getElementById('record-drawer-notes').textContent = trial.notes || 'None';
   document.getElementById('record-drawer-disclaimer').textContent = trial.mandatory_disclaimer || MANDATORY_DISCLAIMER_TEXT;
@@ -128,19 +129,21 @@ export function renderHistoryRows() {
   if (emptyCard) emptyCard.hidden = filtered.length > 0;
 
   filtered.forEach((t) => {
-    const isFail = !t.passed;
+    const qLabel = t.quality_label || (t.passed ? STRINGS.qualityGood : STRINGS.qualityRejected);
+    const isFail = !t.passed || qLabel === STRINGS.qualityRejected;
+    const isFair = !isFail && qLabel === STRINGS.qualityFair;
     const tr = document.createElement('tr');
     tr.className = 'is-clickable';
 
     const qualityTd = document.createElement('td');
     const chip = document.createElement('span');
-    chip.className = `status-chip ${isFail ? 'status-chip--err' : 'status-chip--ok'}`;
+    chip.className = `status-chip ${isFail ? 'status-chip--err' : (isFair ? 'status-chip--warn' : 'status-chip--ok')}`;
     const icon = document.createElement('span');
     icon.className = 'material-symbols-outlined text-[16px]';
     icon.setAttribute('aria-hidden', 'true');
-    icon.textContent = isFail ? 'warning' : 'check_circle';
+    icon.textContent = isFail ? 'warning' : (isFair ? 'info' : 'check_circle');
     const lbl = document.createElement('span');
-    lbl.textContent = isFail ? 'Rejected' : 'Accepted';
+    lbl.textContent = qLabel;
     chip.append(icon, lbl);
     qualityTd.appendChild(chip);
 

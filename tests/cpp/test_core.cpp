@@ -428,6 +428,38 @@ void test_nfr07_edge_branches_and_dump_helpers() {
         assert(res_cnr.channels[3].cnr >= cfg_cnr.g7_min_cnr);
         assert(res_cnr.passed);
     }
+
+    // H-05: Deterministic quality label GOOD / FAIR / REJECTED
+    {
+        auto nom = make_nominal_trial(1.8f, 4.2f, 5.0f);
+        qcrt::Config cfg_q{};
+        qcrt::TrialResult r_good{};
+        qcrt::evaluate_trial(61, cfg_q, nom.frames, nom.count, nom.win, r_good);
+        assert(r_good.passed);
+        assert(r_good.quality_label == qcrt::QualityLabel::GOOD);
+        assert(std::strcmp(qcrt::quality_label_name(r_good.quality_label), "Good") == 0);
+
+        // Elevated spike count that passes recovery -> FAIR
+        auto fair_trk = make_nominal_trial(1.8f, 4.2f, 5.0f);
+        const size_t offs_f[] = {18u, 46u, 88u, 132u, 185u};
+        for (size_t off : offs_f) {
+            const size_t idx = fair_trk.win.record_start + off;
+            for (int k = 0; k < 4; ++k) {
+                fair_trk.frames[idx].rgbc[k] = static_cast<uint16_t>(fair_trk.frames[idx].rgbc[k] + 2400u);
+            }
+        }
+        qcrt::TrialResult r_fair{};
+        qcrt::evaluate_trial(62, cfg_q, fair_trk.frames, fair_trk.count, fair_trk.win, r_fair);
+        assert(r_fair.passed);
+        assert(r_fair.quality_label == qcrt::QualityLabel::FAIR);
+
+        // Gate failure -> REJECTED
+        auto fail_trk = make_nominal_trial(1.8f, 1.4f, 5.0f);
+        qcrt::TrialResult r_rej{};
+        qcrt::evaluate_trial(63, cfg_q, fail_trk.frames, fail_trk.count, fail_trk.win, r_rej);
+        assert(!r_rej.passed);
+        assert(r_rej.quality_label == qcrt::QualityLabel::REJECTED);
+    }
 }
 
 }  // namespace

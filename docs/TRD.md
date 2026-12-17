@@ -126,3 +126,16 @@
 | `FR-30`..`FR-33` | `python/qcrt/simulator.py`, `reference_dsp.py`, `analysis.py`, `calibration.py` | `test_golden_parity.py`, `test_simulator_nfr.py`, `test_calibration_analysis.py` |
 | `FR-40`..`FR-42` | `.github/workflows/ci.yml`, `scripts/syzygy_loop.py`, `docs/` | `scripts/syzygy_loop.py --verify-only` |
 | `NFR-01`..`NFR-09` | `scripts/run_bench.py`, `core/`, `tests/python/` | `test_simulator_nfr.py`, `test_mandatory_wording.py`, `run_bench.py` |
+
+## 8. Deterministic Quality Label Rules (`H-05`)
+
+Every evaluated trial produces a deterministic three-level `quality_label` (`Good`, `Fair`, `Rejected`) without machine learning models or 0–100 numeric sub-scores:
+
+1. **`Rejected`:** Any enabled quality gate (`G1..G9`) fails or no optical channel passes `G6..G8` (`passed = false`).
+2. **`Good`:** All enabled gates pass (`passed = true`), AND on the winning `primary_channel` with bootstrap fit CI:
+   - `r2 >= quality_good_min_r2` (**provisional default:** `0.95`), AND
+   - `(fit_ci_high_s - fit_ci_low_s) / max(t90_optical_s, 1e-4) <= quality_good_max_ci_rel_width` (**provisional default:** `0.25`), AND
+   - `rejected_spike_count <= quality_good_max_spikes` (**provisional default:** `4`).
+3. **`Fair`:** All enabled gates pass (`passed = true`), AND one or more provisional margins (`r2`, relative fit-CI width, or corrected outlier spike count) fall outside the `Good` band.
+
+Thresholds `quality_good_min_r2`, `quality_good_max_ci_rel_width`, and `quality_good_max_spikes` are configurable in `Config`/`QcrtConfig` and explicitly **provisional** pending M3 pilot data calibration; clinical UI views display only the plain text label (`Good`, `Fair`, or `Rejected`).

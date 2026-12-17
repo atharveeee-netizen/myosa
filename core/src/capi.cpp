@@ -38,6 +38,9 @@ qcrt::Config to_cpp_config(const qcrt_c_config_t& c) {
     cfg.enable_spike_rejection = (c.enable_spike_rejection != 0);
     cfg.g7_mode = static_cast<qcrt::G7Mode>(c.g7_mode);
     cfg.g7_min_cnr = c.g7_min_cnr;
+    cfg.quality_good_min_r2 = c.quality_good_min_r2;
+    cfg.quality_good_max_ci_rel_width = c.quality_good_max_ci_rel_width;
+    cfg.quality_good_max_spikes = c.quality_good_max_spikes;
     return cfg;
 }
 }  // namespace
@@ -83,6 +86,9 @@ void qcrt_default_config(qcrt_c_config_t* out_cfg) {
     out_cfg->enable_spike_rejection = d.enable_spike_rejection ? 1 : 0;
     out_cfg->g7_mode = static_cast<uint8_t>(d.g7_mode);
     out_cfg->g7_min_cnr = d.g7_min_cnr;
+    out_cfg->quality_good_min_r2 = d.quality_good_min_r2;
+    out_cfg->quality_good_max_ci_rel_width = d.quality_good_max_ci_rel_width;
+    out_cfg->quality_good_max_spikes = d.quality_good_max_spikes;
 }
 
 uint32_t qcrt_config_hash(const qcrt_c_config_t* cfg) {
@@ -151,6 +157,7 @@ int qcrt_evaluate_trial(
     out_res->missed_samples = cpp_res.missed_samples;
     out_res->sample_count = cpp_res.sample_count;
     out_res->rejected_spike_count = cpp_res.rejected_spike_count;
+    out_res->quality_label = static_cast<uint8_t>(cpp_res.quality_label);
     out_res->analyse_time_ms = cpp_res.analyse_time_ms;
     for (int k = 0; k < 4; ++k) {
         const auto& src = cpp_res.channels[k];

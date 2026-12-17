@@ -336,6 +336,15 @@ components:
         g7_min_cnr:
           type: number
           default: 6.0
+        quality_good_min_r2:
+          type: number
+          default: 0.95
+        quality_good_max_ci_rel_width:
+          type: number
+          default: 0.25
+        quality_good_max_spikes:
+          type: integer
+          default: 4
         bootstrap_seed:
           type: integer
           default: 1337
@@ -584,6 +593,9 @@ components:
           type: integer
         passed:
           type: boolean
+        quality_label:
+          type: string
+          enum: [Good, Fair, Rejected]
         failed_gate_mask:
           type: integer
         primary_failed_gate:

@@ -478,11 +478,20 @@ void evaluate_trial(
             out_result.fit_ci_low_s = out_result.channels[pk].ci_block_low_s;
             out_result.fit_ci_high_s = out_result.channels[pk].ci_block_high_s;
         }
+        const float r2_pk = out_result.channels[pk].r2;
+        const float denom_t90 = (out_result.t90_optical_s > 1e-4f) ? out_result.t90_optical_s : 1e-4f;
+        const float ci_rel_width = (out_result.fit_ci_high_s - out_result.fit_ci_low_s) / denom_t90;
+        const bool is_good =
+            (r2_pk >= cfg.quality_good_min_r2) &&
+            (ci_rel_width <= cfg.quality_good_max_ci_rel_width) &&
+            (out_result.rejected_spike_count <= cfg.quality_good_max_spikes);
+        out_result.quality_label = is_good ? QualityLabel::GOOD : QualityLabel::FAIR;
     } else {
         out_result.has_headline = false;
         out_result.t90_optical_s = 0.0f;
         out_result.fit_ci_low_s = 0.0f;
         out_result.fit_ci_high_s = 0.0f;
+        out_result.quality_label = QualityLabel::REJECTED;
     }
 }
 

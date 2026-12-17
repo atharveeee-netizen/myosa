@@ -157,7 +157,8 @@ export const STRINGS = {
   gatewayOfflineHint: 'Start the local gateway to connect a sensor and take measurements.',
   runningTrial: 'Measuring...',
   startTrial: 'Start',
-  qualityGood: 'Accepted',
+  qualityGood: 'Good',
+  qualityFair: 'Fair',
   qualityRejected: 'Rejected',
   modeNames: {
     ble: 'Bluetooth',

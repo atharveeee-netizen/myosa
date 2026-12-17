@@ -430,3 +430,58 @@ def test_h01_algo_version_freeze_result_api_and_exports(tmp_path: Path) -> None:
     doc_txt = freeze_doc.read_text(encoding="utf-8")
     assert ALGO_VERSION in doc_txt
     assert "config_hash" in doc_txt
+
+
+def test_h05_quality_label_good_fair_rejected_api_export_and_ui(tmp_path: Path) -> None:
+    """H-05: Deterministic Good/Fair/Rejected quality label in core, ref DSP, API, exports, TRD, and UI."""
+    import csv
+    from qcrt.constants import QcrtConfig
+    from qcrt.core_bridge import CppCoreBridge
+    from qcrt.reference_dsp import evaluate_trial_reference
+    from qcrt.simulator import SimScenario, simulate_trial
+
+    cfg = QcrtConfig()
+    bridge = CppCoreBridge()
+    sim_nom = simulate_trial(SimScenario(true_tau_s=1.6, mst_tone=4, seed=5101), cfg)
+    res_good = bridge.evaluate_trial(1, cfg, sim_nom["frames"], sim_nom["windows"])
+    ref_good = evaluate_trial_reference(cfg, sim_nom["frames"], sim_nom["windows"])
+    assert res_good["quality_label"] == "Good"
+    assert ref_good["quality_label"] == "Good"
+
+    sim_spk = simulate_trial(SimScenario(true_tau_s=1.7, mst_tone=4, fault="OPTICAL_SPIKE", seed=5102), cfg)
+    res_fair = bridge.evaluate_trial(2, cfg, sim_spk["frames"], sim_spk["windows"])
+    assert res_fair["passed"] is True
+    assert res_fair["quality_label"] == "Fair"
+
+    sim_rej = simulate_trial(SimScenario(true_tau_s=1.7, mst_tone=4, fault="G1", seed=5103), cfg)
+    res_rej = bridge.evaluate_trial(3, cfg, sim_rej["frames"], sim_rej["windows"])
+    ref_rej = evaluate_trial_reference(cfg, sim_rej["frames"], sim_rej["windows"])
+    assert res_rej["passed"] is False
+    assert res_rej["quality_label"] == "Rejected"
+    assert ref_rej["quality_label"] == "Rejected"
+
+    app = create_app(tmp_path / "h05.sqlite3", demo_mode=True)
+    with TestClient(app) as client:
+        sid = client.post(
+            "/api/v1/sessions",
+            json={"subject_code": "QLB-01", "source_type": "simulated", "consent_verified": False},
+        ).json()["session_id"]
+        tr_g = client.post("/api/v1/trials/run", json={"session_id": sid, "seed": 5101}).json()
+        tr_f = client.post("/api/v1/trials/run", json={"session_id": sid, "fault": "OPTICAL_SPIKE", "seed": 5102}).json()
+        tr_r = client.post("/api/v1/trials/run", json={"session_id": sid, "fault": "G1", "seed": 5103}).json()
+        assert tr_g["quality_label"] == "Good"
+        assert tr_f["quality_label"] == "Fair"
+        assert tr_r["quality_label"] == "Rejected"
+
+        csv_exp = client.post(
+            f"/api/v1/exports/{sid}",
+            json={"format": "csv", "output_dir": str(tmp_path / "exp_q")},
+        ).json()
+        with Path(csv_exp["data_path"]).open("r", encoding="utf-8", newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        assert [r["quality_label"] for r in rows] == ["Good", "Fair", "Rejected"]
+
+    strings_js = (ROOT / "frontend" / "js" / "strings.js").read_text(encoding="utf-8")
+    assert "Good" in strings_js and "Fair" in strings_js and "Rejected" in strings_js
+    trd_txt = (ROOT / "docs" / "TRD.md").read_text(encoding="utf-8")
+    assert "quality_label" in trd_txt and "provisional" in trd_txt.lower()
