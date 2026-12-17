@@ -1,5 +1,5 @@
 /**
- * Application entry point wiring Measure, Records, Device, and Help navigation.
+ * Application entry point wiring Measure, Records, Device, and Help navigation + WebSocket stream.
  */
 
 import { apiRequest, openGatewayWebSocket } from './api.js';
@@ -7,7 +7,13 @@ import { showBanner, state } from './state.js';
 import { MANDATORY_DISCLAIMER_TEXT, STRINGS, VIEW_META } from './strings.js';
 import { bindDeviceEvents, updateDeviceFooter } from './views/device.js';
 import { bindHelpEvents } from './views/help.js';
-import { bindMeasureEvents, renderGates, renderTrial } from './views/measure.js';
+import {
+  bindMeasureEvents,
+  handleLiveFrame,
+  renderGates,
+  renderTrial,
+  setMeasureState,
+} from './views/measure.js';
 import { bindRecordEvents, loadHistory } from './views/records.js';
 
 export function switchView(viewName) {
@@ -16,16 +22,14 @@ export function switchView(viewName) {
   Object.keys(VIEW_META).forEach((v) => {
     const viewEl = document.getElementById(`view-${v}`);
     const topEl = document.getElementById(`topbar-${v}`);
-    if (viewEl) viewEl.hidden = (v !== target);
-    if (topEl) topEl.hidden = (v !== target);
+    if (viewEl) viewEl.hidden = v !== target;
+    if (topEl) topEl.hidden = v !== target;
   });
 
   const titleEl = document.getElementById('page-title');
   if (titleEl) titleEl.textContent = VIEW_META[target].title;
   const badgeEl = document.getElementById('header-badge-text');
   if (badgeEl) badgeEl.textContent = VIEW_META[target].badge;
-  const tagEl = document.getElementById('sub-banner-tag');
-  if (tagEl) tagEl.textContent = VIEW_META[target].tag;
 
   document.querySelectorAll('.nav-btn').forEach((b) => {
     const active = b.dataset.view === target;
@@ -41,6 +45,33 @@ export function switchView(viewName) {
   }
 }
 
+async function handleGatewayEvent(msg) {
+  if (!msg || !msg.event) return;
+  if (msg.event === 'device_state') {
+    updateDeviceFooter(msg);
+    if (!msg.connected && !['resting', 'pressing', 'holding', 'releasing', 'recording', 'analysing'].includes(state.measureState)) {
+      setMeasureState('no_device');
+    } else if (msg.connected && state.measureState === 'no_device') {
+      setMeasureState('ready');
+    }
+  } else if (msg.event === 'trial_state') {
+    if (msg.state === 'aborted') {
+      setMeasureState(state.deviceInfo && state.deviceInfo.connected ? 'ready' : 'no_device');
+    } else if (msg.state && msg.state !== 'starting') {
+      setMeasureState(msg.state);
+    }
+  } else if (msg.event === 'frame' && msg.frame) {
+    handleLiveFrame(msg.frame);
+  } else if (msg.event === 'result' && msg.trial) {
+    const frames = await apiRequest(`/api/v1/trials/${msg.trial.trial_id}/frames`).catch(() => state.liveFrames);
+    renderTrial(msg.trial, frames);
+  } else if (msg.event === 'disconnected') {
+    setMeasureState('no_device', msg.reason || 'Sensor disconnected.');
+  } else if (msg.event === 'error') {
+    setMeasureState('error', msg.message || 'Measurement error.');
+  }
+}
+
 async function initGateway() {
   try {
     const [health, info, sessions] = await Promise.all([
@@ -48,27 +79,36 @@ async function initGateway() {
       apiRequest('/api/v1/device/info'),
       apiRequest('/api/v1/sessions'),
     ]);
-    const bannerEl = document.getElementById('mandatory-disclaimer-banner');
-    if (bannerEl) bannerEl.textContent = health.mandatory_disclaimer || MANDATORY_DISCLAIMER_TEXT;
+    state.demoMode = Boolean(health.demo_mode);
+    state.serviceMode = Boolean(health.service_mode);
+
+    const demoBanner = document.getElementById('demo-mode-banner');
+    if (demoBanner) demoBanner.hidden = !state.demoMode;
+    const presetWrap = document.getElementById('demo-preset-wrap');
+    if (presetWrap) presetWrap.hidden = !state.demoMode;
+    const svcCard = document.getElementById('service-calibration-card');
+    if (svcCard) svcCard.hidden = !state.serviceMode;
+
     const footerEl = document.getElementById('footer-disclaimer');
     if (footerEl) footerEl.textContent = health.mandatory_disclaimer || MANDATORY_DISCLAIMER_TEXT;
+    const resDisc = document.getElementById('result-disclaimer');
+    if (resDisc) resDisc.textContent = health.mandatory_disclaimer || MANDATORY_DISCLAIMER_TEXT;
 
-    document.getElementById('gateway-status-dot').className = 'inline-block w-2 h-2 rounded-full bg-light-primary';
-    document.getElementById('gateway-status-label').textContent = STRINGS.gatewayConnected;
-    const svcCard = document.getElementById('service-calibration-card');
-    if (svcCard) svcCard.hidden = !health.service_mode;
+    const dot = document.getElementById('gateway-status-dot');
+    const lbl = document.getElementById('gateway-status-label');
+    if (dot) dot.style.background = 'var(--status-ok)';
+    if (lbl) lbl.textContent = info.connected ? STRINGS.gatewayConnected : 'Disconnected';
+
     updateDeviceFooter(info);
+    setMeasureState(info.connected ? 'ready' : 'no_device');
     if (sessions.length > 0) state.sessionId = sessions[sessions.length - 1].session_id;
-    openGatewayWebSocket((msg) => {
-      if (msg.event === 'trial_completed' && msg.trial) {
-        const sub = document.getElementById('sub-banner-tag');
-        if (sub) sub.textContent = `VERIFIED · #${msg.trial.trial_id}`;
-      }
-    });
+    openGatewayWebSocket(handleGatewayEvent);
   } catch (_) {
-    document.getElementById('gateway-status-dot').className = 'inline-block w-2 h-2 rounded-full bg-light-error';
-    document.getElementById('gateway-status-label').textContent = STRINGS.gatewayOffline;
-    showBanner(STRINGS.gatewayOfflineHint);
+    const dot = document.getElementById('gateway-status-dot');
+    const lbl = document.getElementById('gateway-status-label');
+    if (dot) dot.style.background = 'var(--status-err)';
+    if (lbl) lbl.textContent = STRINGS.gatewayOffline;
+    setMeasureState('error', STRINGS.gatewayOfflineHint);
   }
 }
 

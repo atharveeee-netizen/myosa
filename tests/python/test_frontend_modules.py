@@ -125,3 +125,42 @@ def test_navigation_and_no_equations() -> None:
         assert removed not in index_html, f"Legacy UI content still present: {removed}"
     assert not (ROOT / "frontend" / "js" / "views" / "legacy.js").exists()
     assert (ROOT / "docs" / "competition" / "TABLETOP_AND_EQUATIONS.md").exists()
+
+
+def test_u08_measure_states_quality_messages_and_result_card() -> None:
+    """U-08: Measure screen has all 10 states, exact plain-language gate messages, Details disclosure, and Start/Cancel/Repeat."""
+    strings_js = (ROOT / "frontend" / "js" / "strings.js").read_text(encoding="utf-8")
+    index_html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    measure_js = (ROOT / "frontend" / "js" / "views" / "measure.js").read_text(encoding="utf-8")
+
+    expected_gates = [
+        "The press was outside the target zone. Press until the bar is in the green zone.",
+        "The press was not held long enough. Keep steady pressure until prompted.",
+        "The release was not clean. Lift the finger straight up in one motion.",
+        "The hand moved or the device was not level. Rest the hand and keep still.",
+        "The sensor baseline check failed. Close the hood fully and block stray light.",
+        "The signal was too bright. Check the hood and finger placement.",
+        "The colour change was too small to measure. Check placement and warm the hand.",
+        "The recovery curve did not fit well. Please repeat the measurement.",
+    ]
+    for msg in expected_gates:
+        assert msg in strings_js, f"Missing exact G1-G8 message: {msg}"
+
+    for st in ("no_device", "ready", "resting", "pressing", "holding", "releasing", "recording", "result", "rejected", "error"):
+        assert st in strings_js or st in measure_js, f"Missing Measure state handler: {st}"
+
+    for snippet in (
+        "Refill time",
+        "Likely range",
+        "Quality",
+        "Details",
+        'id="run-trial-btn"',
+        'id="cancel-trial-btn"',
+        'id="repeat-trial-btn"',
+        'id="result-disclaimer"',
+        'id="rejected-panel"',
+        'id="hold-countdown"',
+    ):
+        assert snippet in index_html, f"Missing Measure UI element: {snippet}"
+
+    assert "ENABLE_G9" in strings_js or "g9Enabled" in measure_js

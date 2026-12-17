@@ -53,15 +53,25 @@
           <span id="header-badge-text" class="tabular-nums">READY</span>
         </span>
         <div id="topbar-measure" class="flex flex-wrap items-center gap-2">
-          <label for="scenario-select" class="sr-only">Measurement preset</label>
-          <select id="scenario-select" class="field-select">
-            <option value="nominal">Standard Check</option>
-            <option value="fault-g1">Check: Light Press</option>
-            <option value="fault-g4">Check: Motion Notice</option>
-          </select>
+          <div id="demo-preset-wrap" hidden>
+            <label for="scenario-select" class="sr-only">Measurement preset</label>
+            <select id="scenario-select" class="field-select">
+              <option value="nominal">Standard Check</option>
+              <option value="fault-g1">Check: Light Press</option>
+              <option value="fault-g4">Check: Motion Notice</option>
+            </select>
+          </div>
           <button id="run-trial-btn" type="button" class="btn btn-primary">
             <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
             <span id="run-trial-label">Start</span>
+          </button>
+          <button id="cancel-trial-btn" type="button" hidden class="btn btn-danger">
+            <span class="material-symbols-outlined" aria-hidden="true">stop</span>
+            <span>Cancel</span>
+          </button>
+          <button id="repeat-trial-btn" type="button" hidden class="btn btn-primary">
+            <span class="material-symbols-outlined" aria-hidden="true">replay</span>
+            <span>Repeat</span>
           </button>
         </div>
         <div id="topbar-records" hidden class="flex flex-wrap items-center gap-2">
@@ -102,52 +112,64 @@
   <!-- ================================================================ -->
   <!-- VIEW 1: MEASURE                                                  -->
   <!-- ================================================================ -->
-  <main id="view-measure" class="app-main">
-    <section aria-label="Measurement progress" class="card">
+  <main id="view-measure" data-state="no_device" class="app-main">
+    <!-- Live Guidance & Progress Card -->
+    <section aria-label="Measurement guidance" class="card">
       <div class="card-header">
-        <span class="card-title">Measurement Progress</span>
-        <span id="fsm-elapsed" class="card-subtitle tabular-nums">Awaiting measurement</span>
+        <div class="flex flex-wrap items-center gap-3">
+          <span id="measure-state-chip" class="status-chip status-chip--warn" role="status">
+            <span id="measure-state-icon" class="material-symbols-outlined" aria-hidden="true">bluetooth_disabled</span>
+            <span id="measure-state-text">No sensor connected</span>
+          </span>
+          <h2 id="measure-state-title" class="card-title">Connect a sensor to start</h2>
+        </div>
+        <span id="hold-countdown" hidden class="status-chip status-chip--ok tabular-nums">5.0 s remaining</span>
       </div>
-      <ol id="fsm-steps" class="grid grid-cols-4 md:grid-cols-8 gap-2">
-        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-light-outline-variant"><span class="text-sm font-semibold">IDLE</span><span class="material-symbols-outlined text-[16px]" aria-hidden="true">check</span></li>
-        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-light-outline-variant"><span class="text-sm font-semibold">BASELINE</span><span class="material-symbols-outlined text-[16px]" aria-hidden="true">check</span></li>
-        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-light-outline-variant"><span class="text-sm font-semibold">PRESS</span><span class="material-symbols-outlined text-[16px]" aria-hidden="true">check</span></li>
-        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-light-outline-variant"><span class="text-sm font-semibold">HOLD</span><span class="material-symbols-outlined text-[16px]" aria-hidden="true">check</span></li>
-        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-light-outline-variant"><span class="text-sm font-semibold">RELEASE</span><span class="material-symbols-outlined text-[16px]" aria-hidden="true">check</span></li>
-        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-light-outline-variant"><span class="text-sm font-semibold">RECORD</span><span class="material-symbols-outlined text-[16px]" aria-hidden="true">check</span></li>
-        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-light-outline-variant"><span class="text-sm font-semibold">ANALYSE</span><span class="material-symbols-outlined text-[16px]" aria-hidden="true">check</span></li>
-        <li id="fsm-final-step" class="fsm-step flex items-center justify-between px-2.5 py-2 rounded bg-light-primary text-light-on-primary">
-          <span id="fsm-final-label" class="text-sm font-semibold">RESULT</span>
-          <span id="fsm-final-icon" class="material-symbols-outlined text-[16px]" aria-hidden="true">verified</span>
-        </li>
+      <p id="measure-state-hint" class="card-subtitle">
+        Open the Device tab to scan and connect your Bluetooth optical sensor.
+      </p>
+      <ol id="fsm-steps" class="grid grid-cols-4 md:grid-cols-8 gap-2" aria-label="Measurement steps">
+        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-slate-200" data-step="IDLE"><span class="text-sm font-semibold">Ready</span></li>
+        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-slate-200" data-step="BASELINE"><span class="text-sm font-semibold">Baseline</span></li>
+        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-slate-200" data-step="PRESS"><span class="text-sm font-semibold">Press</span></li>
+        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-slate-200" data-step="HOLD"><span class="text-sm font-semibold">Hold</span></li>
+        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-slate-200" data-step="RELEASE"><span class="text-sm font-semibold">Release</span></li>
+        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-slate-200" data-step="RECORD"><span class="text-sm font-semibold">Record</span></li>
+        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-slate-200" data-step="ANALYSE"><span class="text-sm font-semibold">Calculate</span></li>
+        <li class="fsm-step flex items-center justify-between px-2.5 py-2 rounded border border-slate-200" data-step="RESULT"><span class="text-sm font-semibold">Result</span></li>
       </ol>
+      <span id="fsm-elapsed" class="card-subtitle tabular-nums">Awaiting measurement</span>
     </section>
 
     <div class="layout-two-col">
+      <!-- Result & Live Pressure Card -->
       <article class="card justify-between">
         <div class="flex flex-col gap-3">
           <header class="card-header">
             <div>
               <span class="result-label">Refill time</span>
-              <h2 class="card-title">Measurement Result</h2>
             </div>
             <span id="verdict-badge" role="status" class="status-chip">
-              <span id="verdict-text">READY</span>
+              <span id="verdict-icon" class="material-symbols-outlined" aria-hidden="true">info</span>
+              <span id="verdict-text">Quality: Ready</span>
             </span>
           </header>
           <div>
             <div id="headline-t90" class="result-value">-- s</div>
             <div id="headline-ci" class="result-range">Likely range: -- s</div>
-            <p id="headline-meta" class="card-subtitle mt-2">
-              Press Start to take a guided measurement.
-            </p>
           </div>
+          <div id="rejected-panel" hidden class="banner banner--err rounded-md">
+            <ul id="rejected-reasons-list" class="m-0 pl-0 list-none flex flex-col gap-2"></ul>
+          </div>
+          <p id="result-disclaimer" class="result-disclaimer m-0">
+            Non-diagnostic perfusion indicator. Not a diagnosis of sepsis or shock. Does not replace clinical judgment.
+          </p>
         </div>
 
-        <div class="pt-4 border-t border-light-outline-variant flex flex-col gap-2">
+        <div class="pt-4 border-t border-slate-200 flex flex-col gap-2">
           <div class="flex items-center justify-between gap-2">
-            <span class="field-label">Contact Pressure</span>
-            <span id="pressure-readout" class="gauge-readout text-base">-- hPa (-- N)</span>
+            <span class="field-label">Live Pressure</span>
+            <span id="pressure-readout" class="gauge-readout">-- hPa (-- N)</span>
           </div>
           <div class="gauge" aria-label="Target pressure band 42 to 70 hPa">
             <div class="gauge-zone" style="left: 46.6%; width: 31.1%;"></div>
@@ -155,25 +177,25 @@
           </div>
           <div class="flex items-center justify-between text-sm text-slate-600 tabular-nums">
             <span>0 hPa</span>
-            <span>Target: 42–70 hPa</span>
+            <span>Green target: 42–70 hPa</span>
             <span>80 hPa max</span>
           </div>
         </div>
       </article>
 
+      <!-- Live Recovery Curve Card -->
       <article class="card">
         <header class="card-header">
           <div>
-            <h2 class="card-title">Optical Recovery Curve</h2>
-            <p class="card-subtitle">0–10 s post-release reflectance</p>
+            <h2 class="card-title">Recovery Curve</h2>
+            <p class="card-subtitle">Normalized reflectance over 10 s after release</p>
           </div>
           <div id="waveform-legend" class="flex flex-wrap items-center gap-3 text-sm">
-            <span class="inline-flex items-center gap-1.5"><span class="inline-block w-4 h-0.5 bg-light-primary"></span><span id="legend-primary">C (Primary)</span></span>
-            <span>R</span><span>G</span><span>B</span>
+            <span class="inline-flex items-center gap-1.5"><span class="inline-block w-4 h-0.5" style="background: var(--accent);"></span><span id="legend-primary">Primary</span></span>
           </div>
         </header>
         <div class="chart-frame">
-          <svg id="recovery-svg" viewBox="0 0 680 220" class="w-full h-52" role="img" aria-label="Optical recovery curve across channels">
+          <svg id="recovery-svg" viewBox="0 0 680 220" class="w-full h-56" role="img" aria-label="Optical recovery curve">
             <g stroke="#CBD5E1" stroke-width="1">
               <line x1="48" y1="20" x2="660" y2="20"></line>
               <line x1="48" y1="62" x2="660" y2="62"></line>
@@ -181,53 +203,49 @@
               <line x1="48" y1="148" x2="660" y2="148"></line>
               <line x1="48" y1="190" x2="660" y2="190"></line>
             </g>
-            <g fill="#475569" font-size="12" text-anchor="end">
+            <g fill="#475569" font-size="14" text-anchor="end">
               <text x="40" y="24">1.0</text><text x="40" y="109">0.5</text><text x="40" y="177">0.1</text><text x="40" y="194">0.0</text>
             </g>
-            <g fill="#475569" font-size="12" text-anchor="middle">
-              <text x="48" y="210">0 s</text><text x="170" y="210">2 s</text><text x="292" y="210">4 s</text>
-              <text x="415" y="210">6 s</text><text x="537" y="210">8 s</text><text x="660" y="210">10 s</text>
+            <g fill="#475569" font-size="14" text-anchor="middle">
+              <text x="48" y="212">0 s</text><text x="170" y="212">2 s</text><text x="292" y="212">4 s</text>
+              <text x="415" y="212">6 s</text><text x="537" y="212">8 s</text><text x="660" y="212">10 s</text>
             </g>
             <line x1="48" y1="173" x2="660" y2="173" stroke="#94A3B8" stroke-width="1" stroke-dasharray="3 3"></line>
             <line id="t90-marker-line" x1="179" y1="20" x2="179" y2="190" stroke="#0F766E" stroke-width="1.5" stroke-dasharray="4 3" style="display:none;"></line>
-            <text id="t90-marker-text" x="185" y="34" fill="#0F766E" font-size="12" font-weight="600"></text>
+            <text id="t90-marker-text" x="185" y="34" fill="#0F766E" font-size="14" font-weight="600"></text>
             <path id="curve-r" d="" fill="none" stroke="#64748B" stroke-width="1.3"></path>
             <path id="curve-g" d="" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="5 3"></path>
             <path id="curve-b" d="" fill="none" stroke="#CBD5E1" stroke-width="1.3" stroke-dasharray="2 2"></path>
-            <path id="curve-c" d="" fill="none" stroke="#0F766E" stroke-width="2.5"></path>
+            <path id="curve-c" d="" fill="none" stroke="#0F766E" stroke-width="2.8"></path>
           </svg>
         </div>
+
+        <details class="disclosure">
+          <summary>
+            <span>Details</span>
+            <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+          </summary>
+          <div class="disclosure-body flex flex-col gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
+              <span id="details-config-summary" class="id-code">Configuration --</span>
+              <button id="export-csv-btn" type="button" class="btn btn-secondary">Export CSV</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Channel</th>
+                    <th scope="col">Refill time</th>
+                    <th scope="col">Likely range</th>
+                    <th scope="col">Fit R²</th>
+                  </tr>
+                </thead>
+                <tbody id="channel-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </details>
       </article>
-    </div>
-
-    <div class="layout-two-col">
-      <section class="card">
-        <header class="card-header">
-          <h2 class="card-title">Quality Checks</h2>
-          <span class="card-subtitle">Select any item for details</span>
-        </header>
-        <div id="gates-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
-      </section>
-
-      <section class="card">
-        <header class="card-header">
-          <h2 class="card-title">Channel Summary</h2>
-          <button id="export-csv-btn" type="button" class="btn btn-secondary">Export CSV</button>
-        </header>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th scope="col">Channel</th>
-                <th scope="col">Refill time</th>
-                <th scope="col">Likely range</th>
-                <th scope="col">Fit R²</th>
-              </tr>
-            </thead>
-            <tbody id="channel-table-body"></tbody>
-          </table>
-        </div>
-      </section>
     </div>
   </main>
 
