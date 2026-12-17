@@ -72,6 +72,7 @@ class DeviceInfoResponse(BaseModel):
     address: Optional[str] = None
     name: Optional[str] = None
     last_seen: Optional[str] = None
+    device_status: Literal["OK", "Check hood"] = "OK"
     demo_mode: bool = False
 
 

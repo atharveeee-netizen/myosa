@@ -1,5 +1,6 @@
 #include "qcrt/fsm.hpp"
 #include "qcrt/protocol.hpp"
+#include "qcrt/self_check.hpp"
 #include "qcrt/types.hpp"
 
 #ifdef ARDUINO
@@ -243,6 +244,15 @@ void setup() {
     Serial.begin(115200);
     g_fsm_mutex = xSemaphoreCreateMutex();
     g_hal.begin(g_cfg);
+    const qcrt::StartupSelfCheckResult boot_chk = qcrt::run_startup_self_check(g_cfg, g_hal);
+    g_hal.set_boot_status(boot_chk.status);
+    Serial.printf(
+        "[BOOT_CHECK] device_status=%s nvs_loaded=%d nvs_saved=%d dark_c=%u\n",
+        qcrt::device_health_status_name(boot_chk.status),
+        boot_chk.nvs_loaded ? 1 : 0,
+        boot_chk.nvs_saved ? 1 : 0,
+        static_cast<unsigned>(boot_chk.measured_dark_rgbc[3])
+    );
     g_fsm.init(g_cfg, &g_hal);
     Serial.println(qcrt::MANDATORY_DISCLAIMER);
 

@@ -40,6 +40,9 @@ public:
     void ble_notify_frame(const uint8_t* payload, size_t len) override;
     void ble_notify_result(const uint8_t* payload, size_t len) override;
     void ble_notify_dump_chunk(const uint8_t* payload, size_t len);
+    bool nvs_load_offsets(UnitOffsets& out_offsets) override;
+    bool nvs_save_offsets(const UnitOffsets& offsets) override;
+    void set_boot_status(DeviceHealthStatus status);
 
     bool pop_control_command(ControlCommand& out_cmd);
     bool ble_is_connected() const;

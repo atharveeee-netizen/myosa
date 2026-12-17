@@ -5,6 +5,17 @@
 
 namespace qcrt {
 
+struct UnitOffsets {
+    uint16_t dark_rgbc[NUM_CHANNELS] = {0, 0, 0, 0};
+    float pressure_offset_hpa = 0.0f;
+    bool valid = false;
+};
+
+enum class DeviceHealthStatus : uint8_t {
+    OK = 0,
+    CHECK_HOOD = 1
+};
+
 class Hal {
 public:
     virtual ~Hal() = default;
@@ -17,6 +28,10 @@ public:
 
     virtual void set_led(LedMode mode, bool on) = 0;
     virtual bool button_pressed_edge() = 0;
+
+    // Optional per-unit NVS persistence hooks (used by boot self-check outside FSM)
+    virtual bool nvs_load_offsets(UnitOffsets& out_offsets) { (void)out_offsets; return false; }
+    virtual bool nvs_save_offsets(const UnitOffsets& offsets) { (void)offsets; return false; }
 
     // OLED callbacks (MUST NOT be called with active I2C writes during RECORD, FR-10)
     virtual void oled_update(

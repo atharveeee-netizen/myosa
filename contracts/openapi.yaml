@@ -404,6 +404,9 @@ components:
         last_seen:
           type: string
           nullable: true
+        device_status:
+          type: string
+          enum: [OK, Check hood]
         demo_mode:
           type: boolean
     TrialStartRequest:

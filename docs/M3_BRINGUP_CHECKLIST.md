@@ -38,3 +38,8 @@
 - [ ] Flash firmware (`pio run -d firmware -e esp32_myosa -t upload`) and open Serial at `115200` baud.
 - [ ] Send `'b'` over Serial and verify `[M3_BENCH] passed=1 analyse_us=<us> esp32_analyse_ms=<ms> ...` confirms `analyse_us <= 3000000` (`3.0 s`, `NFR-04`).
 - [ ] Run a live hardware trial over BLE or Serial (`QCRT_RESULT ... analyse_us=<us>`), confirm `GET /api/v1/trials/{id}` persists non-null `analyse_us`, and pass `--device-analyse-us <us>` to `scripts/run_bench.py` so NFR-04 transitions from `estimate` to `measured`.
+
+## 7. Boot Dark & Offset Self-Check Verification (`HUMAN-GATE: H-08`)
+- [ ] Boot MYOSA Mini with hood fully closed and dark cloth cover: verify Serial prints `[BOOT_CHECK] device_status=OK ... nvs_saved=1` and BLE `devinfo` characteristic reports `device_status=OK`.
+- [ ] Power-cycle once with hood closed and verify `[BOOT_CHECK] device_status=OK nvs_loaded=1 ...` confirms per-unit NVS persistence.
+- [ ] Boot intentionally with hood open toward room light and confirm `[BOOT_CHECK] device_status=Check hood nvs_saved=0`, existing NVS offsets remain untouched, and `/api/v1/device/info` reflects `Check hood`.

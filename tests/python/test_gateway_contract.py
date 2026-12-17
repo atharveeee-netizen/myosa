@@ -541,3 +541,22 @@ def test_h06_session_summary_endpoint_and_openapi(tmp_path: Path) -> None:
         assert abs(s["median_refill_s"] - statistics.median(accepted_vals)) < 1e-6
         assert abs(s["max_refill_s"] - max(accepted_vals)) < 1e-6
         assert s["mandatory_disclaimer"] == MANDATORY_DISCLAIMER
+
+
+def test_h08_device_info_startup_health_status(tmp_path: Path) -> None:
+    """H-08: Device info exposes 'OK' or 'Check hood' from boot self-check."""
+    from qcrt.constants import QcrtConfig
+    from qcrt.device import BleDevice, BleGattTransport
+
+    app = create_app(tmp_path / "h08.sqlite3", demo_mode=True)
+    with TestClient(app) as client:
+        info = client.get("/api/v1/device/info").json()
+        assert info["device_status"] == "OK"
+
+    class _HoodCheckTransport(BleGattTransport):
+        def execute_trial(self, address: str, trial_id: int, cfg: QcrtConfig) -> dict:
+            raise NotImplementedError
+
+    ble = BleDevice("AA:BB:CC:DD:EE:08", transport=_HoodCheckTransport(), device_status="Check hood")
+    binfo = ble.device_info(QcrtConfig())
+    assert binfo["device_status"] == "Check hood"

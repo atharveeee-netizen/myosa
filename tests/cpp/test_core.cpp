@@ -5,6 +5,7 @@
 #include "qcrt/gates.hpp"
 #include "qcrt/fsm.hpp"
 #include "qcrt/protocol.hpp"
+#include "qcrt/self_check.hpp"
 #include "../../firmware/include/sim_hal.hpp"
 
 #include <cassert>
@@ -476,6 +477,38 @@ void test_nfr07_edge_branches_and_dump_helpers() {
             (static_cast<uint32_t>(rbuf[106]) << 16) |
             (static_cast<uint32_t>(rbuf[107]) << 24);
         assert(decoded_us == 412345u);
+    }
+
+    // H-08: Startup self-check outside FSM with mock NVS offsets and OK / Check hood status
+    {
+        qcrt::Config cfg_boot{};
+        qcrt::SimHal mock_hal;
+        mock_hal.set_boot_dark_stray_light(0u);
+        const qcrt::StartupSelfCheckResult ok_boot = qcrt::run_startup_self_check(cfg_boot, mock_hal);
+        assert(ok_boot.status == qcrt::DeviceHealthStatus::OK);
+        assert(std::strcmp(qcrt::device_health_status_name(ok_boot.status), "OK") == 0);
+        assert(!ok_boot.nvs_loaded);
+        assert(ok_boot.nvs_saved);
+        assert(mock_hal.mock_nvs_offsets().valid);
+        const uint16_t saved_dark_c = mock_hal.mock_nvs_offsets().dark_rgbc[3];
+
+        // Warm reboot loads prior NVS offsets
+        const qcrt::StartupSelfCheckResult warm_boot = qcrt::run_startup_self_check(cfg_boot, mock_hal);
+        assert(warm_boot.status == qcrt::DeviceHealthStatus::OK);
+        assert(warm_boot.nvs_loaded);
+
+        // Open hood / stray light -> "Check hood" without overwriting stored NVS offsets
+        mock_hal.set_boot_dark_stray_light(1500u);
+        const qcrt::StartupSelfCheckResult bad_boot = qcrt::run_startup_self_check(cfg_boot, mock_hal);
+        assert(bad_boot.status == qcrt::DeviceHealthStatus::CHECK_HOOD);
+        assert(std::strcmp(qcrt::device_health_status_name(bad_boot.status), "Check hood") == 0);
+        assert(!bad_boot.nvs_saved);
+        assert(mock_hal.mock_nvs_offsets().dark_rgbc[3] == saved_dark_c);
+
+        // Verify TrialFsm stays in IDLE and FsmState remains strictly outside boot check
+        qcrt::TrialFsm fsm;
+        fsm.init(cfg_boot, &mock_hal);
+        assert(fsm.state() == qcrt::FsmState::IDLE);
     }
 }
 

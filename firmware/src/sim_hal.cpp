@@ -14,6 +14,21 @@ void SimHal::configure_scenario(float true_tau_s, float press_force_n, float hol
     for (size_t k = 0; k < NUM_CHANNELS; ++k) ar_drift_[k] = 0.0f;
 }
 
+void SimHal::set_boot_dark_stray_light(uint16_t stray_counts) {
+    boot_stray_light_ = stray_counts;
+}
+
+bool SimHal::nvs_load_offsets(UnitOffsets& out_offsets) {
+    if (!mock_nvs_.valid) return false;
+    out_offsets = mock_nvs_;
+    return true;
+}
+
+bool SimHal::nvs_save_offsets(const UnitOffsets& offsets) {
+    mock_nvs_ = offsets;
+    return offsets.valid;
+}
+
 float SimHal::next_unit_normal() {
     auto next_u32 = [&]() -> uint32_t {
         uint32_t x = rng_state_;
@@ -53,7 +68,7 @@ bool SimHal::read_optical_rgbc(uint16_t out_rgbc[NUM_CHANNELS], bool& out_valid)
     const float dark[4] = {18.0f, 22.0f, 15.0f, 35.0f};
     if (!led_on_ || led_mode_ == LedMode::OFF) {
         for (int k = 0; k < 4; ++k) {
-            const float val = dark[k] + 2.0f * next_unit_normal();
+            const float val = dark[k] + static_cast<float>(boot_stray_light_) + 2.0f * next_unit_normal();
             out_rgbc[k] = static_cast<uint16_t>(val < 0.0f ? 0.0f : val);
         }
         return true;

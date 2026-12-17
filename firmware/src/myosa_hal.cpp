@@ -10,6 +10,7 @@
 #include <freertos/queue.h>
 #include <freertos/semphr.h>
 #include <NimBLEDevice.h>
+#include <Preferences.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 
@@ -487,6 +488,45 @@ void MyosaHal::ble_notify_dump_chunk(const uint8_t* payload, size_t len) {
         g_char_dump->setValue(const_cast<uint8_t*>(payload), len);
         g_char_dump->indicate();
     }
+}
+
+bool MyosaHal::nvs_load_offsets(UnitOffsets& out_offsets) {
+    Preferences prefs;
+    if (!prefs.begin("qcrt_cal", true)) return false;
+    const bool valid = prefs.getBool("valid", false);
+    if (!valid) {
+        prefs.end();
+        return false;
+    }
+    out_offsets.dark_rgbc[0] = prefs.getUShort("dark_r", 0);
+    out_offsets.dark_rgbc[1] = prefs.getUShort("dark_g", 0);
+    out_offsets.dark_rgbc[2] = prefs.getUShort("dark_b", 0);
+    out_offsets.dark_rgbc[3] = prefs.getUShort("dark_c", 0);
+    out_offsets.pressure_offset_hpa = prefs.getFloat("p_off", 1013.25f);
+    out_offsets.valid = true;
+    prefs.end();
+    return true;
+}
+
+bool MyosaHal::nvs_save_offsets(const UnitOffsets& offsets) {
+    Preferences prefs;
+    if (!prefs.begin("qcrt_cal", false)) return false;
+    prefs.putUShort("dark_r", offsets.dark_rgbc[0]);
+    prefs.putUShort("dark_g", offsets.dark_rgbc[1]);
+    prefs.putUShort("dark_b", offsets.dark_rgbc[2]);
+    prefs.putUShort("dark_c", offsets.dark_rgbc[3]);
+    prefs.putFloat("p_off", offsets.pressure_offset_hpa);
+    prefs.putBool("valid", offsets.valid);
+    prefs.end();
+    return true;
+}
+
+void MyosaHal::set_boot_status(DeviceHealthStatus status) {
+    if (!g_char_devinfo) return;
+    const char* status_str = (status == DeviceHealthStatus::OK) ? "OK" : "Check hood";
+    char buf[200];
+    snprintf(buf, sizeof(buf), "device_status=%s | %s", status_str, MANDATORY_DISCLAIMER);
+    g_char_devinfo->setValue(buf);
 }
 
 }  // namespace qcrt

@@ -22,6 +22,7 @@ CORE_SOURCES = [
     CORE_DIR / "src" / "gates.cpp",
     CORE_DIR / "src" / "fsm.cpp",
     CORE_DIR / "src" / "protocol.cpp",
+    CORE_DIR / "src" / "self_check.cpp",
 ]
 
 

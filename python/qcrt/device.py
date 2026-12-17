@@ -111,6 +111,7 @@ class SimulatedDevice(DeviceInterface):
             "address": self.address,
             "name": self.name,
             "last_seen": self.last_seen,
+            "device_status": "OK",
         }
 
     async def stream_trial(
@@ -224,6 +225,7 @@ class FileReplayDevice(DeviceInterface):
             "connected": True,
             "address": str(self.replay_path),
             "name": self.replay_path.name,
+            "device_status": "OK",
         }
 
     def run_trial(
@@ -458,6 +460,7 @@ class BleDevice(DeviceInterface):
         address: Optional[str] = None,
         transport: Optional[BleGattTransport] = None,
         name: Optional[str] = None,
+        device_status: str = "OK",
     ) -> None:
         self.address: Optional[str] = address or None
         self.name: Optional[str] = name or ("MYOSA qCRT" if self.address else None)
@@ -467,6 +470,7 @@ class BleDevice(DeviceInterface):
         )
         self.transport: BleGattTransport = transport or BleakGattTransport()
         self.bridge = CppCoreBridge()
+        self.device_status: str = "Check hood" if str(device_status).lower().startswith("check") else "OK"
 
     def disconnect(self) -> None:
         self.connected = False
@@ -483,6 +487,7 @@ class BleDevice(DeviceInterface):
             "address": self.address,
             "name": self.name,
             "last_seen": self.last_seen,
+            "device_status": self.device_status,
         }
 
     def _finalize_raw_trial(
@@ -536,6 +541,8 @@ class BleDevice(DeviceInterface):
             val = int(raw["analyse_us"])
             if val > 0:
                 hw_analyse_us = val
+        if raw.get("device_status"):
+            self.device_status = "Check hood" if str(raw["device_status"]).lower().startswith("check") else "OK"
         res["analyse_us"] = hw_analyse_us
         self.last_seen = datetime.datetime.now(datetime.timezone.utc).isoformat()
         return res

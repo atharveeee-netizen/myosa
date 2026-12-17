@@ -290,6 +290,7 @@
       "id": "H-07",
       "release": "R4",
       "status": "awaiting_human_gate",
+      "commit": "235b895",
       "human_gate": true,
       "human_gate_checklist": "docs/M3_BRINGUP_CHECKLIST.md",
       "title": "On-device ESP32 esp_timer ANALYSE timing (analyse_us) over serial/result, gateway storage, and NFR-04 estimate label rule",
@@ -300,8 +301,9 @@
     {
       "id": "H-08",
       "release": "R4",
-      "status": "ready",
+      "status": "awaiting_human_gate",
       "human_gate": true,
+      "human_gate_checklist": "docs/M3_BRINGUP_CHECKLIST.md",
       "title": "Startup dark/offset self-check outside FSM with NVS storage and OK / Check hood device status (mock-HAL tests)",
       "fr_nfr": ["FR-05", "FR-13", "FR-20"],
       "depends_on": ["H-07"],
