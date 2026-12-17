@@ -120,6 +120,24 @@ class SessionSummary(BaseModel):
     mandatory_disclaimer: str
 
 
+class RejectionReasonCount(BaseModel):
+    reason: str
+    count: int
+
+
+class SessionStatsSummary(BaseModel):
+    session_id: int
+    total_trials: int
+    accepted_count: int
+    rejected_count: int
+    quality_counts: Dict[str, int]
+    top_rejection_reasons: List[RejectionReasonCount]
+    min_refill_s: Optional[float] = None
+    median_refill_s: Optional[float] = None
+    max_refill_s: Optional[float] = None
+    mandatory_disclaimer: str
+
+
 class RunTrialRequest(BaseModel):
     session_id: int
     scenario: str = Field(default="nominal", pattern=r"^[A-Za-z0-9_-]{1,64}$")

@@ -38,6 +38,7 @@ from .schemas import (
     HealthResponse,
     RunTrialRequest,
     ScannedDevice,
+    SessionStatsSummary,
     SessionSummary,
     TrialAbortResponse,
     TrialResultResponse,
@@ -235,6 +236,13 @@ def create_app(
             finger=req.finger,
         )
         return SessionSummary(**sess)
+
+    @app.get("/api/v1/sessions/{session_id}/summary", response_model=SessionStatsSummary)
+    def get_session_summary(session_id: int) -> SessionStatsSummary:
+        summary = state.storage.get_session_summary(session_id)
+        if summary is None:
+            raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
+        return SessionStatsSummary(**summary)
 
     @app.post("/api/v1/trials/run", response_model=TrialResultResponse, status_code=201)
     async def run_trial(req: RunTrialRequest) -> TrialResultResponse:

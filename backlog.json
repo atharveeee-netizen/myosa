@@ -270,6 +270,7 @@
       "id": "H-05",
       "release": "R4",
       "status": "done",
+      "commit": "cce008e",
       "title": "Deterministic quality_label (Good, Fair, Rejected) from provisional TRD rules, API, export, and UI label display",
       "fr_nfr": ["FR-08", "FR-21", "FR-24", "FR-25"],
       "depends_on": ["H-04"],
@@ -278,7 +279,7 @@
     {
       "id": "H-06",
       "release": "R4",
-      "status": "ready",
+      "status": "done",
       "title": "Session summary endpoint GET /api/v1/sessions/{id}/summary with OpenAPI v1.0 and contract tests",
       "fr_nfr": ["FR-21", "FR-22"],
       "depends_on": ["H-05"],

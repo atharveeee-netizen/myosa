@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import statistics
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -349,3 +351,37 @@ class QcrtStorage:
             "SELECT trial_id FROM trials WHERE session_id = ? ORDER BY trial_id ASC", (session_id,)
         ).fetchall()
         return [self.get_trial(int(r["trial_id"])) for r in rows]  # type: ignore[misc]
+
+    def get_session_summary(self, session_id: int) -> Optional[Dict[str, Any]]:
+        if self.get_session(session_id) is None:
+            return None
+        trials = self.list_session_trials(session_id)
+        accepted_vals = [
+            float(t["t90_optical_s"])
+            for t in trials
+            if t["passed"] and t["t90_optical_s"] is not None
+        ]
+        rejected_trials = [t for t in trials if not t["passed"]]
+        reason_counts: Counter[str] = Counter(
+            str(t.get("primary_failed_gate") or "UNKNOWN") for t in rejected_trials
+        )
+        sorted_reasons = sorted(reason_counts.items(), key=lambda kv: (-kv[1], kv[0]))
+        quality_counts: Dict[str, int] = {"Good": 0, "Fair": 0, "Rejected": 0}
+        for t in trials:
+            lbl = str(t.get("quality_label") or ("Good" if t["passed"] else "Rejected"))
+            quality_counts[lbl] = quality_counts.get(lbl, 0) + 1
+
+        return {
+            "session_id": session_id,
+            "total_trials": len(trials),
+            "accepted_count": len([t for t in trials if t["passed"]]),
+            "rejected_count": len(rejected_trials),
+            "quality_counts": quality_counts,
+            "top_rejection_reasons": [
+                {"reason": r, "count": c} for r, c in sorted_reasons
+            ],
+            "min_refill_s": min(accepted_vals) if accepted_vals else None,
+            "median_refill_s": float(statistics.median(accepted_vals)) if accepted_vals else None,
+            "max_refill_s": max(accepted_vals) if accepted_vals else None,
+            "mandatory_disclaimer": MANDATORY_DISCLAIMER,
+        }

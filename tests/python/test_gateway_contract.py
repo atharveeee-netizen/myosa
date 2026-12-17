@@ -485,3 +485,59 @@ def test_h05_quality_label_good_fair_rejected_api_export_and_ui(tmp_path: Path) 
     assert "Good" in strings_js and "Fair" in strings_js and "Rejected" in strings_js
     trd_txt = (ROOT / "docs" / "TRD.md").read_text(encoding="utf-8")
     assert "quality_label" in trd_txt and "provisional" in trd_txt.lower()
+
+
+def test_h06_session_summary_endpoint_and_openapi(tmp_path: Path) -> None:
+    """H-06: GET /api/v1/sessions/{id}/summary reports accepted/rejected counts, reasons, and min/med/max."""
+    import statistics
+
+    app = create_app(tmp_path / "h06.sqlite3", demo_mode=True)
+    with TestClient(app) as client:
+        assert client.get("/api/v1/sessions/999/summary").status_code == 404
+
+        sid = client.post(
+            "/api/v1/sessions",
+            json={"subject_code": "SUM-01", "source_type": "simulated", "consent_verified": False},
+        ).json()["session_id"]
+
+        # Empty session before trials
+        empty_sum = client.get(f"/api/v1/sessions/{sid}/summary")
+        assert empty_sum.status_code == 200
+        e_data = empty_sum.json()
+        assert e_data["accepted_count"] == 0
+        assert e_data["rejected_count"] == 0
+        assert e_data["top_rejection_reasons"] == []
+        assert e_data["min_refill_s"] is None
+        assert e_data["median_refill_s"] is None
+        assert e_data["max_refill_s"] is None
+
+        # Run 3 accepted trials with varied tau and 3 rejected trials (G1 x2, G4 x1)
+        accepted_vals = []
+        for idx, tau in enumerate((1.2, 2.0, 3.0)):
+            tr = client.post(
+                "/api/v1/trials/run",
+                json={"session_id": sid, "true_tau_s": tau, "seed": 6100 + idx},
+            ).json()
+            assert tr["passed"] is True
+            accepted_vals.append(float(tr["t90_optical_s"]))
+
+        for idx, flt in enumerate(("G1", "G1", "G4")):
+            rej = client.post(
+                "/api/v1/trials/run",
+                json={"session_id": sid, "true_tau_s": 1.6, "fault": flt, "seed": 6200 + idx},
+            ).json()
+            assert rej["passed"] is False
+
+        resp = client.get(f"/api/v1/sessions/{sid}/summary")
+        assert resp.status_code == 200
+        s = resp.json()
+        assert s["session_id"] == sid
+        assert s["total_trials"] == 6
+        assert s["accepted_count"] == 3
+        assert s["rejected_count"] == 3
+        assert s["top_rejection_reasons"][0] == {"reason": "G1", "count": 2}
+        assert s["top_rejection_reasons"][1] == {"reason": "G4", "count": 1}
+        assert abs(s["min_refill_s"] - min(accepted_vals)) < 1e-6
+        assert abs(s["median_refill_s"] - statistics.median(accepted_vals)) < 1e-6
+        assert abs(s["max_refill_s"] - max(accepted_vals)) < 1e-6
+        assert s["mandatory_disclaimer"] == MANDATORY_DISCLAIMER

@@ -120,6 +120,25 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SessionSummary"
+  /api/v1/sessions/{session_id}/summary:
+    get:
+      summary: Aggregate accepted/rejected counts, top rejection reasons, and refill time range for a session
+      operationId: getSessionSummary
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Session summary metrics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionStatsSummary"
+        "404":
+          description: Session not found
   /api/v1/trials/start:
     post:
       summary: Start an asynchronous streaming trial over the connected device and WebSocket
@@ -481,6 +500,45 @@ components:
           nullable: true
         created_at:
           type: string
+        mandatory_disclaimer:
+          type: string
+    RejectionReasonCount:
+      type: object
+      required: [reason, count]
+      properties:
+        reason:
+          type: string
+        count:
+          type: integer
+    SessionStatsSummary:
+      type: object
+      required: [session_id, total_trials, accepted_count, rejected_count, quality_counts, top_rejection_reasons, mandatory_disclaimer]
+      properties:
+        session_id:
+          type: integer
+        total_trials:
+          type: integer
+        accepted_count:
+          type: integer
+        rejected_count:
+          type: integer
+        quality_counts:
+          type: object
+          additionalProperties:
+            type: integer
+        top_rejection_reasons:
+          type: array
+          items:
+            $ref: "#/components/schemas/RejectionReasonCount"
+        min_refill_s:
+          type: number
+          nullable: true
+        median_refill_s:
+          type: number
+          nullable: true
+        max_refill_s:
+          type: number
+          nullable: true
         mandatory_disclaimer:
           type: string
     RunTrialRequest:
