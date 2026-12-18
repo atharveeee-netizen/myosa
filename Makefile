@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: build-core cpp-test lint test cov bench e2e loop docs-sync trace verify
+.PHONY: build-core cpp-test lint test cov bench e2e loop docs-sync trace verify ui-test
 
 build-core:
 	$(PYTHON) scripts/build_core.py
@@ -36,3 +36,6 @@ loop:
 	$(PYTHON) scripts/syzygy_loop.py
 
 verify: docs-sync lint cpp-test test bench e2e
+
+ui-test:
+	$(PYTHON) -m pytest tests/python/test_browser_smoke.py -v --tb=short
