@@ -148,7 +148,7 @@ Every requirement from the PRD and TRD is tracked in [docs/TRACE.md](docs/TRACE.
 
 | Category | Count |
 |---|---|
-| Functional Requirements (FR) | 33 |
+| Functional Requirements (FR) | 26 |
 | Non-Functional Requirements (NFR) | 9 |
 | Covered in tests | All |
 

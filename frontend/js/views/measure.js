@@ -139,14 +139,18 @@ export function setMeasureState(nextState, customError = null) {
 export function handleLiveFrame(frame) {
   if (!frame) return;
   state.liveFrames.push(frame);
-  const baselineP = state.liveFrames.length > 0 ? state.liveFrames[0].pressure_hpa : frame.pressure_hpa;
+  const baseSample = state.liveFrames.slice(0, Math.min(4, state.liveFrames.length));
+  const baselineP =
+    baseSample.reduce((a, f) => a + Number(f.pressure_hpa || 0), 0) / Math.max(1, baseSample.length);
   const gaugeHpa = Math.max(0, frame.pressure_hpa - baselineP);
   const forceN = gaugeHpa * 0.071;
 
   const pText = document.getElementById('pressure-readout');
   const pBar = document.getElementById('pressure-bar-fill');
+  const pGauge = document.getElementById('pressure-gauge');
   if (pText) pText.textContent = `${gaugeHpa.toFixed(1)} hPa (${forceN.toFixed(2)} N)`;
   if (pBar) pBar.style.width = `${Math.max(0, Math.min(100, (gaugeHpa / 90.0) * 100.0)).toFixed(1)}%`;
+  if (pGauge) pGauge.setAttribute('aria-valuenow', gaugeHpa.toFixed(1));
 
   if (state.measureState === 'recording' && state.liveFrames.length > 6) {
     const recent = state.liveFrames.slice(-90);
@@ -315,12 +319,19 @@ export function renderIncomplete(customMessage = null) {
   const qualityIcon = document.getElementById('verdict-icon');
   const qualityText = document.getElementById('verdict-text');
   const revPanel = document.getElementById('review-warning-panel');
+  const cfgEl = document.getElementById('details-config-summary');
+  const tbody = document.getElementById('channel-table-body');
+  const elap = document.getElementById('fsm-elapsed');
   if (revPanel) revPanel.hidden = true;
+  if (cfgEl) cfgEl.textContent = 'Configuration --';
+  if (tbody) tbody.replaceChildren();
+  if (elap) elap.textContent = 'Awaiting measurement';
   if (t90El) t90El.textContent = '-- s';
   if (ciEl) ciEl.textContent = 'Likely range: Not available';
   if (qualityChip) qualityChip.className = 'status-chip status-chip--err';
   if (qualityIcon) qualityIcon.textContent = 'sync_problem';
   if (qualityText) qualityText.textContent = 'Quality: Incomplete';
+  renderWaveformFromFrames(null, []);
   renderGates(null);
   showBanner(msg);
 }
@@ -394,9 +405,10 @@ export function renderTrial(trial, frames) {
   if (frames && frames.length > 0) {
     const t0Origin = frames[0].timestamp_us;
     const darkP = frames.slice(0, 4).reduce((a, f) => a + f.pressure_hpa, 0) / Math.min(4, frames.length);
+    const holdDur = Number((trial.config && trial.config.hold_duration_s) || 5.0);
     const holdFrames = frames.filter((f) => {
       const t = (f.timestamp_us - t0Origin) * 1e-6;
-      return t >= 2.2 && t <= 7.0;
+      return t >= 2.2 && t <= 2.2 + holdDur;
     });
     const meanGauge =
       holdFrames.length > 0
@@ -405,24 +417,30 @@ export function renderTrial(trial, frames) {
     const forceN = meanGauge * 0.071;
     const pText = document.getElementById('pressure-readout');
     const pBar = document.getElementById('pressure-bar-fill');
+    const pGauge = document.getElementById('pressure-gauge');
     if (pText) pText.textContent = `${meanGauge.toFixed(1)} hPa (${forceN.toFixed(2)} N)`;
     if (pBar) pBar.style.width = `${Math.max(0, Math.min(100, (meanGauge / 90.0) * 100.0)).toFixed(1)}%`;
+    if (pGauge) pGauge.setAttribute('aria-valuenow', meanGauge.toFixed(1));
 
     const totalDur = (frames[frames.length - 1].timestamp_us - t0Origin) * 1e-6;
     const elap = document.getElementById('fsm-elapsed');
     if (elap) elap.textContent = `Captured ${totalDur.toFixed(1)} s (${frames.length} frames)`;
     renderWaveformFromFrames(trial, frames);
+  } else {
+    renderWaveformFromFrames(trial, []);
   }
 
   const tbody = document.getElementById('channel-table-body');
   if (tbody) {
     tbody.replaceChildren();
     ['C', 'G', 'R', 'B'].forEach((chName) => {
-      const ch = trial.channels[chName];
+      const ch = trial.channels && trial.channels[chName];
       if (!ch) return;
       const isPrimary = trial.primary_channel === chName && trial.passed;
       const ciLo = trial.ci_method === 'residual' ? ch.ci_residual_low_s : ch.ci_block_low_s;
       const ciHi = trial.ci_method === 'residual' ? ch.ci_residual_high_s : ch.ci_block_high_s;
+      const hasMetrics = ch.t90_optical_s != null && (ch.t90_optical_s > 0 || (ch.r2 != null && ch.r2 > 0));
+      const hasCi = hasMetrics && ciLo != null && ciHi != null && (ciLo > 0 || ciHi > 0);
       const tr = document.createElement('tr');
       const mkCell = (text, bold = false) => {
         const td = document.createElement('td');
@@ -432,9 +450,9 @@ export function renderTrial(trial, frames) {
       };
       tr.append(
         mkCell(`${chName}${isPrimary ? ' ★' : ''}`, isPrimary),
-        mkCell(`${ch.t90_optical_s.toFixed(2)} s`),
-        mkCell(`${ciLo.toFixed(2)} – ${ciHi.toFixed(2)} s`),
-        mkCell(ch.r2.toFixed(3)),
+        mkCell(hasMetrics ? `${Number(ch.t90_optical_s).toFixed(2)} s` : '--'),
+        mkCell(hasCi ? `${Number(ciLo).toFixed(2)} – ${Number(ciHi).toFixed(2)} s` : '--'),
+        mkCell(hasMetrics && ch.r2 != null ? Number(ch.r2).toFixed(3) : '--'),
       );
       tbody.appendChild(tr);
     });
@@ -482,7 +500,7 @@ export function syncSubjectState() {
 
   const idOk = /^[A-Za-z0-9_-]{1,32}$/.test(code);
   const optIdOk = (!operatorId || /^[A-Za-z0-9_-]{1,32}$/.test(operatorId)) && (!hoodId || /^[A-Za-z0-9_-]{1,32}$/.test(hoodId));
-  const needConsent = !state.demoMode && (!state.deviceInfo || state.deviceInfo.mode === 'ble');
+  const needConsent = !state.demoMode || (state.deviceInfo && state.deviceInfo.mode === 'ble');
   const allOk = idOk && optIdOk && (!needConsent || consentVerified);
 
   if (chip && chipIcon && chipText) {
@@ -503,6 +521,8 @@ export function syncSubjectState() {
   return allOk;
 }
 
+let cancelRequested = false;
+
 export async function runTrialFromUi() {
   if (state.measureState === 'no_device') {
     showBanner('Connect a Bluetooth optical sensor on the Device tab before starting.');
@@ -512,26 +532,45 @@ export async function runTrialFromUi() {
     showBanner('Enter a valid pseudonymous Subject ID and confirm consent if using a Bluetooth sensor.');
     return;
   }
+  cancelRequested = false;
   state.liveFrames = [];
   showBanner('');
   setMeasureState('resting');
   try {
     const sid = await ensureSession(state, state.subject);
+    if (cancelRequested) {
+      setMeasureState(state.deviceInfo && state.deviceInfo.connected ? 'ready' : 'no_device');
+      return;
+    }
     const presetEl = document.getElementById('scenario-select');
     const preset = state.demoMode && presetEl ? presetEl.value : 'nominal';
     const ledEl = document.getElementById('cfg-led-mode');
     const holdEl = document.getElementById('cfg-hold-s');
     const g9El = document.getElementById('cfg-g9');
-    state.g9Enabled = g9El ? g9El.value === 'true' : false;
-    await apiRequest('/api/v1/device/config', {
-      method: 'PUT',
-      body: JSON.stringify({
-        hold_duration_s: parseFloat((holdEl && holdEl.value) || '5.0'),
-        record_duration_s: 10.0,
-        led_mode: (ledEl && ledEl.value) || 'WHITE',
-        enable_g9_cold_hands: state.g9Enabled,
-      }),
-    });
+    if (state.serviceMode && !state.sessionHasTrials) {
+      state.g9Enabled = g9El ? g9El.value === 'true' : false;
+      const baseCfg = (state.deviceConfig && state.deviceConfig.config) || {};
+      const nextHold = parseFloat((holdEl && holdEl.value) || '5.0');
+      const nextLed = (ledEl && ledEl.value) || 'WHITE';
+      if (
+        Math.abs(nextHold - Number(baseCfg.hold_duration_s ?? 5.0)) > 1e-6 ||
+        nextLed !== (baseCfg.led_mode || 'WHITE') ||
+        Boolean(state.g9Enabled) !== Boolean(baseCfg.enable_g9_cold_hands)
+      ) {
+        const ack = await apiRequest('/api/v1/device/config', {
+          method: 'PUT',
+          body: JSON.stringify({
+            ...baseCfg,
+            hold_duration_s: nextHold,
+            record_duration_s: baseCfg.record_duration_s != null ? baseCfg.record_duration_s : 10.0,
+            led_mode: nextLed,
+            enable_g9_cold_hands: state.g9Enabled,
+            session_id: sid,
+          }),
+        });
+        state.deviceConfig = ack;
+      }
+    }
     let fault = null;
     if (preset === 'fault-g1') fault = 'G1';
     if (preset === 'fault-g4') fault = 'G4';
@@ -548,6 +587,9 @@ export async function runTrialFromUi() {
       }),
     });
     state.activeTrialId = started.trial_id;
+    if (cancelRequested) {
+      await cancelActiveTrial();
+    }
   } catch (e) {
     state.activeTrialId = null;
     setMeasureState('error', e.message);
@@ -556,8 +598,12 @@ export async function runTrialFromUi() {
 }
 
 export async function cancelActiveTrial() {
+  cancelRequested = true;
+  const cancelBtn = document.getElementById('cancel-trial-btn');
+  if (cancelBtn) cancelBtn.disabled = true;
   const tid = state.activeTrialId;
   if (tid === null) {
+    if (cancelBtn) cancelBtn.disabled = false;
     setMeasureState(state.deviceInfo && state.deviceInfo.connected ? 'ready' : 'no_device');
     return;
   }
@@ -565,6 +611,7 @@ export async function cancelActiveTrial() {
     await apiRequest(`/api/v1/trials/${tid}/abort`, { method: 'POST' });
   } catch (_) {}
   state.activeTrialId = null;
+  if (cancelBtn) cancelBtn.disabled = false;
   setMeasureState(state.deviceInfo && state.deviceInfo.connected ? 'ready' : 'no_device');
 }
 

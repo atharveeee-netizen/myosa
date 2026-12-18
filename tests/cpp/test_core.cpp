@@ -512,6 +512,125 @@ void test_nfr07_edge_branches_and_dump_helpers() {
     }
 }
 
+void test_nfr07_selfcheck_fsm_dsp_gates_and_types_extra() {
+    // types.cpp enum name coverage
+    assert(std::strcmp(qcrt::state_name(qcrt::FsmState::IDLE), "IDLE") == 0);
+    assert(std::strcmp(qcrt::state_name(qcrt::FsmState::BASELINE), "BASELINE") == 0);
+    assert(std::strcmp(qcrt::state_name(qcrt::FsmState::PRESS), "PRESS") == 0);
+    assert(std::strcmp(qcrt::state_name(qcrt::FsmState::HOLD), "HOLD") == 0);
+    assert(std::strcmp(qcrt::state_name(qcrt::FsmState::RELEASE), "RELEASE") == 0);
+    assert(std::strcmp(qcrt::state_name(qcrt::FsmState::RECORD), "RECORD") == 0);
+    assert(std::strcmp(qcrt::state_name(qcrt::FsmState::RESULT), "RESULT") == 0);
+    assert(std::strcmp(qcrt::channel_name(qcrt::ChannelId::C), "C") == 0);
+    assert(std::strcmp(qcrt::quality_label_name(qcrt::QualityLabel::FAIR), "Fair") == 0);
+    assert(std::strcmp(qcrt::quality_label_name(qcrt::QualityLabel::REJECTED), "Rejected") == 0);
+
+    // self_check.cpp delay_ms retry path when initial optical polls return !opt_valid
+    struct RetryHal : public qcrt::Hal {
+        uint64_t now_us = 1000000ull;
+        uint32_t delay_calls = 0;
+        uint32_t opt_polls = 0;
+        uint32_t oled_calls = 0;
+        uint64_t clock_us() override { return now_us; }
+        void delay_ms(uint32_t ms) override {
+            ++delay_calls;
+            now_us += static_cast<uint64_t>(ms) * 1000ull;
+        }
+        bool read_optical_rgbc(uint16_t out_rgbc[qcrt::NUM_CHANNELS], bool& out_valid) override {
+            ++opt_polls;
+            if (opt_polls <= 2u || opt_polls == 10u) {
+                out_valid = false;
+                return true;
+            }
+            for (size_t k = 0; k < qcrt::NUM_CHANNELS; ++k) out_rgbc[k] = 20u;
+            out_valid = true;
+            return true;
+        }
+        bool read_pressure_temp(float& out_p, float& out_t, bool& out_fresh) override {
+            out_p = 1013.25f;
+            out_t = 26.0f;
+            out_fresh = true;
+            return true;
+        }
+        bool read_imu(float out_a[3], float out_g[3]) override {
+            out_a[0] = 0.0f; out_a[1] = 0.0f; out_a[2] = 1.0f;
+            out_g[0] = 0.0f; out_g[1] = 0.0f; out_g[2] = 0.0f;
+            return true;
+        }
+        void set_led(qcrt::LedMode, bool) override {}
+        bool button_pressed_edge() override { return false; }
+        void oled_update(qcrt::FsmState, float, float, float, const qcrt::TrialResult*) override { ++oled_calls; }
+        void ble_notify_state(const uint8_t*, size_t) override {}
+        void ble_notify_frame(const uint8_t*, size_t) override {}
+        void ble_notify_result(const uint8_t*, size_t) override {}
+    };
+    RetryHal retry_hal;
+    const qcrt::Config default_cfg{};
+    const qcrt::StartupSelfCheckResult delayed_boot = qcrt::run_startup_self_check(default_cfg, retry_hal);
+    assert(retry_hal.delay_calls >= 2u);
+    assert(delayed_boot.status == qcrt::DeviceHealthStatus::OK);
+
+    // bootstrap.cpp early-exit guards (n < 4 and B == 0)
+    const float tiny_t[3] = {0.0f, 0.5f, 1.0f};
+    const float tiny_n[3] = {1.0f, 0.5f, 0.25f};
+    const qcrt::BootstrapInterval small_n = qcrt::run_bootstrap_ci(
+        tiny_t, tiny_n, 3u, 1.0f, 1.0f, 0.0f, qcrt::CiMethod::MOVING_BLOCK, 20u, 4u, 7u, nullptr);
+    assert(small_n.valid_refits == 0u);
+    const qcrt::BootstrapInterval zero_b = qcrt::run_bootstrap_ci(
+        tiny_t, tiny_n, 3u, 1.0f, 1.0f, 0.0f, qcrt::CiMethod::RESIDUAL, 0u, 4u, 7u, nullptr);
+    assert(zero_b.valid_refits == 0u);
+
+    // dsp.cpp edge branches: small count spike rejection, zero denom normalize, single-spike interp t90, constant fit fallback, zero-len detect_release_instant
+    float two_counts[2] = {100.0f, 100.0f};
+    float scr_a[4] = {0.0f};
+    float scr_b[4] = {0.0f};
+    assert(qcrt::reject_optical_spikes_hampel3(two_counts, 2u, scr_a, scr_b) == 0u);
+    float norm_zero[3] = {1.0f, 1.0f, 1.0f};
+    qcrt::normalize_recovery(tiny_n, 3u, 100.0f, 100.0f, norm_zero);
+    assert(norm_zero[0] == 0.0f && norm_zero[2] == 0.0f);
+
+    const float interp_t[8] = {0.0f, 0.5f, 1.0f, 1.5f, 2.0f, 2.5f, 3.0f, 3.5f};
+    const float interp_n[8] = {1.0f, 0.05f, 0.8f, 0.4f, 0.2f, 0.08f, 0.04f, 0.02f};
+    const float t90_mf = qcrt::compute_model_free_t90(interp_t, interp_n, 8u);
+    assert(t90_mf > 1.5f);
+
+    const float const_t[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    const qcrt::ExpFitParams deg_fit = qcrt::fit_exponential_gn(const_t, const_t, 2u, 1.0f, 0.5f, 0.0f, 5u);
+    assert(deg_fit.tau_s > 0.0f);
+
+    float t0_c = -1.0f;
+    float t0_r = -1.0f;
+    size_t t0_idx = 99u;
+    qcrt::detect_release_instant(interp_t, interp_t, interp_t, 0u, 0u, 50.0f, t0_c, t0_r, t0_idx);
+    assert(t0_c == 0.0f && t0_r == 0.0f);
+
+    // fsm.cpp missed sample, set_config, double start, and PRESS timeout branches
+    static qcrt::TrialFsm fsm_extra;
+    assert(!fsm_extra.step());  // null hal guard
+    fsm_extra.init(default_cfg, &retry_hal);
+    qcrt::Config to_cfg = default_cfg;
+    to_cfg.baseline_duration_s = 0.05f;
+    fsm_extra.set_config(to_cfg);
+    assert(fsm_extra.start_trial(77u));
+    assert(!fsm_extra.start_trial(78u));  // already active
+    // Wait out BASELINE (dark frames + baseline led-on) and trigger 15s PRESS timeout
+    for (int i = 0; i < 700 && fsm_extra.state() != qcrt::FsmState::RESULT; ++i) {
+        retry_hal.now_us += 27778ull;
+        fsm_extra.step();
+    }
+    assert(fsm_extra.missed_samples() >= 1u);
+    assert(fsm_extra.state() == qcrt::FsmState::RESULT);
+    assert(!fsm_extra.last_result().passed);
+
+    // gates.cpp FLAG_MISSED_SAMPLE tally
+    static SyntheticTrial missed_tr = make_nominal_trial(1.6f, 4.2f, 5.0f);
+    missed_tr.frames[missed_tr.win.record_start + 5u].flags |= qcrt::FLAG_MISSED_SAMPLE;
+    missed_tr.frames[missed_tr.win.record_start + 6u].flags |= qcrt::FLAG_MISSED_SAMPLE;
+    qcrt::TrialResult missed_res{};
+    qcrt::evaluate_trial(88u, default_cfg, missed_tr.frames, missed_tr.count, missed_tr.win, missed_res);
+    assert(missed_res.missed_samples >= 2u);
+}
+
 }  // namespace
 
 inline int qcrt_run_all_core_tests() {
@@ -519,6 +638,7 @@ inline int qcrt_run_all_core_tests() {
     test_fr01_fsm_hal_and_oled_silent_in_record();
     test_fr11_crc_and_frame_packet_roundtrip();
     test_nfr07_edge_branches_and_dump_helpers();
+    test_nfr07_selfcheck_fsm_dsp_gates_and_types_extra();
     std::printf("[PASS] All C++ core tests passed.\n");
     return 0;
 }

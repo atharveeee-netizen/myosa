@@ -27,10 +27,10 @@ This document records known limitations, assumptions, and open questions in the 
 
 | Item | Status | Details |
 | --- | --- | --- |
-| ESP32 firmware on-target | **BENCH-VERIFIED (ON-DESK)** | Flashed on physical `ESP32-WROOM-32E` MYOSA kit (`/dev/ttyUSB0`): `400 kHz` I²C `1,000` reads (`0` NACKs, `1.75 ms` mean / `1.82 ms` max), `20 s` continuous `35.72 Hz` run (`715` frames, `0` missed, `0` I²C errors, stationary noise `std_rgbc=[0.49,0.48,0.48,0.85]`, `pressure_std=0.039 hPa`, `acc_rms=0.0135 g`, `gyr_rms=3.957 dps`, `heap_min=88788`), `analyse_us = 1.924 s`. Closed-hood NVS dark persistence (`H-08`) and accepted finger-press capture remain pending enclosed-hood assembly. |
-| NimBLE stack integration | **HARDWARE-VERIFIED (BLE)** | Live discovery (`WANTWO-qCRT`, `EC:64:C9:6E:DD:82`), GATT `devinfo`/`PING`/`SET_CONFIG`/`START`, `604`-frame streaming, CRC verification, and result packets tested end-to-end against physical ESP32. |
+| ESP32 firmware on-target | **BENCH-VERIFIED (ON-DESK)** | Flashed on physical `ESP32-WROOM-32E` MYOSA kit (`/dev/ttyUSB0`): `400 kHz` I²C `1,000` reads (`0` NACKs, `1.75 ms` mean / `1.82 ms` max), `20 s` continuous `35.72 Hz` run (`715` frames, `0` missed, `0` I²C errors, stationary noise `std_rgbc=[0.49,0.48,0.48,0.85]`, `pressure_std=0.039 hPa`, `acc_rms=0.0135 g`, `gyr_rms=3.957 dps`, `heap_min=88788`), `analyse_us = 1.924 s`, and `[BOOT_CHECK]` dark-ambient NVS persistence (`device_status=OK`, `nvs_saved=1`, `nvs_loaded=1`). Accepted finger-press capture remains pending enclosed-hood assembly. |
+| NimBLE stack integration | **HARDWARE-VERIFIED (BLE)** | Live discovery (`WANTWO-qCRT`, `EC:64:C9:6E:DD:82`), GATT `devinfo`/`PING`/`SET_CONFIG`/`START`/`ABORT`/`REQUEST_DUMP`, `604`-frame streaming, CRC verification, and result packets tested end-to-end against physical ESP32. |
 | I2C sensor addresses | **HARDWARE-VERIFIED @ 400 kHz** | Confirmed via `[I2C_DIAG]` on physical MYOSA kit: `APDS9960` at `0x39` (`id=0xA8`), `BMP180` at `0x77` (`id=0x55`), `MPU6050` at `0x69` (`WHO_AM_I=0x68`), `SSD1306` at `0x3C`. |
-| OLED reset pin (GPIO4) | **UNVERIFIED ON HARDWARE** | Pin mapping in `pins.hpp` assumes GPIO4 for SSD1306 RESET; physical board layout must confirm. |
+| Push button pin (`PIN_BTN = GPIO4`) | **SCHEMATIC / CONTINUITY CHECK OPEN** | `firmware/include/pins.hpp` binds `PIN_BTN` to `GPIO4` and configures `OLED_RESET = -1` (physical `SSD1306` at `0x3C` works on board); PCB continuity check for physical switch vs unused reset line remains open. |
 
 ## 4. Software & Testing
 

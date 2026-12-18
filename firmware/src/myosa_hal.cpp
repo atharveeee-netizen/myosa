@@ -307,6 +307,10 @@ uint64_t MyosaHal::clock_us() {
     return static_cast<uint64_t>(esp_timer_get_time());
 }
 
+void MyosaHal::delay_ms(uint32_t ms) {
+    vTaskDelay(pdMS_TO_TICKS(ms));
+}
+
 bool MyosaHal::read_optical_rgbc(uint16_t out_rgbc[NUM_CHANNELS], bool& out_valid) {
     out_valid = false;
     if (!lock_i2c(25)) return false;
@@ -449,6 +453,7 @@ void MyosaHal::oled_update(
     const TrialResult* result_or_null
 ) {
     if (!g_oled_ready || state == FsmState::RECORD) return;  // FR-10: silent in RECORD
+    if (!lock_i2c(15)) return;
     static bool has_drawn = false;
     static FsmState last_drawn_state = FsmState::IDLE;
     static uint64_t last_drawn_us = 0;
@@ -456,9 +461,9 @@ void MyosaHal::oled_update(
     const bool state_changed = !has_drawn || (state != last_drawn_state);
     const bool force_view = (state == FsmState::PRESS || state == FsmState::HOLD);
     if (!state_changed && (!force_view || (now - last_drawn_us) < 500000ull)) {
+        unlock_i2c();
         return;
     }
-    if (!lock_i2c(10)) return;
     has_drawn = true;
     last_drawn_state = state;
     last_drawn_us = now;
@@ -565,8 +570,17 @@ bool MyosaHal::nvs_save_offsets(const UnitOffsets& offsets) {
 void MyosaHal::set_boot_status(DeviceHealthStatus status) {
     if (!g_char_devinfo) return;
     const char* status_str = (status == DeviceHealthStatus::OK) ? "OK" : "Check hood";
-    char buf[200];
-    snprintf(buf, sizeof(buf), "device_status=%s | %s", status_str, MANDATORY_DISCLAIMER);
+    char buf[240];
+    snprintf(
+        buf,
+        sizeof(buf),
+        "fw=%s;proto=%u;algo=%s;device_status=%s | %s",
+        FIRMWARE_VERSION,
+        static_cast<unsigned>(PROTOCOL_VERSION),
+        ALGO_VERSION,
+        status_str,
+        MANDATORY_DISCLAIMER
+    );
     g_char_devinfo->setValue(
         reinterpret_cast<const uint8_t*>(buf),
         std::strlen(buf)

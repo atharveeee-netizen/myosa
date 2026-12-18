@@ -32,6 +32,8 @@ struct SerialFrameLog {
     float pressure_hpa;
     float temp_c;
     uint16_t rgbc[qcrt::NUM_CHANNELS];
+    float accel_g[3];
+    float gyro_dps[3];
     uint8_t flags;
 };
 
@@ -275,7 +277,11 @@ void acq_fsm_task(void* arg) {
                         g_fsm.abort_trial();
                         break;
                     case qcrt::BleOpcode::SET_CONFIG:
-                        if (cmd.has_config_payload && g_fsm.state() == qcrt::FsmState::IDLE) {
+                        if (cmd.has_config_payload &&
+                            (g_fsm.state() == qcrt::FsmState::IDLE || g_fsm.state() == qcrt::FsmState::RESULT)) {
+                            if (g_fsm.state() == qcrt::FsmState::RESULT) {
+                                g_fsm.abort_trial();
+                            }
                             g_cfg.hold_duration_s = cmd.hold_duration_s;
                             g_cfg.record_duration_s = cmd.record_duration_s;
                             g_cfg.led_mode = cmd.led_mode;
@@ -336,6 +342,10 @@ void acq_fsm_task(void* arg) {
                 for (size_t k = 0; k < qcrt::NUM_CHANNELS; ++k) {
                     frame_snap.rgbc[k] = fr.rgbc[k];
                 }
+                for (size_t k = 0; k < 3; ++k) {
+                    frame_snap.accel_g[k] = fr.accel_g[k];
+                    frame_snap.gyro_dps[k] = fr.gyro_dps[k];
+                }
                 frame_snap.flags = fr.flags;
                 has_new_frame = true;
             }
@@ -359,7 +369,7 @@ void acq_fsm_task(void* arg) {
             // Report only measured ANALYSE duration from core FSM (0 indicates unmeasured; host stores null).
             const unsigned long hw_analyse_us = static_cast<unsigned long>(result_snap.analyse_us);
             Serial.printf(
-                "QCRT_RESULT trial_id=%lu passed=%d quality=%s t90_optical=%.4f fit_ci_low=%.4f fit_ci_high=%.4f analyse_us=%lu config_hash=0x%08lx\n",
+                "QCRT_RESULT trial_id=%lu passed=%d quality=%s t90_optical=%.4f fit_ci_low=%.4f fit_ci_high=%.4f analyse_us=%lu config_hash=0x%08lx failed_gate_mask=0x%04x primary_failed_gate=%s primary_channel=%s t0_s=%.4f algo_version=%s\n",
                 static_cast<unsigned long>(result_snap.trial_id),
                 result_snap.passed ? 1 : 0,
                 qcrt::quality_label_name(result_snap.quality_label),
@@ -367,7 +377,12 @@ void acq_fsm_task(void* arg) {
                 result_snap.fit_ci_low_s,
                 result_snap.fit_ci_high_s,
                 hw_analyse_us,
-                static_cast<unsigned long>(result_snap.config_hash)
+                static_cast<unsigned long>(result_snap.config_hash),
+                static_cast<unsigned>(result_snap.failed_gate_mask),
+                qcrt::gate_name(result_snap.primary_failed_gate),
+                qcrt::channel_name(result_snap.primary_channel),
+                result_snap.t0_s,
+                result_snap.algo_version
             );
         }
     }
@@ -379,14 +394,13 @@ void oled_task(void* arg) {
         vTaskDelay(pdMS_TO_TICKS(150));
         if (xSemaphoreTake(g_fsm_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
             const qcrt::FsmState st = g_fsm.state();
-            const float force_n = g_fsm.live_force_n();
-            const qcrt::TrialResult res_copy = g_fsm.last_result();
-            xSemaphoreGive(g_fsm_mutex);
-
             if (st != qcrt::FsmState::RECORD) {  // FR-10: strict silent OLED during RECORD
+                const float force_n = g_fsm.live_force_n();
+                const qcrt::TrialResult res_copy = g_fsm.last_result();
                 const qcrt::TrialResult* ptr = (st == qcrt::FsmState::RESULT) ? &res_copy : nullptr;
                 g_hal.oled_update(st, force_n, g_cfg.force_min_n, g_cfg.force_max_n, ptr);
             }
+            xSemaphoreGive(g_fsm_mutex);
         }
     }
 }
@@ -396,12 +410,17 @@ void ble_task(void* arg) {
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(25));
         if (g_dump_requested && g_hal.ble_is_connected()) {
-            g_dump_requested = false;
             uint32_t tid = 0;
             size_t total_frames = 0;
-            if (xSemaphoreTake(g_fsm_mutex, pdMS_TO_TICKS(30)) == pdTRUE) {
-                tid = (g_dump_trial_id > 0) ? g_dump_trial_id : g_fsm.trial_id();
-                total_frames = g_fsm.frame_count();
+            if (xSemaphoreTake(g_fsm_mutex, pdMS_TO_TICKS(150)) == pdTRUE) {
+                g_dump_requested = false;
+                tid = g_fsm.trial_id();
+                if (g_dump_trial_id != 0u && g_dump_trial_id != tid) {
+                    total_frames = 0u;
+                    tid = g_dump_trial_id;
+                } else {
+                    total_frames = g_fsm.frame_count();
+                }
                 xSemaphoreGive(g_fsm_mutex);
             } else {
                 continue;
@@ -416,7 +435,16 @@ void ble_task(void* arg) {
                 continue;
             }
 
-            const uint16_t per_chunk = static_cast<uint16_t>(qcrt::DUMP_MAX_FRAMES_PER_CHUNK);
+            const uint16_t mtu = g_hal.ble_mtu();
+            const uint16_t att_payload = (mtu > 20u) ? static_cast<uint16_t>(mtu - 3u) : 20u;
+            const uint16_t mtu_items = (att_payload > 14u)
+                ? static_cast<uint16_t>((att_payload - 14u) / qcrt::DUMP_ITEM_BYTES)
+                : 1u;
+            const uint16_t per_chunk = static_cast<uint16_t>(
+                (mtu_items >= qcrt::DUMP_MAX_FRAMES_PER_CHUNK)
+                    ? qcrt::DUMP_MAX_FRAMES_PER_CHUNK
+                    : ((mtu_items >= 1u) ? mtu_items : 1u)
+            );
             const uint16_t total_chunks = static_cast<uint16_t>(
                 (total_frames + per_chunk - 1u) / per_chunk
             );
@@ -426,8 +454,8 @@ void ble_task(void* arg) {
                 qcrt::SensorFrame local_frames[qcrt::DUMP_MAX_FRAMES_PER_CHUNK];
                 uint16_t cnt = 0;
                 bool valid_trial = true;
-                if (xSemaphoreTake(g_fsm_mutex, pdMS_TO_TICKS(30)) == pdTRUE) {
-                    const uint32_t cur_tid = (g_dump_trial_id > 0) ? g_dump_trial_id : g_fsm.trial_id();
+                if (xSemaphoreTake(g_fsm_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+                    const uint32_t cur_tid = g_fsm.trial_id();
                     const size_t cur_total = g_fsm.frame_count();
                     const qcrt::SensorFrame* frames = g_fsm.frames();
                     const size_t offset = static_cast<size_t>(c_idx) * per_chunk;
@@ -468,7 +496,7 @@ void serial_log_task(void* arg) {
     for (;;) {
         if (g_serial_frame_queue && xQueueReceive(g_serial_frame_queue, &rec, portMAX_DELAY) == pdTRUE) {
             Serial.printf(
-                "QCRT_FRAME,%lu,%lu,%llu,%.3f,%.2f,%u,%u,%u,%u,%u\n",
+                "QCRT_FRAME,%lu,%lu,%llu,%.3f,%.2f,%u,%u,%u,%u,%u,%.4f,%.4f,%.4f,%.3f,%.3f,%.3f\n",
                 static_cast<unsigned long>(rec.trial_id),
                 static_cast<unsigned long>(rec.seq_no),
                 static_cast<unsigned long long>(rec.timestamp_us),
@@ -478,7 +506,13 @@ void serial_log_task(void* arg) {
                 static_cast<unsigned>(rec.rgbc[1]),
                 static_cast<unsigned>(rec.rgbc[2]),
                 static_cast<unsigned>(rec.rgbc[3]),
-                static_cast<unsigned>(rec.flags)
+                static_cast<unsigned>(rec.flags),
+                rec.accel_g[0],
+                rec.accel_g[1],
+                rec.accel_g[2],
+                rec.gyro_dps[0],
+                rec.gyro_dps[1],
+                rec.gyro_dps[2]
             );
         } else {
             vTaskDelay(pdMS_TO_TICKS(50));

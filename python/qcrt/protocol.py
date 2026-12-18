@@ -162,8 +162,11 @@ def decode_dump_chunks(chunks: List[bytes]) -> Tuple[int, List[Dict[str, Any]]]:
     trial_id_ref = None
     for raw in chunks:
         tid, idx, total, count = decode_dump_chunk_header(raw)
-        expected_total = total
-        trial_id_ref = tid
+        if expected_total is None:
+            expected_total = total
+            trial_id_ref = tid
+        elif total != expected_total or tid != trial_id_ref:
+            raise ValueError(f"Inconsistent dump chunk metadata: expected trial={trial_id_ref} total={expected_total}, got trial={tid} total={total}")
         items: List[Dict[str, Any]] = []
         offset = DUMP_HEADER_BYTES
         for _ in range(count):
@@ -190,6 +193,8 @@ def decode_dump_chunks(chunks: List[bytes]) -> Tuple[int, List[Dict[str, Any]]]:
         raise ValueError(f"Missing dump chunks: got {len(parsed)} of {expected_total}")
     merged: List[Dict[str, Any]] = []
     for idx in range(expected_total):
+        if idx not in parsed:
+            raise ValueError(f"Missing dump chunk index {idx} of {expected_total}")
         merged.extend(parsed[idx])
     return trial_id_ref, merged
 
@@ -298,7 +303,7 @@ def decode_result_packet(packet: bytes) -> Dict[str, Any]:
         "t90_optical_s": float(t90_optical_s) if has_headline else None,
         "fit_ci_low_s": float(fit_ci_low_s) if has_headline else None,
         "fit_ci_high_s": float(fit_ci_high_s) if has_headline else None,
-        "t0_s": float(t0_s) if has_headline else None,
+        "t0_s": round(float(t0_s), 4),
         "mean_hold_force_n": float(mean_hold_force_n),
         "missed_samples": missed_samples,
         "analyse_us": int(analyse_us_raw) if analyse_us_raw > 0 else None,

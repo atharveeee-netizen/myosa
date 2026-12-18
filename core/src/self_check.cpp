@@ -23,7 +23,7 @@ StartupSelfCheckResult run_startup_self_check(const Config& cfg, Hal& hal) {
     uint32_t dark_acc[NUM_CHANNELS] = {0, 0, 0, 0};
     uint8_t valid_dark_reads = 0;
 
-    for (uint8_t s = 0; s < target_samples * 2u && valid_dark_reads < target_samples; ++s) {
+    for (uint8_t s = 0; s < target_samples * 10u && valid_dark_reads < target_samples; ++s) {
         uint16_t rgbc[NUM_CHANNELS] = {0, 0, 0, 0};
         bool opt_valid = false;
         if (hal.read_optical_rgbc(rgbc, opt_valid) && opt_valid) {
@@ -31,6 +31,8 @@ StartupSelfCheckResult run_startup_self_check(const Config& cfg, Hal& hal) {
                 dark_acc[k] += rgbc[k];
             }
             ++valid_dark_reads;
+        } else {
+            hal.delay_ms(5u);
         }
     }
 

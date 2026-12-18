@@ -15,8 +15,11 @@ export function friendlyError(status, detail = '', errorCode = '') {
   if (low.includes('timed out') || low.includes('timeout')) {
     return ERRORS.timeout;
   }
-  if (status === 403 || low.includes('consent')) {
+  if (low.includes('consent')) {
     return ERRORS.consentRequired;
+  }
+  if (status === 403) {
+    return detail || 'This action is restricted in the active gateway mode.';
   }
   if (status === 409) {
     return low.includes('progress')
@@ -64,17 +67,12 @@ export async function fetchSessionDownload(sessionId, fmt) {
   return res;
 }
 
-export async function ensureSession(state, subjectMeta = null) {
+export function computeSubjectSignature(state, subjectMeta = null) {
   const meta = subjectMeta || state.subject;
-  if (!meta || !/^[A-Za-z0-9_-]{1,32}$/.test(meta.subjectCode || '')) {
-    throw new Error('Enter a valid pseudonymous Subject ID (letters, numbers, - or _) first.');
-  }
-  const srcType = state.demoMode ? 'demo' : 'ble';
-  if (srcType === 'ble' && !meta.consentVerified) {
-    throw new Error(ERRORS.consentRequired);
-  }
-  const sig = [
-    meta.subjectCode,
+  if (!meta) return '';
+  const srcType = state.demoMode && (!state.deviceInfo || state.deviceInfo.mode !== 'ble') ? 'demo' : 'ble';
+  return [
+    meta.subjectCode || '',
     srcType,
     meta.hand || '',
     meta.finger || '',
@@ -85,6 +83,18 @@ export async function ensureSession(state, subjectMeta = null) {
     meta.ambientLightLux ?? '',
     meta.mstTone ?? '',
   ].join('|');
+}
+
+export async function ensureSession(state, subjectMeta = null) {
+  const meta = subjectMeta || state.subject;
+  if (!meta || !/^[A-Za-z0-9_-]{1,32}$/.test(meta.subjectCode || '')) {
+    throw new Error('Enter a valid pseudonymous Subject ID (letters, numbers, - or _) first.');
+  }
+  const srcType = state.demoMode && (!state.deviceInfo || state.deviceInfo.mode !== 'ble') ? 'demo' : 'ble';
+  if (srcType === 'ble' && !meta.consentVerified) {
+    throw new Error(ERRORS.consentRequired);
+  }
+  const sig = computeSubjectSignature(state, meta);
   if (state.sessionId !== null && state.sessionSignature === sig) {
     return state.sessionId;
   }
@@ -108,10 +118,18 @@ export async function ensureSession(state, subjectMeta = null) {
   return state.sessionId;
 }
 
-export function openGatewayWebSocket(onMessage, onClose = null) {
+export function openGatewayWebSocket(onMessage, onClose = null, onOpen = null) {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   try {
     const ws = new WebSocket(`${proto}//${location.host}/api/v1/ws`);
+    let keepaliveId = null;
+    ws.onopen = () => {
+      if (keepaliveId) clearInterval(keepaliveId);
+      keepaliveId = setInterval(() => {
+        if (ws.readyState === 1) ws.send('ping');
+      }, 20000);
+      if (onOpen) onOpen();
+    };
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data);
@@ -119,6 +137,10 @@ export function openGatewayWebSocket(onMessage, onClose = null) {
       } catch (_) {}
     };
     ws.onclose = () => {
+      if (keepaliveId) {
+        clearInterval(keepaliveId);
+        keepaliveId = null;
+      }
       if (onClose) onClose();
     };
     return ws;

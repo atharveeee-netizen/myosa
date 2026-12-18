@@ -486,10 +486,16 @@ class BleakGattTransport(BleGattTransport):
                     except Exception:
                         pass
 
-            decoded_seqs = [decode_frame_packet(p)[1]["seq_no"] for p in frame_packets]
+            decoded_seqs: List[int] = []
+            corrupt_seen = False
+            for p in frame_packets:
+                try:
+                    decoded_seqs.append(decode_frame_packet(p)[1]["seq_no"])
+                except ValueError:
+                    corrupt_seen = True
             gaps = detect_sequence_gaps(decoded_seqs)
             dump_complete = True
-            if gaps:
+            if gaps or corrupt_seen or not decoded_seqs:
                 dump_complete = False
                 await client.write_gatt_char(
                     BLE_CHAR_CONTROL_UUID, encode_control_packet(BLE_OP_REQUEST_DUMP, trial_id, cfg), response=True
@@ -705,9 +711,16 @@ class MockGattTransport(BleGattTransport):
         sim_result = self._sim.run_trial(trial_id, cfg)
         frames = sim_result.get("frames", [])
         windows = sim_result.get("windows", {})
-        # Build a result dict matching BleakGattTransport output shape
+        encoded_frames = [encode_frame_packet(f, trial_id) for f in frames]
+        # Build a result dict matching both BleakGattTransport packets and high-level test inspection
         return {
             "trial_id": trial_id,
+            "frame_packets": encoded_frames,
+            "dump_chunks": [],
+            "dump_complete": True,
+            "result_packets": [],
+            "imu_override": [{"accel_g": f["accel_g"], "gyro_dps": f["gyro_dps"]} for f in frames],
+            "devinfo": f"fw={FIRMWARE_VERSION};proto={PROTOCOL_VERSION};algo={ALGO_VERSION};device_status=OK | {MANDATORY_DISCLAIMER}",
             "frames": frames,
             "windows": windows,
             "t90_optical_s": sim_result.get("t90_optical_s"),
@@ -733,7 +746,7 @@ class MockGattTransport(BleGattTransport):
         self._address = address
         return {
             "ble_address": address,
-            "devinfo": f"WANTWO-qCRT|{FIRMWARE_VERSION}|{PROTOCOL_VERSION}|{ALGO_VERSION}",
+            "devinfo": f"fw={FIRMWARE_VERSION};proto={PROTOCOL_VERSION};algo={ALGO_VERSION};device_status=OK | {MANDATORY_DISCLAIMER}",
             "connected": True,
             "mode": "ble",
             "firmware_version": FIRMWARE_VERSION,
@@ -789,16 +802,20 @@ class BleDevice(DeviceInterface):
         raw: Dict[str, Any],
     ) -> Dict[str, Any]:
         stream_frames: List[Dict[str, Any]] = []
+        corrupt_live = 0
         for pkt in raw.get("frame_packets", []):
-            _, dec = decode_frame_packet(pkt)
-            stream_frames.append(dec)
+            try:
+                _, dec = decode_frame_packet(pkt)
+                stream_frames.append(dec)
+            except ValueError:
+                corrupt_live += 1
 
         gaps = detect_sequence_gaps([int(f["seq_no"]) for f in stream_frames])
         dump_chunks: List[bytes] = raw.get("dump_chunks", [])
         recovered_count = 0
         incomplete = False
         frames: List[Dict[str, Any]] = stream_frames
-        if gaps:
+        if gaps or corrupt_live > 0:
             if not dump_chunks or raw.get("dump_complete") is False:
                 incomplete = True
             else:
@@ -813,12 +830,20 @@ class BleDevice(DeviceInterface):
                     if not recovered or detect_sequence_gaps([int(f["seq_no"]) for f in recovered]):
                         incomplete = True
                     else:
+                        by_seq = {int(f["seq_no"]): f for f in stream_frames}
+                        merged_frames: List[Dict[str, Any]] = []
+                        for rf in recovered:
+                            seq = int(rf["seq_no"])
+                            if seq in by_seq:
+                                merged_frames.append(by_seq[seq])
+                            else:
+                                merged_frames.append(rf)
                         if raw.get("imu_override"):
-                            for rf, imu in zip(recovered, raw["imu_override"]):
+                            for rf, imu in zip(merged_frames, raw["imu_override"]):
                                 rf["accel_g"] = imu["accel_g"]
                                 rf["gyro_dps"] = imu["gyro_dps"]
-                        frames = recovered
-                        recovered_count = len(gaps)
+                        frames = merged_frames
+                        recovered_count = len(gaps) + corrupt_live
         else:
             if raw.get("imu_override"):
                 for rf, imu in zip(frames, raw["imu_override"]):

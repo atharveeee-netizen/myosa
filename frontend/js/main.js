@@ -2,10 +2,10 @@
  * Application entry point wiring Measure, Records, Device, and Help navigation + WebSocket stream.
  */
 
-import { apiRequest, openGatewayWebSocket } from './api.js';
+import { apiRequest, computeSubjectSignature, openGatewayWebSocket } from './api.js';
 import { setConnectionChip, setModeChip, setTrialChip, showBanner, state } from './state.js';
 import { ERRORS, MANDATORY_DISCLAIMER_TEXT, STRINGS, VIEW_META } from './strings.js';
-import { bindDeviceEvents, renderSettingsPanel, updateDeviceFooter } from './views/device.js';
+import { bindDeviceEvents, loadSavedCalibration, renderSettingsPanel, updateDeviceFooter } from './views/device.js';
 import { bindHelpEvents } from './views/help.js';
 import {
   bindMeasureEvents,
@@ -59,16 +59,20 @@ async function attemptAutoReconnect(attempt = 1) {
   if (dot) dot.style.background = 'var(--status-warn)';
   showBanner(ERRORS.reconnecting, false);
   try {
-    const info = await apiRequest('/api/v1/device/connect', {
-      method: 'POST',
-      body: JSON.stringify({ mode: 'ble', address_or_path: lastBleAddress }),
-    });
-    updateDeviceFooter(info);
-    if (info.connected) {
-      setConnectionChip('connected');
-      setMeasureState('ready');
-      showBanner(ERRORS.reconnected, false);
-      return;
+    const scan = await apiRequest('/api/v1/device/scan');
+    const present = Array.isArray(scan.devices) && scan.devices.some((d) => d.address === lastBleAddress);
+    if (present) {
+      const info = await apiRequest('/api/v1/device/connect', {
+        method: 'POST',
+        body: JSON.stringify({ mode: 'ble', address_or_path: lastBleAddress }),
+      });
+      updateDeviceFooter(info);
+      if (info.connected) {
+        setConnectionChip('connected');
+        setMeasureState('ready');
+        showBanner(ERRORS.reconnected, false);
+        return;
+      }
     }
   } catch (_) {}
   if (attempt < 3) {
@@ -107,9 +111,10 @@ async function handleGatewayEvent(msg) {
     const frames = await apiRequest(`/api/v1/trials/${msg.trial.trial_id}/frames`).catch(() => state.liveFrames);
     renderTrial(msg.trial, frames);
   } else if (msg.event === 'disconnected') {
-    setConnectionChip(msg.reason === 'Disconnected by user' ? 'not_connected' : 'lost');
-    setMeasureState('no_device', ERRORS.deviceLost);
-    if (msg.reason !== 'Disconnected by user') {
+    const byUser = msg.reason === 'Disconnected by user';
+    setConnectionChip(byUser ? 'not_connected' : 'lost');
+    setMeasureState('no_device', byUser ? null : ERRORS.deviceLost);
+    if (!byUser) {
       if (reconnectTimer) clearTimeout(reconnectTimer);
       attemptAutoReconnect(1);
     } else {
@@ -140,6 +145,7 @@ async function initGateway() {
 
     const demoBanner = document.getElementById('demo-mode-banner');
     if (demoBanner) demoBanner.hidden = !state.demoMode;
+    renderSettingsPanel(cfgAck, null);
     setModeChip(state.demoMode);
     const presetWrap = document.getElementById('demo-preset-wrap');
     if (presetWrap) presetWrap.hidden = !state.demoMode;
@@ -186,11 +192,38 @@ async function initGateway() {
     const cfgHist = state.serviceMode ? await apiRequest('/api/v1/device/config/history').catch(() => []) : [];
     renderSettingsPanel(cfgAck, cfgHist);
     syncSubjectState();
+    if (sessions.length > 0) {
+      state.sessionSignature = computeSubjectSignature(state, state.subject);
+    }
+    if (state.serviceMode) {
+      await loadSavedCalibration();
+    }
+    let wsDropped = false;
     const connectWs = () => {
-      openGatewayWebSocket(handleGatewayEvent, () => {
-        setConnectionChip('lost');
-        setTimeout(connectWs, 3000);
-      });
+      openGatewayWebSocket(
+        handleGatewayEvent,
+        () => {
+          wsDropped = true;
+          setConnectionChip('lost');
+          setTimeout(connectWs, 3000);
+        },
+        async () => {
+          if (!wsDropped) return;
+          wsDropped = false;
+          try {
+            const devInfo = await apiRequest('/api/v1/device/info');
+            updateDeviceFooter(devInfo);
+            if (state.activeTrialId !== null) {
+              const allTrials = await apiRequest('/api/v1/trials');
+              const done = allTrials.find((t) => t.trial_id === state.activeTrialId);
+              if (done) {
+                const frames = await apiRequest(`/api/v1/trials/${done.trial_id}/frames`).catch(() => state.liveFrames);
+                renderTrial(done, frames);
+              }
+            }
+          } catch (_) {}
+        },
+      );
     };
     connectWs();
   } catch (_) {
@@ -201,6 +234,7 @@ async function initGateway() {
     if (dot) dot.style.background = 'var(--status-err)';
     if (lbl) lbl.textContent = STRINGS.gatewayOffline;
     setMeasureState('error', ERRORS.serverUnavailable);
+    setTimeout(initGateway, 5000);
   }
 }
 

@@ -3,6 +3,7 @@
  */
 
 import { apiRequest, ensureSession } from '../api.js';
+import { parseCalibrationText } from '../calibration_input.js';
 import { setConnectionChip, setModeChip, showBanner, state } from '../state.js';
 import { ERRORS } from '../strings.js';
 import { updateStatusChips } from '../status.js';
@@ -142,6 +143,10 @@ export function updateDeviceFooter(info) {
   }
   const fwEl = document.getElementById('device-fw-version');
   if (fwEl) fwEl.textContent = isConnected ? info.firmware_version || '--' : '--';
+  const healthEl = document.getElementById('device-health-status');
+  if (healthEl) {
+    healthEl.textContent = isConnected ? (info.device_status || 'OK') : '--';
+  }
   const lsEl = document.getElementById('device-last-seen');
   if (lsEl) lsEl.textContent = formatLastSeen(info.last_seen);
   const calDevEl = document.getElementById('svc-cal-device');
@@ -198,8 +203,49 @@ export async function scanBluetoothDevices() {
   }
 }
 
+export function applyCalibrationSummary(rep) {
+  if (!rep) return;
+  const areaEl = document.getElementById('svc-cal-area');
+  const r2El = document.getElementById('svc-cal-r2');
+  const marginEl = document.getElementById('svc-cal-margin');
+  const metaEl = document.getElementById('svc-cal-saved-meta');
+  if (areaEl && rep.effective_piston_area_cm2 != null) {
+    areaEl.textContent = `${Number(rep.effective_piston_area_cm2).toFixed(2)} cm²`;
+  }
+  if (r2El && rep.linearity_r2 != null) {
+    r2El.textContent = Number(rep.linearity_r2).toFixed(4);
+  }
+  if (marginEl && rep.valve_margin_hpa != null) {
+    const m = Number(rep.valve_margin_hpa);
+    marginEl.textContent = `${m >= 0 ? '+' : ''}${m.toFixed(1)} hPa`;
+  }
+  if (metaEl) {
+    metaEl.textContent = `${rep.operator_id || '--'} · ${rep.device_id || '--'} · ${formatLastSeen(rep.timestamp)}`;
+  }
+  state.lastCalibration = rep;
+}
+
+export async function loadSavedCalibration() {
+  if (!state.serviceMode) return;
+  try {
+    const rows = await apiRequest('/api/v1/tools/calibrations');
+    if (Array.isArray(rows) && rows.length > 0) {
+      const latest = rows[0];
+      const report = latest.report || {};
+      applyCalibrationSummary({
+        ...report,
+        operator_id: latest.operator_id,
+        device_id: latest.device_id,
+        timestamp: latest.timestamp,
+      });
+    }
+  } catch (_) {}
+}
+
 export async function connectSelectedDevice(explicitAddress = null) {
   const sel = document.getElementById('device-select');
+  const connBtn = document.getElementById('device-connect-btn');
+  const demoBtn = document.getElementById('device-demo-btn');
   const address = explicitAddress || (sel ? sel.value : '');
   if (!address) {
     showBanner('Scan and select a sensor before connecting.');
@@ -207,6 +253,8 @@ export async function connectSelectedDevice(explicitAddress = null) {
   }
   const mode = address === 'DEMO-VIRTUAL' ? 'demo' : 'ble';
   setConnectionChip('connecting');
+  if (connBtn) connBtn.disabled = true;
+  if (demoBtn) demoBtn.disabled = true;
   try {
     const info = await apiRequest('/api/v1/device/connect', {
       method: 'POST',
@@ -218,15 +266,22 @@ export async function connectSelectedDevice(explicitAddress = null) {
     setConnectionChip('not_connected');
     showBanner(e.message || 'Could not connect to sensor.');
     return null;
+  } finally {
+    if (connBtn) connBtn.disabled = false;
+    if (demoBtn) demoBtn.disabled = false;
   }
 }
 
 export async function disconnectActiveDevice() {
+  const discBtn = document.getElementById('device-disconnect-btn');
+  if (discBtn) discBtn.disabled = true;
   try {
     const info = await apiRequest('/api/v1/device/disconnect', { method: 'POST' });
     updateDeviceFooter(info);
   } catch (e) {
     showBanner(e.message);
+  } finally {
+    if (discBtn) discBtn.disabled = false;
   }
 }
 
@@ -269,16 +324,19 @@ export function bindDeviceEvents() {
   const saveCfgBtn = document.getElementById('save-cfg-btn');
   if (saveCfgBtn) {
     saveCfgBtn.addEventListener('click', async () => {
+      saveCfgBtn.disabled = true;
       try {
         const g9El = document.getElementById('cfg-g9');
         const holdEl = document.getElementById('cfg-hold-s');
         const ledEl = document.getElementById('cfg-led-mode');
         state.g9Enabled = g9El ? g9El.value === 'true' : false;
+        const baseCfg = (state.deviceConfig && state.deviceConfig.config) || {};
         const ack = await apiRequest('/api/v1/device/config', {
           method: 'PUT',
           body: JSON.stringify({
+            ...baseCfg,
             hold_duration_s: parseFloat((holdEl && holdEl.value) || '5.0'),
-            record_duration_s: 10.0,
+            record_duration_s: baseCfg.record_duration_s != null ? baseCfg.record_duration_s : 10.0,
             led_mode: (ledEl && ledEl.value) || 'WHITE',
             enable_g9_cold_hands: state.g9Enabled,
             session_id: state.sessionId,
@@ -289,6 +347,8 @@ export function bindDeviceEvents() {
         showBanner('Measurement settings saved.', false);
       } catch (e) {
         showBanner(e.message);
+      } finally {
+        renderSettingsPanel(null, null);
       }
     });
   }
@@ -410,16 +470,28 @@ export function bindDeviceEvents() {
     csvEl.addEventListener('change', async () => {
       const file = csvEl.files && csvEl.files[0];
       if (!file) return;
-      const text = await file.text();
-      const parsed = parsePairLines(text);
-      if (parsed.length === 0) {
-        showBanner('Uploaded CSV contains no valid force,pressure pairs.');
-        return;
+      try {
+        const text = await file.text();
+        let parsed = [];
+        try {
+          parsed = parseCalibrationText(text).map((r) => ({
+            forceN: r.hx711_force_n,
+            pressureHpa: r.bmp180_gauge_hpa,
+          }));
+        } catch (_) {
+          parsed = parsePairLines(text);
+        }
+        if (parsed.length === 0) {
+          showBanner('Uploaded CSV contains no valid force,pressure pairs.');
+          return;
+        }
+        calRows.push(...parsed);
+        renderCalibrationRows();
+        resetCalibrationOutputs();
+        showBanner('');
+      } finally {
+        csvEl.value = '';
       }
-      calRows.push(...parsed);
-      renderCalibrationRows();
-      resetCalibrationOutputs();
-      showBanner('');
     });
   }
 
@@ -462,6 +534,7 @@ export function bindDeviceEvents() {
         hx711_force_n: row.forceN,
         bmp180_gauge_hpa: row.pressureHpa,
       }));
+      calBtn.disabled = true;
       try {
         const rep = await apiRequest('/api/v1/tools/calibrate', {
           method: 'POST',
@@ -471,15 +544,12 @@ export function bindDeviceEvents() {
             force_pressure_rows: rowsPayload,
           }),
         });
-        document.getElementById('svc-cal-area').textContent = `${rep.effective_piston_area_cm2.toFixed(2)} cm²`;
-        document.getElementById('svc-cal-r2').textContent = rep.linearity_r2.toFixed(4);
-        document.getElementById('svc-cal-margin').textContent = `${rep.valve_margin_hpa >= 0 ? '+' : ''}${rep.valve_margin_hpa.toFixed(1)} hPa`;
-        const metaEl = document.getElementById('svc-cal-saved-meta');
-        if (metaEl) metaEl.textContent = `${rep.operator_id} · ${rep.device_id} · ${formatLastSeen(rep.timestamp)}`;
-        state.lastCalibration = rep;
+        applyCalibrationSummary(rep);
         showBanner('Calibration computed and saved.', false);
       } catch (e) {
         showBanner(e.message);
+      } finally {
+        calBtn.disabled = false;
       }
     });
   }

@@ -27,7 +27,7 @@
 - **Buttons (`.btn`, `.btn-primary`, `.btn-secondary`, `.btn-danger`):** Primary action, secondary utility, and cancel/destructive controls.
 - **Cards (`.card`, `.card-header`, `.card-title`, `.card-subtitle`):** Neutral bordered containers grouping subject setup, live trial guidance, and recorded results.
 - **Status Chip (`.status-chip`, `--ok`, `--warn`, `--err`):** Pill indicator combining an icon and plain-language label.
-- **Banners (`.banner`, `--demo`, `--err`):** Full-width persistent status strip (e.g., `"Demo mode: simulated data"` in amber).
+- **Banners (`.banner`, `--demo`, `--warn`, `--err`):** Full-width persistent status strip (e.g., `"Demo mode: simulated data"` in amber).
 - **Gauge (`.gauge`, `.gauge-zone`, `.gauge-fill`, `.gauge-readout`):** Real-time contact pressure bar showing the 42–70 hPa green hold band.
 - **Chart Frame (`.chart-frame`):** Bordered container framing the normalized optical recovery plot.
 - **Toast (`.toast`):** Transient non-blocking confirmation or status message.

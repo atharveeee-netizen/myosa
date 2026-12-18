@@ -20,7 +20,7 @@
 | `U-11` | `e1bf853` | Built **Device** scan/select/connect/disconnect workflow displaying connection status chip, firmware version, last seen, and slim connection-only + disclaimer footer. |
 | `U-12` | `b47f3d8` | Added `friendlyError()` mapping (never surfacing HTTP status codes, raw data, or stack traces), plain-language empty states (`"Nothing recorded yet"`), and WebSocket + BLE automatic reconnect loop. |
 | `U-13` | `29da1c6` | Published hardware-first `README.md`, `docs/USER_GUIDE.md`, `docs/DEPLOYMENT.md` (Windows laptop + Raspberry Pi), `CHANGELOG.md`, and `scripts/ui_screenshots.py`. |
-| `X-08` | pending | Regenerated all `docs/screens/` for both demo and hardware (mock transport) modes; confirmed quality labels show Good, Fair, or Rejected. |
+| `X-08` | `f44e5cd` | Regenerated all `docs/screens/` for both demo and hardware (mock transport) modes; confirmed quality labels show Good, Fair, or Rejected. |
 
 ## 2. Generated UI Screenshots (`docs/screens/`)
 
@@ -28,4 +28,4 @@ Captured via headless Chromium DevTools (`scripts/ui_screenshots.py`) at both `1
 
 ## 3. Open Hardware Bring-Up Items
 
-- Physical ESP32 MYOSA Mini Kit bring-up, I²C probe confirmation (`MPU6050` `0x69` vs `0x68`), `esp_timer` on-device timing (`NFR-04`), and live hardware BLE GATT test await receipt of physical hardware (`docs/M3_BRINGUP_CHECKLIST.md`).
+- Physical ESP32 MYOSA Mini Kit on-desk bring-up (`0x39`, `0x77`, `0x69`, `0x3C` at `400 kHz`), `esp_timer` on-device timing (`analyse_us = 1.924 s <= 3.0 s` for `NFR-04`), boot NVS self-check, and live BLE GATT streaming (`WANTWO-qCRT`) have been verified on hardware; enclosed optical hood finger-press trials and bench fixtures (`M3-04`) await mechanical hood assembly (`docs/M3_BRINGUP_CHECKLIST.md`).

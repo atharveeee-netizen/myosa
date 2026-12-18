@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -51,20 +52,30 @@ def analyze(
     parsed = []
     for i, r in enumerate(rows, start=1):
         try:
-            parsed.append((float(r["mass_g"]), float(r["pressure_pa"]), (r.get("direction") or "").strip().lower()))
+            m_val = float(r["mass_g"])
+            p_val = float(r["pressure_pa"])
         except (TypeError, ValueError) as exc:
             raise ValueError(f"Row {i} is not numeric.") from exc
+        if not (math.isfinite(m_val) and math.isfinite(p_val)):
+            raise ValueError(f"Row {i} contains non-finite numbers.")
+        if m_val < 0.0:
+            raise ValueError(f"Row {i} has negative mass_g ({m_val}); expected >= 0.")
+        parsed.append((m_val, p_val, (r.get("direction") or "").strip().lower()))
     tare_vals = [p for m, p, _ in parsed if m == 0.0]
     if not tare_vals:
         raise ValueError("Include at least one 0 g row so the unloaded pressure can be used as the tare.")
     tare_pa = sum(tare_vals) / len(tare_vals)
 
     loaded = [(m, (p - tare_pa) / 100.0, d) for m, p, d in parsed if m > 0.0]  # gauge hPa
+    if not loaded:
+        raise ValueError("Include at least one positive mass_g row (> 0 g).")
     fp_rows = validate_force_pressure_rows(
         [{"hx711_force_n": m / 1000.0 * G, "bmp180_gauge_hpa": hpa} for m, hpa, _ in loaded]
     )
     report = calibrate_bench_rows(fp_rows, force_range=(0.0, 10.0))
     slope, intercept = report["slope_hpa_per_n"], report["intercept_hpa"]
+    if not math.isfinite(slope) or slope <= 0.0:
+        raise ValueError(f"Invalid fitted pressure-vs-force slope ({slope}); expected > 0 hPa/N.")
 
     resid_n = [abs(r["bmp180_gauge_hpa"] - (slope * r["hx711_force_n"] + intercept)) / slope for r in fp_rows]
     max_resid = max(resid_n)

@@ -21,6 +21,7 @@ public:
     virtual ~Hal() = default;
 
     virtual uint64_t clock_us() = 0;
+    virtual void delay_ms(uint32_t ms) { (void)ms; }
     virtual bool read_optical_rgbc(uint16_t out_rgbc[NUM_CHANNELS], bool& out_valid) = 0;
     virtual bool read_pressure_temp(float& out_pressure_hpa, float& out_temp_c, bool& out_fresh) = 0;
     virtual bool read_imu(float out_accel_g[3], float out_gyro_dps[3]) = 0;

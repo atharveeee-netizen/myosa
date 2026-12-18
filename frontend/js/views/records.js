@@ -4,11 +4,13 @@
 
 import { apiRequest, ensureSession, fetchSessionDownload } from '../api.js';
 import { showBanner, state } from '../state.js';
-import { MANDATORY_DISCLAIMER_TEXT, STRINGS } from '../strings.js';
+import { GATE_META, MANDATORY_DISCLAIMER_TEXT, STRINGS } from '../strings.js';
 import { formatReviewDifference } from './measure.js';
 
 let selectedDrawerTrial = null;
 let selectedDrawerFrames = [];
+let drawerOpenerEl = null;
+let loadingDrawer = false;
 
 function formatRecordTime(isoStr) {
   if (!isoStr) return '--';
@@ -75,9 +77,21 @@ function drawDrawerCurve(trial, frames) {
   pathEl.setAttribute('d', pts.join(' '));
 }
 
-function openRecordDrawer(trial, frames) {
+function closeRecordDrawer() {
+  const drawer = document.getElementById('record-detail-drawer');
+  if (drawer) drawer.hidden = true;
+  selectedDrawerTrial = null;
+  selectedDrawerFrames = [];
+  if (drawerOpenerEl && typeof drawerOpenerEl.focus === 'function') {
+    drawerOpenerEl.focus();
+  }
+  drawerOpenerEl = null;
+}
+
+function openRecordDrawer(trial, frames, openerEl = null) {
   selectedDrawerTrial = trial;
   selectedDrawerFrames = frames;
+  drawerOpenerEl = openerEl || document.activeElement;
   const drawer = document.getElementById('record-detail-drawer');
   if (!drawer) return;
 
@@ -94,7 +108,21 @@ function openRecordDrawer(trial, frames) {
   const needsReview = trial.review_status === 'needs review' || trial.device_host_agree === false;
   const revEl = document.getElementById('record-drawer-review');
   const revDet = document.getElementById('record-drawer-review-details');
+  const gatesEl = document.getElementById('record-drawer-gates');
   if (revEl) revEl.textContent = needsReview ? STRINGS.needsReviewLabel : STRINGS.reviewOkLabel;
+  if (gatesEl) {
+    const mask = trial.failed_gate_mask || 0;
+    const msgs = !trial.passed
+      ? GATE_META.filter((m) => (mask & m.bit) !== 0 && (!m.optional || state.g9Enabled)).map((m) => m.message)
+      : [];
+    if (msgs.length > 0) {
+      gatesEl.textContent = msgs.join(' · ');
+      gatesEl.hidden = false;
+    } else {
+      gatesEl.textContent = '';
+      gatesEl.hidden = true;
+    }
+  }
   if (revDet) {
     if (needsReview) {
       revDet.textContent = formatReviewDifference(trial);
@@ -110,6 +138,8 @@ function openRecordDrawer(trial, frames) {
 
   drawDrawerCurve(trial, frames);
   drawer.hidden = false;
+  const closeBtn = document.getElementById('close-record-drawer-btn');
+  if (closeBtn) closeBtn.focus();
 }
 
 export function renderHistoryRows() {
@@ -119,6 +149,7 @@ export function renderHistoryRows() {
   const dateMode = dateEl ? dateEl.value : 'all';
   const tbody = document.getElementById('history-tbody');
   const emptyCard = document.getElementById('records-empty-state');
+  const tableWrap = document.getElementById('records-table-wrap');
   if (!tbody) return;
   tbody.replaceChildren();
 
@@ -141,6 +172,7 @@ export function renderHistoryRows() {
   });
 
   if (emptyCard) emptyCard.hidden = filtered.length > 0;
+  if (tableWrap) tableWrap.hidden = filtered.length === 0;
 
   filtered.forEach((t) => {
     const qLabel = t.quality_label || (t.passed ? STRINGS.qualityGood : STRINGS.qualityRejected);
@@ -149,6 +181,9 @@ export function renderHistoryRows() {
     const isFair = !isFail && (qLabel === STRINGS.qualityFair || needsReview);
     const tr = document.createElement('tr');
     tr.className = 'is-clickable';
+    tr.tabIndex = 0;
+    tr.setAttribute('role', 'button');
+    tr.setAttribute('aria-label', `Inspect measurement ${t.trial_id} for ${t.subject_code || 'subject'}`);
 
     const qualityTd = document.createElement('td');
     const chip = document.createElement('span');
@@ -171,12 +206,23 @@ export function renderHistoryRows() {
       qualityTd,
     );
 
-    tr.addEventListener('click', async () => {
+    const activateRow = async () => {
+      if (loadingDrawer) return;
+      loadingDrawer = true;
       try {
         const frames = await apiRequest(`/api/v1/trials/${t.trial_id}/frames`);
-        openRecordDrawer(t, frames);
+        openRecordDrawer(t, frames, tr);
       } catch (e) {
         showBanner(e.message);
+      } finally {
+        loadingDrawer = false;
+      }
+    };
+    tr.addEventListener('click', activateRow);
+    tr.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        activateRow();
       }
     });
     tbody.appendChild(tr);
@@ -226,10 +272,12 @@ export async function loadHistory() {
   }
 }
 
-export async function exportActiveSession(fmt) {
+export async function exportActiveSession(fmt, triggerBtn = null) {
+  if (triggerBtn) triggerBtn.disabled = true;
   try {
     const sid =
       (selectedDrawerTrial && selectedDrawerTrial.session_id) ||
+      (state.sessionId != null ? state.sessionId : null) ||
       (state.allTrials.length > 0 ? state.allTrials[0].session_id : await ensureSession(state));
     const res = await fetchSessionDownload(sid, fmt);
     const blob = await res.blob();
@@ -247,6 +295,8 @@ export async function exportActiveSession(fmt) {
     showBanner(`Exported ${filename}`, false);
   } catch (e) {
     showBanner(`Export failed: ${e.message}`);
+  } finally {
+    if (triggerBtn) triggerBtn.disabled = false;
   }
 }
 
@@ -254,9 +304,9 @@ export function bindRecordEvents(onOpenInMeasure) {
   const csvMain = document.getElementById('export-csv-btn');
   const csvHist = document.getElementById('export-history-csv-btn');
   const pqBtn = document.getElementById('export-parquet-btn');
-  if (csvMain) csvMain.addEventListener('click', () => exportActiveSession('csv'));
-  if (csvHist) csvHist.addEventListener('click', () => exportActiveSession('csv'));
-  if (pqBtn) pqBtn.addEventListener('click', () => exportActiveSession('parquet'));
+  if (csvMain) csvMain.addEventListener('click', () => exportActiveSession('csv', csvMain));
+  if (csvHist) csvHist.addEventListener('click', () => exportActiveSession('csv', csvHist));
+  if (pqBtn) pqBtn.addEventListener('click', () => exportActiveSession('parquet', pqBtn));
 
   document.querySelectorAll('.filter-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -277,16 +327,37 @@ export function bindRecordEvents(onOpenInMeasure) {
   const closeBtn = document.getElementById('close-record-drawer-btn');
   const drawer = document.getElementById('record-detail-drawer');
   if (closeBtn && drawer) {
-    closeBtn.addEventListener('click', () => {
-      drawer.hidden = true;
+    closeBtn.addEventListener('click', closeRecordDrawer);
+    drawer.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        closeRecordDrawer();
+        return;
+      }
+      if (ev.key === 'Tab') {
+        const focusables = drawer.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])');
+        if (focusables.length > 0) {
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (ev.shiftKey && document.activeElement === first) {
+            ev.preventDefault();
+            last.focus();
+          } else if (!ev.shiftKey && document.activeElement === last) {
+            ev.preventDefault();
+            first.focus();
+          }
+        }
+      }
     });
   }
   const openBtn = document.getElementById('record-drawer-open-btn');
   if (openBtn && drawer) {
     openBtn.addEventListener('click', () => {
-      if (selectedDrawerTrial && onOpenInMeasure) {
-        drawer.hidden = true;
-        onOpenInMeasure(selectedDrawerTrial, selectedDrawerFrames);
+      const trialCopy = selectedDrawerTrial;
+      const framesCopy = selectedDrawerFrames;
+      closeRecordDrawer();
+      if (trialCopy && onOpenInMeasure) {
+        onOpenInMeasure(trialCopy, framesCopy);
       }
     });
   }

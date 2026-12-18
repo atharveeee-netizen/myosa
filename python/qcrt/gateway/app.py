@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from ..calibration import calibrate_bench_rows, validate_force_pressure_rows
-from ..constants import MANDATORY_DISCLAIMER, QcrtConfig
+from ..constants import ALGO_VERSION, MANDATORY_DISCLAIMER, QcrtConfig
 from ..core_bridge import CppCoreBridge
 from ..device import (
     BleDevice,
@@ -40,6 +40,7 @@ from .schemas import (
     HealthResponse,
     RunTrialRequest,
     ScannedDevice,
+    SensorFrame,
     SessionStatsSummary,
     SessionSummary,
     TrialAbortResponse,
@@ -128,6 +129,7 @@ def create_app(
             status="ok",
             api_version="1.0.0",
             openapi_version="3.0.3",
+            algo_version=ALGO_VERSION,
             mandatory_disclaimer=MANDATORY_DISCLAIMER,
             demo_mode=state.demo_mode,
             service_mode=state.service_mode,
@@ -178,7 +180,10 @@ def create_app(
         elif req.mode == "file_replay":
             if not req.address_or_path:
                 raise HTTPException(status_code=400, detail="address_or_path required for file_replay")
-            state.device = FileReplayDevice(Path(req.address_or_path))
+            replay_path = Path(req.address_or_path)
+            if not replay_path.is_file():
+                raise HTTPException(status_code=400, detail=f"Replay file not found: {replay_path}")
+            state.device = FileReplayDevice(replay_path)
         elif req.mode == "ble":
             if not req.address_or_path:
                 raise HTTPException(status_code=400, detail="address_or_path required for ble")
@@ -196,7 +201,11 @@ def create_app(
         if state.active_abort_event is not None:
             state.active_abort_event.set()
         if state.active_trial_task is not None and not state.active_trial_task.done():
-            state.active_trial_task.cancel()
+            try:
+                await asyncio.wait_for(asyncio.shield(state.active_trial_task), timeout=0.5)
+            except (asyncio.TimeoutError, BaseException):
+                if not state.active_trial_task.done():
+                    state.active_trial_task.cancel()
         if isinstance(state.device, BleDevice):
             state.device.disconnect()
         else:
@@ -507,9 +516,14 @@ def create_app(
         if state.active_trial_id == trial_id and state.active_abort_event is not None:
             state.active_abort_event.set()
             if state.active_trial_task is not None and not state.active_trial_task.done():
-                state.active_trial_task.cancel()
                 try:
-                    await state.active_trial_task
+                    await asyncio.wait_for(asyncio.shield(state.active_trial_task), timeout=0.5)
+                except asyncio.TimeoutError:
+                    state.active_trial_task.cancel()
+                    try:
+                        await state.active_trial_task
+                    except BaseException:
+                        pass
                 except BaseException:
                     pass
             return TrialAbortResponse(
@@ -532,15 +546,17 @@ def create_app(
             raise HTTPException(status_code=404, detail=f"Trial {trial_id} not found")
         return TrialResultResponse(**trial)
 
-    @app.get("/api/v1/trials/{trial_id}/frames")
-    def get_trial_frames(trial_id: int) -> List[Dict[str, Any]]:
+    @app.get("/api/v1/trials/{trial_id}/frames", response_model=List[SensorFrame])
+    def get_trial_frames(trial_id: int) -> List[SensorFrame]:
         trial = state.storage.get_trial(trial_id)
         if trial is None:
             raise HTTPException(status_code=404, detail=f"Trial {trial_id} not found")
-        return state.storage.get_trial_frames(trial_id)
+        return [SensorFrame(**f) for f in state.storage.get_trial_frames(trial_id)]
 
     @app.post("/api/v1/exports/{session_id}", response_model=ExportResponse)
     def export_session(session_id: int, req: ExportRequest) -> ExportResponse:
+        if req.output_dir and ".." in Path(req.output_dir).parts:
+            raise HTTPException(status_code=400, detail="Invalid output_dir path traversal")
         out_dir = Path(req.output_dir) if req.output_dir else Path("exports")
         try:
             res = export_session_dataset(state.storage, session_id, out_dir, fmt=req.format)
@@ -667,7 +683,10 @@ def create_app(
             if state.storage.db_path != ":memory:"
             else Path("exports")
         )
-        fmt_clean = "parquet" if fmt.lower() == "parquet" else "csv"
+        fmt_low = fmt.lower()
+        if fmt_low not in ("csv", "parquet"):
+            raise HTTPException(status_code=400, detail="Invalid export format; expected csv or parquet")
+        fmt_clean = fmt_low
         media = "application/octet-stream" if fmt_clean == "parquet" else "text/csv"
         try:
             res = export_session_dataset(state.storage, session_id, out_dir, fmt=fmt_clean)

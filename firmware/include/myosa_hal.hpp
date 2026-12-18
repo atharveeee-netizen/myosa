@@ -63,6 +63,7 @@ public:
     bool begin(const Config& cfg);
 
     uint64_t clock_us() override;
+    void delay_ms(uint32_t ms) override;
     bool read_optical_rgbc(uint16_t out_rgbc[NUM_CHANNELS], bool& out_valid) override;
     bool read_pressure_temp(float& out_pressure_hpa, float& out_temp_c, bool& out_fresh) override;
     bool read_imu(float out_accel_g[3], float out_gyro_dps[3]) override;

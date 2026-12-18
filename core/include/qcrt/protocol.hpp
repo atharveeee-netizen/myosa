@@ -11,6 +11,7 @@ static constexpr size_t FRAME_PACKET_BYTES = 36;
 static constexpr size_t RESULT_PACKET_BYTES = 112;
 static constexpr size_t DUMP_MAX_FRAMES_PER_CHUNK = 5;
 static constexpr size_t DUMP_CHUNK_HEADER_BYTES = 12;
+static constexpr size_t DUMP_ITEM_BYTES = 26;
 
 enum class BleOpcode : uint8_t {
     START = 0x01,

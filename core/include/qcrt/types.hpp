@@ -14,7 +14,7 @@ inline constexpr const char* ALGO_VERSION = "1.0.0";
 
 inline constexpr size_t NUM_CHANNELS = 4;
 #ifdef QCRT_TARGET_ESP32
-inline constexpr size_t MAX_TRIAL_FRAMES = 900;
+inline constexpr size_t MAX_TRIAL_FRAMES = 1100;
 inline constexpr size_t MAX_RECORD_SAMPLES = 420;
 #else
 inline constexpr size_t MAX_TRIAL_FRAMES = 1024;

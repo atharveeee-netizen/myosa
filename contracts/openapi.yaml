@@ -63,6 +63,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DeviceInfoResponse"
+        "400":
+          description: Invalid device mode or missing/non-existent replay path
+        "403":
+          description: Demo/simulated mode requested without --demo flag
+        "503":
+          description: Bluetooth adapter unavailable or connection failed
   /api/v1/device/disconnect:
     post:
       summary: Disconnect active measurement hardware
@@ -101,6 +107,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConfigAckResponse"
+        "403":
+          description: Service mode (--service) required to modify configuration
+        "409":
+          description: Configuration locked because the active session already has trials
   /api/v1/device/config/history:
     get:
       summary: List timestamped configuration hash changes
@@ -179,6 +189,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TrialStartResponse"
+        "404":
+          description: Session not found
+        "409":
+          description: A trial is already active or device is not connected
+        "503":
+          description: Device disconnected or unable to start streaming
   /api/v1/trials/{trial_id}/abort:
     post:
       summary: Abort an active streaming measurement
@@ -287,6 +303,8 @@ components:
         api_version:
           type: string
         openapi_version:
+          type: string
+        algo_version:
           type: string
         mandatory_disclaimer:
           type: string
@@ -577,6 +595,8 @@ components:
         notes:
           type: string
           nullable: true
+        trial_count:
+          type: integer
         created_at:
           type: string
         mandatory_disclaimer:
@@ -791,6 +811,9 @@ components:
           type: boolean
         dropped_frames_recovered:
           type: integer
+        created_at:
+          type: string
+          nullable: true
         mandatory_disclaimer:
           type: string
     ExportRequest:

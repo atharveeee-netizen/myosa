@@ -17,8 +17,8 @@ export function trialLabel(measureState) {
 }
 
 export function updateStatusChips() {
-  const badgeEl = document.getElementById('header-badge-text');
-  if (badgeEl) badgeEl.textContent = connectionLabel(state.deviceInfo);
-  const tagEl = document.getElementById('sub-banner-tag');
-  if (tagEl) tagEl.textContent = trialLabel(state.measureState);
+  const connChip = document.getElementById('header-connection-chip');
+  if (connChip) connChip.setAttribute('title', connectionLabel(state.deviceInfo));
+  const trialChip = document.getElementById('header-trial-chip');
+  if (trialChip) trialChip.setAttribute('title', trialLabel(state.measureState));
 }

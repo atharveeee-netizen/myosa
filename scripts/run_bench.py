@@ -309,16 +309,21 @@ def run_benchmark(
             },
         }
 
-    mean_rel_err = float(np.mean(rel_errors))
-    p95_rel_err = float(np.percentile(rel_errors, 95))
-    max_rel_err = float(np.max(rel_errors))
+    if rel_errors:
+        mean_rel_err = float(np.mean(rel_errors))
+        p95_rel_err = float(np.percentile(rel_errors, 95))
+        max_rel_err = float(np.max(rel_errors))
+    else:
+        mean_rel_err = 1.0
+        p95_rel_err = 1.0
+        max_rel_err = 1.0
 
     res_hits = int(sum(cov_residual))
     blk_hits = int(sum(cov_block))
-    res_cov = res_hits / float(len(cov_residual))
-    blk_cov = blk_hits / float(len(cov_block))
-    res_wilson = wilson_ci_95(res_hits, len(cov_residual))
-    blk_wilson = wilson_ci_95(blk_hits, len(cov_block))
+    res_cov = res_hits / float(len(cov_residual)) if cov_residual else 0.0
+    blk_cov = blk_hits / float(len(cov_block)) if cov_block else 0.0
+    res_wilson = wilson_ci_95(res_hits, len(cov_residual)) if cov_residual else [0.0, 0.0]
+    blk_wilson = wilson_ci_95(blk_hits, len(cov_block)) if cov_block else [0.0, 0.0]
 
     host_mean_ms = float(np.mean(eval_times_ms))
     nfr04_info = evaluate_nfr04_timing(host_mean_ms, device_analyse_us)

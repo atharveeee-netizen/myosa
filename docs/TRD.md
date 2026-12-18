@@ -100,10 +100,10 @@
 ### 4.1 I²C Bus & Pin Map (400 kHz target verified at M3)
 - `0x39`: APDS9960 RGBC (`Nc = 9` cycles, `ATIME = 0xF7`, AVALID polling at 36 Hz)
 - `0x77`: BMP180 barometer (async state machine, OSS 1–2, 25–50 Hz)
-- `0x69`: MPU6050 6-axis IMU ($\ge 50\text{ Hz}$; EOI Table 2 originally listed `0x68`, updated to `0x69` for `AD0` high on MYOSA `AccelAndGyro` — **unverified on kit until Milestone M3**, with `0x68` runtime fallback)
+- `0x69`: MPU6050 6-axis IMU ($\ge 50\text{ Hz}$; EOI Table 2 originally listed `0x68`, confirmed at `0x69` on MYOSA `AccelAndGyro` during M3 400 kHz hardware bring-up, with `0x68` runtime fallback)
 - `0x3C`: SSD1306 128x64 OLED (page-wise refresh; **silent during `RECORD`**)
 - `0x40`: Optional SI7021 (Legacy kit only, off by default)
-- GPIOs (`firmware/include/pins.hpp`, finalized at M3): `GPIO_BTN` (active low), `GPIO_LED_EN` (N-MOSFET gate with 100 $\Omega$ / 10 k$\Omega$ pulldown).
+- GPIOs (`firmware/include/pins.hpp`): `PIN_BTN = 4` (`GPIO4`, active low), `PIN_LED_EN = 16` (`GPIO16`, N-MOSFET gate with 100 $\Omega$ / 10 k$\Omega$ pulldown), `PIN_I2C_SDA = 21`, `PIN_I2C_SCL = 22` (`OLED_RESET = -1`).
 
 ### 4.2 BLE GATT Service (`4fafc201-1fb5-459e-8fcc-c5c9c331914b`)
 - `...914c` **CONTROL** (Write): opcodes `0x01 START`, `0x02 ABORT`, `0x03 SET_CONFIG`, `0x04 REQUEST_DUMP`, `0x05 PING`

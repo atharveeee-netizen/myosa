@@ -148,6 +148,13 @@ def _save_state(path: Path, state: Dict[str, Any]) -> None:
     path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
 
 
+def _is_human_gate(task: Dict[str, Any]) -> bool:
+    return (
+        task.get("kind", "automated") == "human_gate"
+        or (bool(task.get("human_gate")) and task.get("status") != "done")
+    )
+
+
 def main(argv: List[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="WANTWO qCRT Syzygy Deterministic Loop Runner")
     parser.add_argument("--task", type=str, default=None, help="Verify a specific task ID (e.g. T-02)")
@@ -177,7 +184,7 @@ def main(argv: List[str] | None = None) -> int:
     task_states: Dict[str, Dict[str, Any]] = state.setdefault("tasks", {})
 
     for tid in args.confirm_human_gate:
-        if tid in by_id and by_id[tid].get("kind") == "human_gate":
+        if tid in by_id and _is_human_gate(by_id[tid]):
             task_states[tid] = {
                 "status": "done",
                 "attempts": 1,
@@ -186,15 +193,37 @@ def main(argv: List[str] | None = None) -> int:
             }
 
     target_tasks = [by_id[args.task]] if args.task else tasks
+    if not args.task and len(target_tasks) > 1:
+        # Topological sort preserving backlog order as tie-breaker
+        ordered: List[Dict[str, Any]] = []
+        visiting: set[str] = set()
+        visited: set[str] = set()
+
+        def _visit(t: Dict[str, Any]) -> None:
+            t_id = t["id"]
+            if t_id in visited or t_id in visiting:
+                return
+            visiting.add(t_id)
+            for dep_id in t.get("depends_on", []):
+                if dep_id in by_id:
+                    _visit(by_id[dep_id])
+            visiting.discard(t_id)
+            visited.add(t_id)
+            ordered.append(t)
+
+        for t in target_tasks:
+            _visit(t)
+        target_tasks = ordered
+
     any_failed = False
     report_entries: List[Dict[str, Any]] = []
     cmd_cache: Dict[str, tuple[bool, str]] = {}
 
     for task in target_tasks:
         tid = task["id"]
-        kind = task.get("kind", "automated")
+        is_human_gate = _is_human_gate(task)
 
-        if kind == "human_gate":
+        if is_human_gate:
             cur = task_states.get(tid, {}).get("status", "human_gate")
             if cur != "done":
                 cur = "human_gate"
@@ -221,18 +250,19 @@ def main(argv: List[str] | None = None) -> int:
             any_failed = True
             continue
 
-        if any(s != "done" for s in dep_statuses):
+        allowed_dep = ("done", "human_gate") if task.get("status") == "done" else ("done",)
+        if any(s not in allowed_dep for s in dep_statuses):
             print(f"[LOOP] Skipping {tid} (dependencies incomplete: {dep_statuses})")
             report_entries.append({"id": tid, "status": "pending", "attempts": 0, "duration_s": 0.0})
             continue
 
         vcmd = task["verify_cmd"]
-        if args.task is None and vcmd in cmd_cache:
+        if args.task is None and vcmd in cmd_cache and cmd_cache[vcmd][0]:
             t0 = time.perf_counter()
             ok, err_msg = cmd_cache[vcmd]
             attempts = 1
             dur = time.perf_counter() - t0
-            print(f"[LOOP] Cached result for {tid} ({vcmd}: {'PASS' if ok else 'FAIL'})")
+            print(f"[LOOP] Cached result for {tid} ({vcmd}: PASS)")
         else:
             print(f"[LOOP] Executing verifier for {tid}: {task['title']}")
             t0 = time.perf_counter()

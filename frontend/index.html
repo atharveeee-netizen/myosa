@@ -114,7 +114,7 @@
     </div>
 
     <!-- Transient Status Banner -->
-    <div id="status-banner" hidden class="banner banner--err"></div>
+    <div id="status-banner" hidden role="alert" aria-live="polite" class="banner banner--err"></div>
   </div>
 
   <!-- ================================================================ -->
@@ -273,7 +273,7 @@
             <span class="field-label">Live Pressure</span>
             <span id="pressure-readout" class="gauge-readout">-- hPa (-- N)</span>
           </div>
-          <div id="pressure-gauge" class="gauge" aria-label="Target pressure band 42 to 70 hPa">
+          <div id="pressure-gauge" class="gauge" role="progressbar" aria-label="Target pressure band 42 to 70 hPa" aria-valuemin="0" aria-valuemax="90" aria-valuenow="0">
             <div class="gauge-zone" style="left: 46.6%; width: 31.1%;"></div>
             <div id="pressure-bar-fill" class="gauge-fill" style="width: 0%;"></div>
           </div>
@@ -399,7 +399,7 @@
       <p class="card-subtitle">No saved measurements match the active filter.</p>
     </section>
 
-    <section class="table-wrap">
+    <section id="records-table-wrap" class="table-wrap">
       <table class="data-table">
         <thead>
           <tr>
@@ -452,6 +452,7 @@
 
         <div class="flex flex-col gap-2 pt-3 border-t border-slate-200 text-sm">
           <div class="flex justify-between"><span>Status details</span><span id="device-mode-label" class="id-code">Disconnected</span></div>
+          <div class="flex justify-between"><span>Hood self-check</span><span id="device-health-status" class="font-semibold">--</span></div>
           <div class="flex justify-between"><span>Firmware version</span><span id="device-fw-version" class="id-code">--</span></div>
           <div class="flex justify-between"><span>Last seen</span><span id="device-last-seen" class="tabular-nums">--</span></div>
         </div>
@@ -611,7 +612,7 @@
   </main>
 
   <!-- Record Detail Drawer -->
-  <aside id="record-detail-drawer" hidden aria-label="Measurement details" class="fixed inset-y-0 right-0 w-full max-w-lg bg-white border-l border-slate-300 p-6 z-40 overflow-y-auto flex flex-col justify-between gap-6">
+  <aside id="record-detail-drawer" hidden role="dialog" aria-modal="true" aria-labelledby="record-drawer-title" class="fixed inset-y-0 right-0 w-full max-w-lg bg-white border-l border-slate-300 p-6 z-40 overflow-y-auto flex flex-col justify-between gap-6">
     <div class="flex flex-col gap-4">
       <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
         <div>
@@ -630,6 +631,7 @@
         <div class="flex justify-between py-1.5 border-b border-slate-200"><span>Range</span><span id="record-drawer-range" class="tabular-nums">--</span></div>
         <div class="flex justify-between py-1.5 border-b border-slate-200"><span>Quality</span><span id="record-drawer-quality">--</span></div>
         <div class="flex justify-between py-1.5 border-b border-slate-200"><span>Review status</span><span id="record-drawer-review">--</span></div>
+        <div id="record-drawer-gates" hidden class="banner banner--err rounded-md text-sm"></div>
         <div id="record-drawer-review-details" hidden class="banner banner--warn rounded-md text-sm"></div>
         <div class="flex justify-between py-1.5 border-b border-slate-200"><span>Configuration</span><span id="record-drawer-config" class="id-code">--</span></div>
         <div id="record-drawer-notes-row" class="py-1.5 border-b border-slate-200"><span>Note: </span><span id="record-drawer-notes">--</span></div>

@@ -18,7 +18,7 @@
 
 - **Refill time (`t90_optical`):** Optical recovery time for the selected highest-contrast optical channel to return 90% toward baseline, displayed in seconds.
 - **Likely range:** 95% uncertainty interval estimated around the recovery fit.
-- **Quality badge:** Shows **Accepted** when all quality checks pass, or **Rejected** with one or more plain-language corrective instructions (for example, holding steadier pressure, avoiding hand motion, or closing the hood against stray light).
+- **Quality badge:** Shows **Good** or **Fair** when all quality checks pass, or **Rejected** with one or more plain-language corrective instructions (for example, holding steadier pressure, avoiding hand motion, or closing the hood against stray light).
 - **Details disclosure:** Expand **Details** below the chart to inspect individual optical channel fits (`C`, `G`, `R`, `B`), goodness-of-fit ($R^2$), and the active configuration identifier, or to export CSV records.
 
 ## 3. Cleaning & Maintenance

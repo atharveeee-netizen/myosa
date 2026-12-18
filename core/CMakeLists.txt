@@ -13,6 +13,7 @@ set(QCRT_CORE_SOURCES
     src/gates.cpp
     src/fsm.cpp
     src/protocol.cpp
+    src/self_check.cpp
 )
 
 add_library(qcrt_core STATIC ${QCRT_CORE_SOURCES})

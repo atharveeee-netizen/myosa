@@ -67,7 +67,7 @@ void TrialFsm::transition_to(FsmState next, uint64_t now_us) {
     const size_t n = encode_state_packet(
         state_, trial_id_, compute_config_hash(cfg_),
         elapsed_ms, live_pressure_hpa_,
-        (state_ == FsmState::RESULT) ? last_result_.failed_gate_mask : GATE_NONE,
+        (state_ == FsmState::RESULT) ? last_result_.failed_gate_mask : static_cast<uint16_t>(GATE_NONE),
         buf, sizeof(buf)
     );
     if (n > 0) {
@@ -268,7 +268,8 @@ bool TrialFsm::step() {
         const uint32_t st_ms = static_cast<uint32_t>((now - state_enter_us_) / 1000ull);
         const size_t n = encode_state_packet(
             state_, trial_id_, compute_config_hash(cfg_), st_ms, live_pressure_hpa_,
-            GATE_NONE, sbuf, sizeof(sbuf)
+            (state_ == FsmState::RESULT) ? last_result_.failed_gate_mask : static_cast<uint16_t>(GATE_NONE),
+            sbuf, sizeof(sbuf)
         );
         if (n > 0) hal_->ble_notify_state(sbuf, n);
     }

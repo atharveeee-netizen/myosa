@@ -19,6 +19,7 @@ def parse_serial_log(log_text: str) -> Dict[str, Any]:
     analyse_us: Optional[int] = None
     device_status: Optional[str] = None
     raw_trial_id: int = 1
+    device_result: Optional[Dict[str, Any]] = None
 
     for raw_line in log_text.splitlines():
         line = raw_line.strip()
@@ -29,22 +30,25 @@ def parse_serial_log(log_text: str) -> Dict[str, Any]:
             parts = line.split(",")
             if len(parts) < 11:
                 continue
-            raw_trial_id = int(parts[1])
-            accel = [float(parts[11]), float(parts[12]), float(parts[13])] if len(parts) >= 14 else [0.0, 0.0, 1.0]
-            gyro = [float(parts[14]), float(parts[15]), float(parts[16])] if len(parts) >= 17 else [0.0, 0.0, 0.0]
-            frames.append({
-                "seq_no": int(parts[2]),
-                "timestamp_us": int(parts[3]),
-                "pressure_hpa": float(parts[4]),
-                "temp_c": float(parts[5]),
-                "r": int(parts[6]),
-                "g": int(parts[7]),
-                "b": int(parts[8]),
-                "c": int(parts[9]),
-                "accel_g": accel,
-                "gyro_dps": gyro,
-                "flags": int(parts[10]),
-            })
+            try:
+                raw_trial_id = int(parts[1])
+                accel = [float(parts[11]), float(parts[12]), float(parts[13])] if len(parts) >= 14 else [0.0, 0.0, 1.0]
+                gyro = [float(parts[14]), float(parts[15]), float(parts[16])] if len(parts) >= 17 else [0.0, 0.0, 0.0]
+                frames.append({
+                    "seq_no": int(parts[2]),
+                    "timestamp_us": int(parts[3]),
+                    "pressure_hpa": float(parts[4]),
+                    "temp_c": float(parts[5]),
+                    "r": int(parts[6]),
+                    "g": int(parts[7]),
+                    "b": int(parts[8]),
+                    "c": int(parts[9]),
+                    "accel_g": accel,
+                    "gyro_dps": gyro,
+                    "flags": int(parts[10]),
+                })
+            except (ValueError, IndexError):
+                continue
             continue
 
         if line.startswith("QCRT_RESULT") or line.startswith("[M3_BENCH]"):
@@ -56,6 +60,22 @@ def parse_serial_log(log_text: str) -> Dict[str, Any]:
             m_tid = re.search(r"\btrial_id=(\d+)", line)
             if m_tid:
                 raw_trial_id = int(m_tid.group(1))
+            if line.startswith("QCRT_RESULT"):
+                meta: Dict[str, Any] = {}
+                m_pass = re.search(r"\bpassed=(\d+)", line)
+                if m_pass:
+                    meta["passed"] = m_pass.group(1) == "1"
+                m_mask = re.search(r"\bmask=(\d+)", line)
+                if m_mask:
+                    meta["failed_gate_mask"] = int(m_mask.group(1))
+                m_t90 = re.search(r"\bt90_ms=(\d+)", line)
+                if m_t90:
+                    meta["t90_ms"] = int(m_t90.group(1))
+                m_pri = re.search(r"\bprimary=(\w+)", line)
+                if m_pri:
+                    meta["primary_channel"] = m_pri.group(1)
+                if meta:
+                    device_result = meta
             continue
 
         if line.startswith("[BOOT_CHECK]"):
@@ -90,6 +110,7 @@ def parse_serial_log(log_text: str) -> Dict[str, Any]:
         "frames": frames,
         "analyse_us": analyse_us,
         "device_status": device_status,
+        "device_result": device_result,
     }
 
 
@@ -108,11 +129,12 @@ def import_serial_log(
     operator_id: Optional[str] = None,
     notes: Optional[str] = None,
     session_id: Optional[int] = None,
+    config: Optional[QcrtConfig] = None,
 ) -> Dict[str, Any]:
     """Parse a firmware Serial capture log, run C++ core evaluation, and persist to SQLite."""
     parsed = parse_serial_log(log_path.read_text(encoding="utf-8"))
     frames = parsed["frames"]
-    cfg = QcrtConfig(led_mode=led_mode or "WHITE")
+    cfg = config or QcrtConfig(led_mode=led_mode or "WHITE")
     windows = infer_windows_from_frames(frames, cfg)
 
     bridge = CppCoreBridge()
@@ -123,6 +145,20 @@ def import_serial_log(
     res["crc_verified"] = True
     res["dropped_frames_recovered"] = 0
     res["analyse_us"] = parsed["analyse_us"]
+    device_result = parsed.get("device_result")
+    device_host_agree: Optional[bool] = None
+    if isinstance(device_result, dict) and "failed_gate_mask" in device_result:
+        dev_mask = int(device_result["failed_gate_mask"])
+        host_mask = int(res["failed_gate_mask"])
+        device_host_agree = dev_mask == host_mask
+        res["device_result"] = device_result
+        res["device_host_agree"] = device_host_agree
+        res["review_status"] = "ok" if device_host_agree else "needs review"
+        if not device_host_agree:
+            res["device_host_diff"] = {
+                "device_failed_gate_mask": dev_mask,
+                "host_failed_gate_mask": host_mask,
+            }
 
     storage = QcrtStorage(db_path)
     try:
@@ -168,4 +204,5 @@ def import_serial_log(
         "quality_label": saved["quality_label"],
         "algo_version": saved["algo_version"],
         "analyse_us": saved["analyse_us"],
+        "device_host_agree": device_host_agree,
     }

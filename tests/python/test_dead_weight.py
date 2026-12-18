@@ -96,3 +96,27 @@ def test_cli_writes_json_and_strict_exit_code(tmp_path: Path, capsys: pytest.Cap
     assert bdw.main([str(bad)]) == 0
     assert bdw.main([str(tmp_path / "missing.csv")]) == 2
     assert "error:" in capsys.readouterr().err
+
+
+def test_rejects_negative_nan_no_loaded_and_nonpositive_slope(tmp_path: Path) -> None:
+    neg = tmp_path / "neg.csv"
+    neg.write_text("mass_g,pressure_pa\n0,100800\n-10,100900\n100,101000\n")
+    with pytest.raises(ValueError, match="negative mass_g"):
+        bdw.analyze(bdw._read(neg))
+
+    nan_csv = tmp_path / "nan.csv"
+    nan_csv.write_text("mass_g,pressure_pa\n0,100800\n100,nan\n")
+    with pytest.raises(ValueError, match="non-finite"):
+        bdw.analyze(bdw._read(nan_csv))
+
+    zero_only = tmp_path / "z.csv"
+    zero_only.write_text("mass_g,pressure_pa\n0,100800\n0,100801\n")
+    with pytest.raises(ValueError, match="positive mass_g"):
+        bdw.analyze(bdw._read(zero_only))
+
+    flat = tmp_path / "flat.csv"
+    flat.write_text(
+        "mass_g,pressure_pa\n0,100800\n100,101800\n200,101600\n300,101400\n400,101200\n500,101000\n"
+    )
+    with pytest.raises(ValueError, match="slope"):
+        bdw.analyze(bdw._read(flat))

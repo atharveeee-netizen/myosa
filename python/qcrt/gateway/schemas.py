@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from typing import Any, Dict, List, Literal, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from ..constants import ALGO_VERSION, EXPORT_SCHEMA_VERSION
 
@@ -12,6 +12,7 @@ class HealthResponse(BaseModel):
     status: str
     api_version: str
     openapi_version: str
+    algo_version: str = ALGO_VERSION
     mandatory_disclaimer: str
     demo_mode: bool = False
     service_mode: bool = False
@@ -54,6 +55,12 @@ class DeviceConfigModel(BaseModel):
     quality_good_max_spikes: int = Field(default=4, ge=0, le=100)
     bootstrap_seed: int = 1337
     session_id: Optional[int] = None
+
+    @model_validator(mode="after")
+    def _validate_force_band(self) -> "DeviceConfigModel":
+        if self.force_min_n <= 0.0 or self.force_max_n <= self.force_min_n:
+            raise ValueError("Require 0 < force_min_n < force_max_n")
+        return self
 
 
 class ConfigAckResponse(BaseModel):
@@ -187,6 +194,20 @@ class ChannelMetricsModel(BaseModel):
     passed: bool
 
 
+class SensorFrame(BaseModel):
+    seq_no: int
+    timestamp_us: int
+    pressure_hpa: float
+    temp_c: float
+    r: int
+    g: int
+    b: int
+    c: int
+    accel_g: List[float]
+    gyro_dps: List[float]
+    flags: int
+
+
 class TrialResultResponse(BaseModel):
     trial_id: int
     session_id: int
@@ -215,6 +236,7 @@ class TrialResultResponse(BaseModel):
     protocol_version: int
     crc_verified: bool
     dropped_frames_recovered: int
+    created_at: Optional[str] = None
     mandatory_disclaimer: str
 
 
