@@ -707,7 +707,7 @@
     {
       "id": "X-10",
       "release": "R5",
-      "status": "ready",
+      "status": "done",
       "title": "Add Playwright browser smoke tests and make ui-test target: console errors, demo banner, disclaimer, above-fold checks, keyboard, axe-core",
       "fr_nfr": [
         "FR-40"
@@ -715,7 +715,8 @@
       "depends_on": [
         "X-09"
       ],
-      "verify_cmd": "full_suite"
+      "verify_cmd": "full_suite",
+      "commit": "42c0788"
     },
     {
       "id": "X-11",
