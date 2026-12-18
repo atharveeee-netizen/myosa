@@ -689,7 +689,7 @@
     {
       "id": "X-09",
       "release": "R5",
-      "status": "ready",
+      "status": "done",
       "title": "Add hardware-first E2E test over mock GATT transport: scan, connect, start, WS frames, result, save, Records, CSV export",
       "fr_nfr": [
         "FR-20",
@@ -701,7 +701,8 @@
       "depends_on": [
         "X-08"
       ],
-      "verify_cmd": "full_suite"
+      "verify_cmd": "full_suite",
+      "commit": "4b7d47f"
     },
     {
       "id": "X-10",

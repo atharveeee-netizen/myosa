@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- **CI fix:** Removed a duplicate `[env:esp32_myosa_serial]` section from `firmware/platformio.ini` (PlatformIO could not parse the file) and corrected the X-07 test, which asserted newest-first config history while the API is chronological. Added `tests/python/test_firmware_config.py`.
+- **Settings guard:** Any change to the measurement configuration now requires `--service`, and changes are refused while a measurement is running.
+- **X-09:** Hardware-mode end-to-end test on a mock BLE transport (consent gate, live events, dump recovery, Records, CSV export).
+
 ## v0.3.0 (Hardware & Pilot Readiness `H-01`..`H-12`)
 - **H-01 Algorithm Freeze:** Froze `ALGO_VERSION = "1.0.0"` across C++ `core/`, `config_hash`, REST/WS payloads, SQLite persistence, CSV/Parquet exports, and `docs/ALGORITHM_FREEZE.md`.
 - **H-02 Adversarial Stress Simulator:** Added configurable single and compound fault injection (`LOW_CONTRAST_MST9_10`, `HIGH_FREQ_TREMOR`, `SLOW_RELEASE_05S`, `MID_RANGE_CLIPPING`, `MISSED_BURST_3`) and per-MST CLI breakdowns in `scripts/run_bench.py`.
