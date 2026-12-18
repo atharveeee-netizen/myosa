@@ -4,6 +4,7 @@
 #ifdef ARDUINO
 #include <Arduino.h>
 #include <Wire.h>
+#include <cmath>
 #include <cstring>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
@@ -679,6 +680,136 @@ bool MyosaHal::run_i2c_diagnostic(I2cDiagReport& out) {
         out.cadence_hz = static_cast<float>(out.cadence_frames - 1u) /
                          (static_cast<float>(last_sample_us - first_sample_us) * 1e-6f);
     }
+    return true;
+}
+
+bool MyosaHal::run_20s_stress_diagnostic(StressDiagReport& out) {
+    out = StressDiagReport{};
+    out.duration_ms = 20000u;
+
+    double d_sum[NUM_CHANNELS] = {0}, d_sq[NUM_CHANNELS] = {0};
+    double l_sum[NUM_CHANNELS] = {0}, l_sq[NUM_CHANNELS] = {0};
+    double p_sum = 0.0, p_sq = 0.0, t_sum = 0.0;
+    double ax_sum = 0.0, ay_sum = 0.0, az_sum = 0.0;
+    double a2_sum = 0.0, g2_sum = 0.0;
+    uint32_t mpu_cnt = 0u, pt_cnt = 0u;
+
+    uint16_t rgbc[NUM_CHANNELS] = {0};
+    float p_hpa = 0.0f, temp_c = 0.0f;
+    float acc[3] = {0.0f, 0.0f, 0.0f};
+    float gyr[3] = {0.0f, 0.0f, 0.0f};
+
+    // Start 2.0 s dark phase with LED OFF, then 18.0 s lit phase (total 20.0 s)
+    const LedMode white_led = static_cast<LedMode>(0);
+    set_led(white_led, false);
+    const uint64_t t_start = clock_us();
+    uint64_t first_us = 0, prev_us = 0, last_us = 0;
+    bool led_active = false;
+    TickType_t last_wake = xTaskGetTickCount();
+    const TickType_t period_ticks = pdMS_TO_TICKS(28);
+
+    while ((clock_us() - t_start) < 20000000ull) {
+        vTaskDelayUntil(&last_wake, period_ticks);
+        const uint64_t elapsed_us = clock_us() - t_start;
+        if (!led_active && elapsed_us >= 2000000ull) {
+            led_active = true;
+            set_led(white_led, true);
+        }
+
+        bool opt_valid = false;
+        if (!read_optical_rgbc(rgbc, opt_valid)) {
+            ++out.i2c_errors;
+            continue;
+        }
+        if (!opt_valid) {
+            vTaskDelay(pdMS_TO_TICKS(3));
+            if (!read_optical_rgbc(rgbc, opt_valid)) {
+                ++out.i2c_errors;
+                continue;
+            }
+        }
+        if (!opt_valid) {
+            ++out.missed_samples;
+            continue;
+        }
+
+        const uint64_t now_us = clock_us();
+        if (out.frames_total == 0u) {
+            first_us = now_us;
+        } else if ((now_us - prev_us) > 41667ull) {
+            ++out.missed_samples;
+        }
+        prev_us = now_us;
+        last_us = now_us;
+        ++out.frames_total;
+
+        if (!led_active) {
+            ++out.dark_frames;
+            for (size_t k = 0; k < NUM_CHANNELS; ++k) {
+                const double v = static_cast<double>(rgbc[k]);
+                d_sum[k] += v;
+                d_sq[k] += v * v;
+            }
+        } else {
+            ++out.lit_frames;
+            for (size_t k = 0; k < NUM_CHANNELS; ++k) {
+                const double v = static_cast<double>(rgbc[k]);
+                l_sum[k] += v;
+                l_sq[k] += v * v;
+            }
+        }
+
+        bool p_fresh = false;
+        if (!read_pressure_temp(p_hpa, temp_c, p_fresh)) {
+            ++out.i2c_errors;
+        } else {
+            ++pt_cnt;
+            p_sum += static_cast<double>(p_hpa);
+            p_sq += static_cast<double>(p_hpa) * static_cast<double>(p_hpa);
+            t_sum += static_cast<double>(temp_c);
+        }
+
+        if (!read_imu(acc, gyr)) {
+            ++out.i2c_errors;
+        } else {
+            ++mpu_cnt;
+            ax_sum += acc[0];
+            ay_sum += acc[1];
+            az_sum += acc[2];
+            a2_sum += static_cast<double>(acc[0] * acc[0] + acc[1] * acc[1] + acc[2] * acc[2]);
+            g2_sum += static_cast<double>(gyr[0] * gyr[0] + gyr[1] * gyr[1] + gyr[2] * gyr[2]);
+        }
+    }
+
+    set_led(white_led, false);
+    if (out.frames_total > 1u && last_us > first_us) {
+        out.cadence_hz = static_cast<float>(out.frames_total - 1u) /
+                         (static_cast<float>(last_us - first_us) * 1e-6f);
+    }
+    auto calc_std = [](double sum, double sq, uint32_t cnt, float& mean_out, float& std_out) {
+        if (cnt == 0u) return;
+        const double m = sum / static_cast<double>(cnt);
+        const double var = (sq / static_cast<double>(cnt)) - (m * m);
+        mean_out = static_cast<float>(m);
+        std_out = static_cast<float>(var > 0.0 ? std::sqrt(var) : 0.0);
+    };
+    for (size_t k = 0; k < NUM_CHANNELS; ++k) {
+        calc_std(d_sum[k], d_sq[k], out.dark_frames, out.dark_mean[k], out.dark_std[k]);
+        calc_std(l_sum[k], l_sq[k], out.lit_frames, out.lit_mean[k], out.lit_std[k]);
+    }
+    calc_std(p_sum, p_sq, pt_cnt, out.press_mean_hpa, out.press_std_hpa);
+    if (pt_cnt > 0u) {
+        out.temp_mean_c = static_cast<float>(t_sum / static_cast<double>(pt_cnt));
+    }
+    if (mpu_cnt > 0u) {
+        const double inv = 1.0 / static_cast<double>(mpu_cnt);
+        const double mx = ax_sum * inv, my = ay_sum * inv, mz = az_sum * inv;
+        const double acc_var = (a2_sum * inv) - (mx * mx + my * my + mz * mz);
+        out.accel_rms_g = static_cast<float>(acc_var > 0.0 ? std::sqrt(acc_var) : 0.0);
+        out.gyro_rms_dps = static_cast<float>(std::sqrt(g2_sum * inv));
+    }
+    out.free_heap_bytes = static_cast<uint32_t>(esp_get_free_heap_size());
+    out.min_free_heap_bytes = static_cast<uint32_t>(esp_get_minimum_free_heap_size());
     return true;
 }
 

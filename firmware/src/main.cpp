@@ -18,6 +18,9 @@ qcrt::MyosaHal g_hal;
 qcrt::TrialFsm g_fsm;
 qcrt::Config g_cfg{};
 SemaphoreHandle_t g_fsm_mutex = nullptr;
+TaskHandle_t g_acq_task_handle = nullptr;
+TaskHandle_t g_oled_task_handle = nullptr;
+TaskHandle_t g_ble_task_handle = nullptr;
 volatile bool g_dump_requested = false;
 volatile uint32_t g_dump_trial_id = 0;
 
@@ -193,6 +196,58 @@ void run_m3_dark_check() {
         static_cast<unsigned>(boot_chk.measured_dark_rgbc[1]),
         static_cast<unsigned>(boot_chk.measured_dark_rgbc[2])
     );
+    xSemaphoreGive(g_fsm_mutex);
+}
+
+void run_m3_stress_diagnostic() {
+    if (!g_fsm_mutex || xSemaphoreTake(g_fsm_mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
+        Serial.println("[M3_STRESS] busy: g_fsm_mutex unavailable");
+        return;
+    }
+    if (g_fsm.state() != qcrt::FsmState::IDLE) {
+        Serial.println("[M3_STRESS] busy: trial active");
+        xSemaphoreGive(g_fsm_mutex);
+        return;
+    }
+    qcrt::StressDiagReport rep{};
+    const bool ok = g_hal.run_20s_stress_diagnostic(rep);
+    if (!ok) {
+        Serial.println("[M3_STRESS] error=diag_failed");
+    } else {
+        const unsigned acq_hwm = g_acq_task_handle ? static_cast<unsigned>(uxTaskGetStackHighWaterMark(g_acq_task_handle)) : 0u;
+        const unsigned oled_hwm = g_oled_task_handle ? static_cast<unsigned>(uxTaskGetStackHighWaterMark(g_oled_task_handle)) : 0u;
+        const unsigned ble_hwm = g_ble_task_handle ? static_cast<unsigned>(uxTaskGetStackHighWaterMark(g_ble_task_handle)) : 0u;
+        Serial.printf(
+            "[M3_STRESS] frames=%u missed=%u i2c_err=%u hz=%.2f dark_c=%.2f(sd=%.2f) lit_c=%.2f(sd=%.2f) lit_rgbc=%.1f/%.1f/%.1f/%.1f std_rgbc=%.2f/%.2f/%.2f/%.2f p_hpa=%.2f(sd=%.3f) temp_c=%.2f acc_rms=%.4f gyr_rms=%.3f heap_free=%lu heap_min=%lu hwm_acq=%u hwm_oled=%u hwm_ble=%u\n",
+            static_cast<unsigned>(rep.frames_total),
+            static_cast<unsigned>(rep.missed_samples),
+            static_cast<unsigned>(rep.i2c_errors),
+            rep.cadence_hz,
+            rep.dark_mean[3],
+            rep.dark_std[3],
+            rep.lit_mean[3],
+            rep.lit_std[3],
+            rep.lit_mean[0],
+            rep.lit_mean[1],
+            rep.lit_mean[2],
+            rep.lit_mean[3],
+            rep.lit_std[0],
+            rep.lit_std[1],
+            rep.lit_std[2],
+            rep.lit_std[3],
+            rep.press_mean_hpa,
+            rep.press_std_hpa,
+            rep.temp_mean_c,
+            rep.accel_rms_g,
+            rep.gyro_rms_dps,
+            static_cast<unsigned long>(rep.free_heap_bytes),
+            static_cast<unsigned long>(rep.min_free_heap_bytes),
+            acq_hwm,
+            oled_hwm,
+            ble_hwm
+        );
+    }
+    g_fsm.init(g_cfg, &g_hal);
     xSemaphoreGive(g_fsm_mutex);
 }
 
@@ -455,9 +510,9 @@ void setup() {
     g_fsm.init(g_cfg, &g_hal);
     Serial.println(qcrt::MANDATORY_DISCLAIMER);
 
-    xTaskCreatePinnedToCore(acq_fsm_task, "qcrt_acq_fsm", 12288, nullptr, 3, nullptr, 1);
-    xTaskCreatePinnedToCore(oled_task, "qcrt_oled", 4096, nullptr, 1, nullptr, 0);
-    xTaskCreatePinnedToCore(ble_task, "qcrt_ble", 4096, nullptr, 2, nullptr, 0);
+    xTaskCreatePinnedToCore(acq_fsm_task, "qcrt_acq_fsm", 12288, nullptr, 3, &g_acq_task_handle, 1);
+    xTaskCreatePinnedToCore(oled_task, "qcrt_oled", 4096, nullptr, 1, &g_oled_task_handle, 0);
+    xTaskCreatePinnedToCore(ble_task, "qcrt_ble", 4096, nullptr, 2, &g_ble_task_handle, 0);
 #ifdef QCRT_SERIAL_LOG
     xTaskCreatePinnedToCore(serial_log_task, "qcrt_serial_log", 4096, nullptr, 1, nullptr, 0);
 #endif
@@ -476,8 +531,10 @@ void loop() {
             run_m3_i2c_diagnostic();
         } else if (ch == 'd' || ch == 'D') {
             run_m3_dark_check();
+        } else if (ch == 's' || ch == 'S') {
+            run_m3_stress_diagnostic();
         } else if (ch == '?' || ch == 'h' || ch == 'H') {
-            Serial.println("[M3_HELP] commands: b=analyse_bench i=i2c_400k_1000reads_cadence d=boot_dark_check");
+            Serial.println("[M3_HELP] commands: b=analyse_bench i=i2c_400k_1000reads_cadence d=boot_dark_check s=20s_stress_noise");
         }
     }
     vTaskDelay(pdMS_TO_TICKS(100));

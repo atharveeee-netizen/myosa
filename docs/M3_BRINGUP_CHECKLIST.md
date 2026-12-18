@@ -24,10 +24,10 @@
 - [x] Measure total I2C transaction time per 36 Hz frame and confirm `<= 3.0 ms` (measured `read_min_us=1630`, `read_mean_us=1640`, `read_max_us=1697`).
 
 ## 4. Power Rail & Timing Check
-- [ ] Enable BLE advertising, OLED idle prompts, and DC LED (`~20 mA`) simultaneously; measure `3.3 V` rail stability and check zero brownout resets.
-- [ ] Verify APDS9960 raw driver (`Nc = 9`, `ATIME = 0xF7`, `~25 ms` integration) triggers `AVALID` at `36 Hz` with zero missed samples over a `20 s` run (`NFR-03`).
-- [ ] Confirm OLED produces zero I2C traffic during `RECORD` (`FR-10`).
-- [ ] Benchmark on-device `ANALYSE` runtime (`200` warm-started bootstrap refits) and confirm `<= 3.0 s` (`NFR-04`).
+- [ ] Enable BLE advertising, OLED idle prompts, and DC LED (`~20 mA`) simultaneously; measure `3.3 V` rail stability with a multimeter/scope and check zero brownout resets (`[M3_STRESS]` ran 20 s hands-off without brownout: `heap_min=88788`).
+- [x] Verify APDS9960 raw driver (`Nc = 9`, `ATIME = 0xF7`, `~25 ms` integration) triggers `AVALID` at `36 Hz` with zero missed samples over a `20 s` run (`[M3_STRESS] frames=715 hz=35.72 missed=0 i2c_err=0`, `NFR-03`).
+- [ ] Confirm OLED produces zero I2C traffic during `RECORD` (`FR-10`; verified in firmware gate + `SimHal OLED_in_RECORD=0`, physical logic-analyzer trace pending).
+- [x] Benchmark on-device `ANALYSE` runtime (`200` warm-started bootstrap refits) and confirm `<= 3.0 s` (`analyse_us=1924436` / `1924.44 ms <= 3000 ms`, `NFR-04`).
 
 ## 5. Gate G7 Contrast Mode Review (`HUMAN-GATE: H-04`)
 - [ ] Run `python scripts/run_bench.py --trials 500` and compare `h04_g7_mode_comparison.absolute.per_mst_pass_rate` vs `h04_g7_mode_comparison.cnr.per_mst_pass_rate` across MST 1..10.

@@ -16,6 +16,7 @@ from m3_bringup import (  # type: ignore
     parse_boot_check_line,
     parse_i2c_diag_line,
     parse_m3_bench_line,
+    parse_m3_stress_line,
 )
 from qcrt.constants import MANDATORY_DISCLAIMER
 
@@ -27,6 +28,11 @@ SAMPLE_I2C = (
     "cadence_frames=88 cadence_hz=43.76 cadence_missed=0"
 )
 SAMPLE_BENCH = "[M3_BENCH] passed=1 analyse_us=1930401 esp32_analyse_ms=1930.40 t90_optical=4.144 fit_CI=[4.144,4.145]"
+SAMPLE_STRESS = (
+    "[M3_STRESS] frames=715 missed=0 i2c_err=0 hz=35.71 dark_c=25.82(sd=1.05) lit_c=25.82(sd=1.11) "
+    "lit_rgbc=8.6/7.9/8.6/25.8 std_rgbc=0.48/0.28/0.48/1.11 p_hpa=969.10(sd=0.041) temp_c=27.80 "
+    "acc_rms=0.0084 gyr_rms=3.956 heap_free=89412 heap_min=89244 hwm_acq=11668 hwm_oled=3180 hwm_ble=3112"
+)
 
 
 def test_parse_firmware_diagnostic_lines() -> None:
@@ -49,17 +55,25 @@ def test_parse_firmware_diagnostic_lines() -> None:
     assert bench["passed"] is True
     assert bench["analyse_us"] == 1930401
 
+    stress = parse_m3_stress_line(SAMPLE_STRESS)
+    assert stress is not None
+    assert stress["frames"] == 715
+    assert stress["missed_samples"] == 0
+    assert stress["accel_rms_g"] < 0.08
+
 
 def test_evaluate_bringup_pass_and_fail_criteria() -> None:
     i2c = parse_i2c_diag_line(SAMPLE_I2C)
     boot = parse_boot_check_line(SAMPLE_BOOT)
     bench = parse_m3_bench_line(SAMPLE_BENCH)
+    stress = parse_m3_stress_line(SAMPLE_STRESS)
 
     ok_report = evaluate_bringup(
         i2c,
         boot,
         bench,
         {"connected": True, "devinfo_has_disclaimer": True, "ping_ok": True},
+        stress=stress,
     )
     assert ok_report["overall_pass"] is True
     assert all(c["pass"] is True for c in ok_report["checks"])
@@ -78,10 +92,11 @@ def test_bringup_cli_with_mocked_serial_and_ble(monkeypatch, tmp_path: Path) -> 
     monkeypatch.setattr(
         m3_bringup,
         "collect_serial_diagnostics",
-        lambda port, baud: {
+        lambda port, baud, include_stress=False: {
             "boot_check": parse_boot_check_line(SAMPLE_BOOT),
             "i2c_diag": parse_i2c_diag_line(SAMPLE_I2C),
             "m3_bench": parse_m3_bench_line(SAMPLE_BENCH),
+            "stress_diag": parse_m3_stress_line(SAMPLE_STRESS) if include_stress else None,
             "raw_lines": [SAMPLE_BOOT, SAMPLE_I2C, SAMPLE_BENCH],
         },
     )

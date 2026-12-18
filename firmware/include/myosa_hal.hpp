@@ -37,6 +37,27 @@ struct I2cDiagReport {
     float cadence_hz = 0.0f;
 };
 
+struct StressDiagReport {
+    uint32_t duration_ms = 20000u;
+    uint16_t frames_total = 0u;
+    uint16_t missed_samples = 0u;
+    uint16_t i2c_errors = 0u;
+    uint16_t dark_frames = 0u;
+    uint16_t lit_frames = 0u;
+    float cadence_hz = 0.0f;
+    float dark_mean[NUM_CHANNELS] = {0.0f, 0.0f, 0.0f, 0.0f};
+    float dark_std[NUM_CHANNELS] = {0.0f, 0.0f, 0.0f, 0.0f};
+    float lit_mean[NUM_CHANNELS] = {0.0f, 0.0f, 0.0f, 0.0f};
+    float lit_std[NUM_CHANNELS] = {0.0f, 0.0f, 0.0f, 0.0f};
+    float press_mean_hpa = 0.0f;
+    float press_std_hpa = 0.0f;
+    float temp_mean_c = 0.0f;
+    float accel_rms_g = 0.0f;
+    float gyro_rms_dps = 0.0f;
+    uint32_t free_heap_bytes = 0u;
+    uint32_t min_free_heap_bytes = 0u;
+};
+
 class MyosaHal final : public Hal {
 public:
     bool begin(const Config& cfg);
@@ -70,6 +91,7 @@ public:
     bool lock_i2c(uint32_t timeout_ms = 20);
     void unlock_i2c();
     bool run_i2c_diagnostic(I2cDiagReport& out_report);
+    bool run_20s_stress_diagnostic(StressDiagReport& out_report);
 
 private:
     enum class BmpStage : uint8_t { IDLE = 0, WAIT_TEMP = 1, WAIT_PRESS = 2 };

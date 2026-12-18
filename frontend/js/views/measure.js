@@ -448,6 +448,10 @@ export function syncSubjectState() {
   const fingerSel = document.getElementById('subject-finger-select');
   const noteInput = document.getElementById('subject-note-input');
   const consentBox = document.getElementById('subject-consent-checkbox');
+  const opInput = document.getElementById('subject-operator-input');
+  const hoodInput = document.getElementById('subject-hood-input');
+  const luxInput = document.getElementById('subject-lux-input');
+  const mstSelect = document.getElementById('subject-mst-select');
   const chip = document.getElementById('subject-validation-chip');
   const chipIcon = document.getElementById('subject-validation-icon');
   const chipText = document.getElementById('subject-validation-text');
@@ -457,6 +461,12 @@ export function syncSubjectState() {
   const finger = fingerSel ? fingerSel.value : 'index';
   const notes = noteInput ? noteInput.value.trim() : '';
   const consentVerified = Boolean(consentBox && consentBox.checked);
+  const operatorId = opInput ? opInput.value.trim() : '';
+  const hoodId = hoodInput ? hoodInput.value.trim() : '';
+  const luxRaw = luxInput ? luxInput.value.trim() : '';
+  const luxVal = luxRaw !== '' && Number.isFinite(Number(luxRaw)) ? Number(luxRaw) : null;
+  const mstRaw = mstSelect ? mstSelect.value.trim() : '';
+  const mstTone = mstRaw !== '' && Number.isInteger(Number(mstRaw)) ? Number(mstRaw) : null;
 
   state.subject = {
     subjectCode: code,
@@ -464,17 +474,22 @@ export function syncSubjectState() {
     finger,
     notes,
     consentVerified,
+    operatorId,
+    hoodId,
+    ambientLightLux: luxVal,
+    mstTone,
   };
 
   const idOk = /^[A-Za-z0-9_-]{1,32}$/.test(code);
+  const optIdOk = (!operatorId || /^[A-Za-z0-9_-]{1,32}$/.test(operatorId)) && (!hoodId || /^[A-Za-z0-9_-]{1,32}$/.test(hoodId));
   const needConsent = !state.demoMode && (!state.deviceInfo || state.deviceInfo.mode === 'ble');
-  const allOk = idOk && (!needConsent || consentVerified);
+  const allOk = idOk && optIdOk && (!needConsent || consentVerified);
 
   if (chip && chipIcon && chipText) {
-    if (!idOk) {
+    if (!idOk || !optIdOk) {
       chip.className = 'status-chip status-chip--warn';
       chipIcon.textContent = 'badge';
-      chipText.textContent = code ? 'Use letters, numbers, - or _' : 'Enter Subject ID';
+      chipText.textContent = (code || !optIdOk) ? 'Use letters, numbers, - or _' : 'Enter Subject ID';
     } else if (!allOk) {
       chip.className = 'status-chip status-chip--warn';
       chipIcon.textContent = 'verified_user';
@@ -577,6 +592,10 @@ export function bindMeasureEvents() {
     'subject-finger-select',
     'subject-note-input',
     'subject-consent-checkbox',
+    'subject-operator-input',
+    'subject-hood-input',
+    'subject-lux-input',
+    'subject-mst-select',
   ].forEach((id) => {
     const el = document.getElementById(id);
     if (el) {

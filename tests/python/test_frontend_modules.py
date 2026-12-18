@@ -863,7 +863,27 @@ def test_x07_settings_summary_normal_vs_service_and_session_lock(tmp_path: Path)
                 cdp.call("Page.enable")
                 cdp.call("Runtime.enable")
                 cdp.call("Page.navigate", {"url": f"{base_url}/"})
-                time.sleep(0.6)
+                ready = False
+                for _ in range(40):
+                    state_chk = cdp.call(
+                        "Runtime.evaluate",
+                        {
+                            "expression": """(() => {
+                              const modeChip = document.getElementById('header-mode-chip');
+                              const sum = document.getElementById('device-settings-summary');
+                              return Boolean(
+                                modeChip && !modeChip.hidden &&
+                                sum && sum.textContent && sum.textContent.includes('Hold')
+                              );
+                            })()""",
+                            "returnByValue": True,
+                        },
+                    ).get("result", {}).get("value")
+                    if state_chk:
+                        ready = True
+                        break
+                    time.sleep(0.1)
+                assert ready, "initGateway() did not finish syncing settings visibility in time"
                 out = cdp.call(
                     "Runtime.evaluate",
                     {
@@ -908,6 +928,25 @@ def test_x07_settings_summary_normal_vs_service_and_session_lock(tmp_path: Path)
             server.should_exit = True
             th.join(timeout=2)
             app.state.qcrt.storage.close()
+
+
+def test_pilot_site_details_and_records_session_summary() -> None:
+    """Pilot checklist optional site metadata and H-06 session summary card are wired in the UI."""
+    index_html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    api_js = (ROOT / "frontend" / "js" / "api.js").read_text(encoding="utf-8")
+    records_js = (ROOT / "frontend" / "js" / "views" / "records.js").read_text(encoding="utf-8")
+    for el_id in (
+        'id="subject-operator-input"',
+        'id="subject-hood-input"',
+        'id="subject-lux-input"',
+        'id="subject-mst-select"',
+        'id="records-session-summary"',
+        'id="records-summary-counts"',
+    ):
+        assert el_id in index_html, f"Missing UI element: {el_id}"
+    assert "operator_id" in api_js and "hood_id" in api_js and "ambient_light_lux" in api_js and "mst_tone" in api_js
+    assert "/summary" in records_js and "renderSessionSummary" in records_js
+
 
 
 

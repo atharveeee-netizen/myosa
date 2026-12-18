@@ -169,11 +169,19 @@ async function initGateway() {
       const fingerEl = document.getElementById('subject-finger-select');
       const noteEl = document.getElementById('subject-note-input');
       const consentEl = document.getElementById('subject-consent-checkbox');
+      const opEl = document.getElementById('subject-operator-input');
+      const hoodEl = document.getElementById('subject-hood-input');
+      const luxEl = document.getElementById('subject-lux-input');
+      const mstEl = document.getElementById('subject-mst-select');
       if (idEl && last.subject_code) idEl.value = last.subject_code;
       if (handEl && last.hand) handEl.value = last.hand;
       if (fingerEl && last.finger) fingerEl.value = last.finger;
       if (noteEl && last.notes) noteEl.value = last.notes;
       if (consentEl) consentEl.checked = Boolean(last.consent_verified);
+      if (opEl && last.operator_id) opEl.value = last.operator_id;
+      if (hoodEl && last.hood_id) hoodEl.value = last.hood_id;
+      if (luxEl && last.ambient_light_lux != null) luxEl.value = String(last.ambient_light_lux);
+      if (mstEl && last.mst_tone != null) mstEl.value = String(last.mst_tone);
     }
     const cfgHist = state.serviceMode ? await apiRequest('/api/v1/device/config/history').catch(() => []) : [];
     renderSettingsPanel(cfgAck, cfgHist);

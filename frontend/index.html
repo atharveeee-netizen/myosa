@@ -172,6 +172,39 @@
           <input id="subject-consent-checkbox" type="checkbox">
           <span>Participant consent confirmed (required before Bluetooth sensor recording and export).</span>
         </label>
+        <details class="disclosure">
+          <summary>Site details (optional)</summary>
+          <div class="disclosure-body subject-grid">
+            <div class="field">
+              <label for="subject-operator-input" class="field-label">Operator ID</label>
+              <input id="subject-operator-input" type="text" maxlength="32" pattern="^[A-Za-z0-9_-]{1,32}$" placeholder="e.g. OP-01" autocomplete="off" class="field-input id-code">
+            </div>
+            <div class="field">
+              <label for="subject-hood-input" class="field-label">Sensor hood ID</label>
+              <input id="subject-hood-input" type="text" maxlength="32" pattern="^[A-Za-z0-9_-]{1,32}$" placeholder="e.g. HOOD-01" autocomplete="off" class="field-input id-code">
+            </div>
+            <div class="field">
+              <label for="subject-lux-input" class="field-label">Room light (lux)</label>
+              <input id="subject-lux-input" type="number" min="0" max="200000" step="1" placeholder="e.g. 250" class="field-input tabular-nums">
+            </div>
+            <div class="field">
+              <label for="subject-mst-select" class="field-label">Skin tone (MST 1–10)</label>
+              <select id="subject-mst-select" class="field-select">
+                <option value="">Not specified</option>
+                <option value="1">MST 1</option>
+                <option value="2">MST 2</option>
+                <option value="3">MST 3</option>
+                <option value="4">MST 4</option>
+                <option value="5">MST 5</option>
+                <option value="6">MST 6</option>
+                <option value="7">MST 7</option>
+                <option value="8">MST 8</option>
+                <option value="9">MST 9</option>
+                <option value="10">MST 10</option>
+              </select>
+            </div>
+          </div>
+        </details>
       </div>
     </section>
 
@@ -347,6 +380,17 @@
             </div>
           </details>
         </div>
+      </div>
+    </section>
+
+    <section id="records-session-summary" hidden class="card card--compact" aria-label="Session summary">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="field-label">Session summary</span>
+          <span id="records-summary-counts" class="text-sm font-semibold tabular-nums">--</span>
+          <span id="records-summary-median" class="text-sm text-slate-600 tabular-nums"></span>
+        </div>
+        <span id="records-summary-top-reason" class="text-sm text-slate-600"></span>
       </div>
     </section>
 

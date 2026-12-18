@@ -73,7 +73,18 @@ export async function ensureSession(state, subjectMeta = null) {
   if (srcType === 'ble' && !meta.consentVerified) {
     throw new Error(ERRORS.consentRequired);
   }
-  const sig = `${meta.subjectCode}|${srcType}|${meta.hand || ''}|${meta.finger || ''}|${Boolean(meta.consentVerified)}|${meta.notes || ''}`;
+  const sig = [
+    meta.subjectCode,
+    srcType,
+    meta.hand || '',
+    meta.finger || '',
+    Boolean(meta.consentVerified),
+    meta.notes || '',
+    meta.operatorId || '',
+    meta.hoodId || '',
+    meta.ambientLightLux ?? '',
+    meta.mstTone ?? '',
+  ].join('|');
   if (state.sessionId !== null && state.sessionSignature === sig) {
     return state.sessionId;
   }
@@ -86,6 +97,10 @@ export async function ensureSession(state, subjectMeta = null) {
       hand: meta.hand || null,
       finger: meta.finger || null,
       notes: meta.notes || null,
+      operator_id: meta.operatorId || null,
+      hood_id: meta.hoodId || null,
+      ambient_light_lux: meta.ambientLightLux != null ? meta.ambientLightLux : null,
+      mst_tone: meta.mstTone != null ? meta.mstTone : null,
     }),
   });
   state.sessionId = sess.session_id;

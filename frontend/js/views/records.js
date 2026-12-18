@@ -183,6 +183,30 @@ export function renderHistoryRows() {
   });
 }
 
+export function renderSessionSummary(summary) {
+  const card = document.getElementById('records-session-summary');
+  const countsEl = document.getElementById('records-summary-counts');
+  const medianEl = document.getElementById('records-summary-median');
+  const topEl = document.getElementById('records-summary-top-reason');
+  if (!card || !countsEl || !medianEl || !topEl) return;
+
+  if (!summary || !summary.total_trials) {
+    card.hidden = true;
+    return;
+  }
+  countsEl.textContent = `${summary.accepted_count} accepted · ${summary.rejected_count} rejected`;
+  medianEl.textContent =
+    summary.median_refill_s != null
+      ? `Median refill ${summary.median_refill_s.toFixed(2)} s (${summary.min_refill_s.toFixed(2)}–${summary.max_refill_s.toFixed(2)} s)`
+      : 'Median refill --';
+  const topReason =
+    Array.isArray(summary.top_rejection_reasons) && summary.top_rejection_reasons.length > 0
+      ? `Most frequent issue: ${summary.top_rejection_reasons[0].reason} (${summary.top_rejection_reasons[0].count})`
+      : '';
+  topEl.textContent = topReason;
+  card.hidden = false;
+}
+
 export async function loadHistory() {
   try {
     const trials = await apiRequest('/api/v1/trials');
@@ -190,6 +214,13 @@ export async function loadHistory() {
     const allBtn = document.querySelector('.filter-btn[data-filter="all"]');
     if (allBtn) allBtn.textContent = `All (${trials.length})`;
     renderHistoryRows();
+    const sid = state.sessionId || (trials.length > 0 ? trials[0].session_id : null);
+    if (sid != null) {
+      const summary = await apiRequest(`/api/v1/sessions/${sid}/summary`).catch(() => null);
+      renderSessionSummary(summary);
+    } else {
+      renderSessionSummary(null);
+    }
   } catch (e) {
     showBanner(e.message);
   }
