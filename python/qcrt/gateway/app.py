@@ -252,6 +252,19 @@ def create_app(
         old_hash = state.bridge.config_hash(state.cfg)
         new_hash = state.bridge.config_hash(candidate)
         target_sid = req.session_id if req.session_id is not None else state.active_session_id
+        if new_hash != old_hash and not state.service_mode:
+            # Any change to the measurement configuration (including gate thresholds, CI method and
+            # spike rejection) alters what a result means, so it is service-only, not just the
+            # three fields shown in the UI.
+            raise HTTPException(
+                status_code=403,
+                detail="Changing measurement settings requires service mode (--service).",
+            )
+        if new_hash != old_hash and state.active_trial_id is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="A measurement is in progress. Wait for it to finish before changing settings.",
+            )
         if new_hash != old_hash and state.is_config_locked(target_sid):
             raise HTTPException(
                 status_code=409,

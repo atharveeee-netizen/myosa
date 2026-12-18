@@ -746,7 +746,10 @@ def test_x07_settings_service_lock_session_lock_and_hash_history(tmp_path: Path)
     assert upd2.status_code == 200
     assert upd2.json()["config_hash"] != h1
     hist2 = svc_client.get("/api/v1/device/config/history").json()
-    assert len(hist2) == 2 and hist2[0]["old_config_hash"] == h1
+    # History is chronological (oldest first); the UI reverses it for display.
+    assert len(hist2) == 2
+    assert hist2[0]["new_config_hash"] == h1
+    assert hist2[1]["old_config_hash"] == h1
 
 
 
