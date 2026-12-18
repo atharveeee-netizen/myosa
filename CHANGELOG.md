@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **Browser smoke tests fix:** Removed a stray `urlopen("http://127.0.0.1:0")` call that made every `demo_server` fixture error, declared the missing `hw_server` fixture parameter in `test_demo_banner_only_in_demo_mode`, and skip the module cleanly when Chromium cannot launch.
+- **WebSocket dependency:** Depend on `uvicorn[standard]` so `/api/v1/ws` works after a plain `pip install -e ./python` (bare `uvicorn` has no WebSocket library and the handshake returned 404).
 - **CI fix:** Removed a duplicate `[env:esp32_myosa_serial]` section from `firmware/platformio.ini` (PlatformIO could not parse the file) and corrected the X-07 test, which asserted newest-first config history while the API is chronological. Added `tests/python/test_firmware_config.py`.
 - **Settings guard:** Any change to the measurement configuration now requires `--service`, and changes are refused while a measurement is running.
 - **X-09:** Hardware-mode end-to-end test on a mock BLE transport (consent gate, live events, dump recovery, Records, CSV export). Added reusable `MockGattTransport` class to `device.py`.

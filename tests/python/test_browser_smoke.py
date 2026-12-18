@@ -44,33 +44,39 @@ def _start_server(app, port: int):
     raise RuntimeError(f"server did not start on port {port}")
 
 
+def _free_port() -> int:
+    """Return an unused localhost TCP port."""
+    import socket
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _require_chromium():
+    """Skip the whole module cleanly when no Chromium binary is installed."""
+    try:
+        with sync_playwright() as p:
+            p.chromium.launch(headless=True).close()
+    except Exception as exc:  # noqa: BLE001 - any launch failure means "no browser"
+        pytest.skip(f"Chromium not available (run `playwright install chromium`): {exc}")
+
+
 @pytest.fixture(scope="module")
 def demo_server():
     """Start a demo-mode gateway on a random port."""
     app = create_app(":memory:", demo_mode=True, service_mode=False)
-    with urllib.request.urlopen("http://127.0.0.1:0", timeout=0.1):
-        pass  # just trigger to get a port — we'll bind explicitly
-    import socket
-
-    sock = socket.socket()
-    sock.bind(("127.0.0.1", 0))
-    port = sock.getsockname()[1]
-    sock.close()
+    port = _free_port()
     _start_server(app, port)
     yield f"http://127.0.0.1:{port}"
-    # teardown: nothing to clean for in-memory server
 
 
 @pytest.fixture(scope="module")
 def hw_server():
     """Start a hardware-mode gateway on a random port."""
     app = create_app(":memory:", demo_mode=False, service_mode=False)
-    import socket
-
-    sock = socket.socket()
-    sock.bind(("127.0.0.1", 0))
-    port = sock.getsockname()[1]
-    sock.close()
+    port = _free_port()
     _start_server(app, port)
     yield f"http://127.0.0.1:{port}"
 
@@ -91,7 +97,7 @@ def test_demo_no_console_errors(demo_server: str):
     assert not errors, f"Console errors: {errors}"
 
 
-def test_demo_banner_only_in_demo_mode(demo_server: str):
+def test_demo_banner_only_in_demo_mode(demo_server: str, hw_server: str):
     """Demo banner is visible in demo mode and absent in hardware mode."""
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
