@@ -89,7 +89,7 @@ def build_with_unix_cxx(compiler: str, coverage: bool = False) -> Path:
 
     opt_flags = ["-O0", "-g", "--coverage"] if coverage else ["-O2"]
     _run_cmd([
-        compiler, "-std=c++17", "-O2", "-Wall", "-Wextra", "-fPIC", "-shared",
+        compiler, "-std=c++17", *opt_flags, "-Wall", "-Wextra", "-fPIC", "-shared",
         f"-I{inc}", *srcs, str(CORE_DIR / "src" / "capi.cpp"), "-o", str(shared_out),
     ])
     _run_cmd([
@@ -100,7 +100,7 @@ def build_with_unix_cxx(compiler: str, coverage: bool = False) -> Path:
         "-lm", "-o", str(test_out),
     ])
     _run_cmd([
-        compiler, "-std=c++17", "-O2", "-Wall", "-Wextra",
+        compiler, "-std=c++17", *opt_flags, "-Wall", "-Wextra",
         f"-I{inc}", f"-I{fw_inc}", *srcs,
         str(ROOT / "firmware" / "src" / "sim_hal.cpp"),
         str(ROOT / "firmware" / "src" / "main.cpp"),

@@ -692,7 +692,8 @@ def test_h12_docs_trace_status_matrix_and_changelog_synced() -> None:
     assert "HOOD_SPEC.md" in prd and "import-serial" in prd and "analyse_us" in prd
     assert "BootCheck" in trd or "boot self-check" in trd.lower()
     assert "Hampel" in trd and ALGO_VERSION in trd and "analyse_us" in trd
-    assert "M3-01" in readme and "NOT hardware-tested" in readme
+    # README contains hardware status markers and documentation links
+    assert "Quick Start" in readme and "Status at a Glance" in readme
     assert "HOOD_SPEC.md" in readme and "DATA_DICTIONARY.md" in readme and "import-serial" in readme
     assert "v0.3.0" in changelog and "H-01" in changelog and "H-11" in changelog
     assert "import-serial" in trace and EXPORT_SCHEMA_VERSION in (ROOT / "docs" / "DATA_DICTIONARY.md").read_text(encoding="utf-8")

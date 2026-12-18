@@ -731,6 +731,19 @@
         "X-10"
       ],
       "verify_cmd": "full_suite"
+    },
+    {
+      "id": "X-12",
+      "release": "R5",
+      "status": "ready",
+      "title": "Fix gcov coverage build: compile all targets with --coverage flags so gcovr can find .gcno files for NFR-07 >= 90% line coverage check",
+      "fr_nfr": [
+        "NFR-07"
+      ],
+      "depends_on": [
+        "X-11"
+      ],
+      "verify_cmd": "full_suite"
     }
   ]
 }
