@@ -44,6 +44,14 @@ VIEWPORTS: List[Tuple[int, int]] = [
 ]
 
 
+# Linux containers and CI runners restrict Chrome's sandbox (for example Ubuntu 24.04 blocks
+# unprivileged user namespaces), so headless Chrome exits unless the sandbox is disabled. This is
+# only used to drive a throwaway browser against a local test server.
+LINUX_BROWSER_FLAGS: list[str] = (
+    ["--no-sandbox", "--disable-dev-shm-usage"] if sys.platform.startswith("linux") else []
+)
+
+
 def _find_browser() -> str:
     candidates = [
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
@@ -252,6 +260,7 @@ def generate_screenshots(out_dir: Optional[Path] = None) -> List[Path]:
                 f"--remote-debugging-port={cdp_port}",
                 f"--user-data-dir={user_data_dir}",
                 "--no-first-run",
+                *LINUX_BROWSER_FLAGS,
                 "--no-default-browser-check",
                 "about:blank",
             ],

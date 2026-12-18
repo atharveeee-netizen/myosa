@@ -8,6 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "python"))
 
+import pytest
 from fastapi.testclient import TestClient
 from qcrt.gateway.app import create_app
 
@@ -375,11 +376,11 @@ def test_x02_live_status_chips_all_states(tmp_path: Path) -> None:
 
     # Live DOM verification via headless Chromium/Edge when present
     sys.path.insert(0, str(ROOT / "scripts"))
-    from ui_screenshots import MinimalCdpClient, _find_browser, _free_port  # type: ignore
+    from ui_screenshots import LINUX_BROWSER_FLAGS, MinimalCdpClient, _find_browser, _free_port  # type: ignore
     try:
         browser_exe = _find_browser()
     except RuntimeError:
-        return
+        pytest.skip("no Chromium, Chrome or Edge available for browser checks")
 
     import uvicorn
     app = create_app(tmp_path / "x02_demo.sqlite3", demo_mode=True)
@@ -405,6 +406,7 @@ def test_x02_live_status_chips_all_states(tmp_path: Path) -> None:
             f"--remote-debugging-port={cdp_port}",
             f"--user-data-dir={tmp_path / 'prof'}",
             "--no-first-run",
+            *LINUX_BROWSER_FLAGS,
             "--no-default-browser-check",
             "about:blank",
         ],
@@ -524,11 +526,11 @@ def test_x03_compact_viewport_6step_guide_and_subject_collapse(tmp_path: Path) -
     assert 'id="subject-edit-btn"' in index_html
 
     sys.path.insert(0, str(ROOT / "scripts"))
-    from ui_screenshots import MinimalCdpClient, _find_browser, _free_port  # type: ignore
+    from ui_screenshots import LINUX_BROWSER_FLAGS, MinimalCdpClient, _find_browser, _free_port  # type: ignore
     try:
         browser_exe = _find_browser()
     except RuntimeError:
-        return
+        pytest.skip("no Chromium, Chrome or Edge available for browser checks")
 
     import uvicorn
     app = create_app(tmp_path / "x03_demo.sqlite3", demo_mode=True)
@@ -554,6 +556,7 @@ def test_x03_compact_viewport_6step_guide_and_subject_collapse(tmp_path: Path) -
             f"--remote-debugging-port={cdp_port}",
             f"--user-data-dir={tmp_path / 'prof'}",
             "--no-first-run",
+            *LINUX_BROWSER_FLAGS,
             "--no-default-browser-check",
             "about:blank",
         ],
@@ -658,12 +661,12 @@ def test_x05_needs_review_warning_displays_both_sources(tmp_path: Path) -> None:
     assert "needs review" in records_js
 
     sys.path.insert(0, str(ROOT / "scripts"))
-    from ui_screenshots import MinimalCdpClient, _find_browser, _free_port  # type: ignore
+    from ui_screenshots import LINUX_BROWSER_FLAGS, MinimalCdpClient, _find_browser, _free_port  # type: ignore
 
     try:
         browser_exe = _find_browser()
     except RuntimeError:
-        return
+        pytest.skip("no Chromium, Chrome or Edge available for browser checks")
 
     import uvicorn
     app = create_app(tmp_path / "x05_ui.sqlite3", demo_mode=True)
@@ -689,6 +692,7 @@ def test_x05_needs_review_warning_displays_both_sources(tmp_path: Path) -> None:
             f"--remote-debugging-port={cdp_port}",
             f"--user-data-dir={tmp_path / 'prof'}",
             "--no-first-run",
+            *LINUX_BROWSER_FLAGS,
             "--no-default-browser-check",
             "about:blank",
         ],
@@ -788,12 +792,12 @@ def test_x07_settings_summary_normal_vs_service_and_session_lock(tmp_path: Path)
     assert 'id="new-session-btn"' in index_html
 
     sys.path.insert(0, str(ROOT / "scripts"))
-    from ui_screenshots import MinimalCdpClient, _find_browser, _free_port  # type: ignore
+    from ui_screenshots import LINUX_BROWSER_FLAGS, MinimalCdpClient, _find_browser, _free_port  # type: ignore
 
     try:
         browser_exe = _find_browser()
     except RuntimeError:
-        return
+        pytest.skip("no Chromium, Chrome or Edge available for browser checks")
 
     import uvicorn
 
@@ -821,6 +825,7 @@ def test_x07_settings_summary_normal_vs_service_and_session_lock(tmp_path: Path)
                 f"--remote-debugging-port={cdp_port}",
                 f"--user-data-dir={tmp_path / f'prof_{mode_idx}'}",
                 "--no-first-run",
+            *LINUX_BROWSER_FLAGS,
                 "--no-default-browser-check",
                 "about:blank",
             ],
