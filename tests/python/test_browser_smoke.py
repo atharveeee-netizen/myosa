@@ -18,7 +18,6 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "python"))
 
-from fastapi.testclient import TestClient
 from qcrt.gateway.app import create_app
 
 try:
@@ -49,7 +48,7 @@ def _start_server(app, port: int):
 def demo_server():
     """Start a demo-mode gateway on a random port."""
     app = create_app(":memory:", demo_mode=True, service_mode=False)
-    with urllib.request.urlopen("http://127.0.0.1:0", timeout=0.1) as r:
+    with urllib.request.urlopen("http://127.0.0.1:0", timeout=0.1):
         pass  # just trigger to get a port — we'll bind explicitly
     import socket
 
@@ -88,7 +87,7 @@ def test_demo_no_console_errors(demo_server: str):
         page.on("console", lambda msg: logs.append(msg.text))
         page.goto(demo_server, wait_until="networkidle", timeout=15000)
         browser.close()
-    errors = [l for l in logs if "error" in l.lower() or "fail" in l.lower()]
+    errors = [log for log in logs if "error" in log.lower() or "fail" in log.lower()]
     assert not errors, f"Console errors: {errors}"
 
 
