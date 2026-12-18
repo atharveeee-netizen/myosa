@@ -174,10 +174,13 @@ def test_a11y_no_serious_violations(demo_server: str):
         browser = p.chromium.launch(headless=True)
         page = browser.new_page()
         page.goto(demo_server, wait_until="networkidle", timeout=15000)
-        # Inject axe-core
-        page.add_script_tag(
-            url="https://cdn.jsdelivr.net/npm/axe-core@4/latest/axe.min.js"
-        )
+        # Inject a pinned axe-core. It is fetched from a CDN, so skip (visibly) when offline instead of
+        # failing; an unpinned "latest" would also make results change between runs.
+        try:
+            page.add_script_tag(url="https://cdn.jsdelivr.net/npm/axe-core@4.10.2/axe.min.js")
+        except Exception as exc:  # noqa: BLE001 - any load failure means axe is unavailable
+            browser.close()
+            pytest.skip(f"axe-core could not be loaded (offline?): {str(exc)[:80]}")
         result = page.evaluate("() => axe.run()")
         browser.close()
     violations = [
