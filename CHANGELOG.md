@@ -3,7 +3,9 @@
 ## Unreleased
 - **CI fix:** Removed a duplicate `[env:esp32_myosa_serial]` section from `firmware/platformio.ini` (PlatformIO could not parse the file) and corrected the X-07 test, which asserted newest-first config history while the API is chronological. Added `tests/python/test_firmware_config.py`.
 - **Settings guard:** Any change to the measurement configuration now requires `--service`, and changes are refused while a measurement is running.
-- **X-09:** Hardware-mode end-to-end test on a mock BLE transport (consent gate, live events, dump recovery, Records, CSV export).
+- **X-09:** Hardware-mode end-to-end test on a mock BLE transport (consent gate, live events, dump recovery, Records, CSV export). Added reusable `MockGattTransport` class to `device.py`.
+- **X-10:** Playwright browser smoke tests (console errors, demo-banner scoping, disclaimer visibility, above-fold layout, keyboard navigation, axe-core accessibility) and `make ui-test` target.
+- **X-11:** Renamed CI e2e step to "Run end-to-end simulator demo (headless)". Isolated competition materials in `docs/competition/` with README. Added `docs/KNOWN_LIMITATIONS.md`. Updated README status matrix and documentation links.
 
 ## v0.3.0 (Hardware & Pilot Readiness `H-01`..`H-12`)
 - **H-01 Algorithm Freeze:** Froze `ALGO_VERSION = "1.0.0"` across C++ `core/`, `config_hash`, REST/WS payloads, SQLite persistence, CSV/Parquet exports, and `docs/ALGORITHM_FREEZE.md`.

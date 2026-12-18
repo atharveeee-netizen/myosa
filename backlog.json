@@ -721,7 +721,7 @@
     {
       "id": "X-11",
       "release": "R5",
-      "status": "ready",
+      "status": "done",
       "title": "Rename CI demo step, isolate competition content in docs/competition/, update README status matrix, TRACE.md, CHANGELOG, and KNOWN_LIMITATIONS.md",
       "fr_nfr": [
         "FR-40",

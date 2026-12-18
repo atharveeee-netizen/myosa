@@ -46,7 +46,7 @@ jobs:
         run: |
           pytest tests/python -v --cov=qcrt --cov-report=term-missing
 
-      - name: Run end-to-end simulator demo
+      - name: Run end-to-end simulator demo (headless)
         run: |
           python scripts/run_e2e_demo.py
 
