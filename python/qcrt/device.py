@@ -668,6 +668,66 @@ def infer_windows_from_frames(frames: List[Dict[str, Any]], cfg: QcrtConfig) -> 
     }
 
 
+class MockGattTransport(BleGattTransport):
+    """Mock GATT transport that simulates BLE operations using SimulatedDevice internally.
+
+    Enables hardware-first E2E tests without any BLE hardware or bleak dependency.
+    Produces realistic frame sequences, state transitions, and results identical to
+    the BleakGattTransport interface contract.
+    """
+
+    def __init__(self, seed: int = 42) -> None:
+        self._sim = SimulatedDevice(seed=seed)
+        self._address: Optional[str] = None
+
+    def execute_trial(
+        self,
+        address: str,
+        trial_id: int,
+        cfg: QcrtConfig,
+    ) -> Dict[str, Any]:
+        """Simulate a full GATT trial: frames, state transitions, and result."""
+        self._address = address
+        sim_result = self._sim.run_trial(trial_id, cfg)
+        frames = sim_result.get("frames", [])
+        windows = sim_result.get("windows", {})
+        # Build a result dict matching BleakGattTransport output shape
+        return {
+            "trial_id": trial_id,
+            "frames": frames,
+            "windows": windows,
+            "t90_optical_s": sim_result.get("t90_optical_s"),
+            "tau_s": sim_result.get("tau_s"),
+            "ci_lower_s": sim_result.get("ci_lower_s"),
+            "ci_upper_s": sim_result.get("ci_upper_s"),
+            "ci_method": sim_result.get("ci_method"),
+            "passed": sim_result.get("passed", False),
+            "failed_gates": sim_result.get("failed_gates", []),
+            "gate_mask": sim_result.get("gate_mask", 0),
+            "quality": sim_result.get("quality", "unknown"),
+            "primary_channel": sim_result.get("primary_channel"),
+            "frames_count": len(frames),
+            "crc_verified": True,
+            "dropped_frames_recovered": 0,
+            "firmware_version": FIRMWARE_VERSION,
+            "protocol_version": PROTOCOL_VERSION,
+            "state_transitions": list(_FSM_STATE_NAMES.values()),
+        }
+
+    def read_device_info(self, address: str) -> Optional[Dict[str, Any]]:
+        """Return mock device info matching real BLE device info shape."""
+        self._address = address
+        return {
+            "ble_address": address,
+            "devinfo": f"WANTWO-qCRT|{FIRMWARE_VERSION}|{PROTOCOL_VERSION}|{ALGO_VERSION}",
+            "connected": True,
+            "mode": "ble",
+            "firmware_version": FIRMWARE_VERSION,
+            "protocol_version": PROTOCOL_VERSION,
+            "algo_version": ALGO_VERSION,
+        }
+
+
 class BleDevice(DeviceInterface):
     """Hardware BLE adapter supporting optional `bleak` transport or mock GATT test transports (unverified on hardware until M3)."""
 
