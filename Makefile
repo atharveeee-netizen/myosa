@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: build-core cpp-test lint test cov bench e2e loop docs-sync trace verify ui-test
+.PHONY: build-core cpp-test lint test cov bench e2e loop docs-sync trace verify ui-test m3-bringup
 
 build-core:
 	$(PYTHON) scripts/build_core.py
@@ -39,3 +39,6 @@ verify: docs-sync lint cpp-test test bench e2e
 
 ui-test:
 	$(PYTHON) -m pytest tests/python/test_browser_smoke.py -v --tb=short
+
+m3-bringup:
+	$(PYTHON) scripts/m3_bringup.py --run-bench --strict

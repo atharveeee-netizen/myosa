@@ -646,7 +646,21 @@ def infer_windows_from_frames(frames: List[Dict[str, Any]], cfg: QcrtConfig) -> 
     hold_thresh_hpa = cfg.force_to_hpa(cfg.force_min_n) * 0.95
 
     press_start = next((i for i, f in enumerate(frames) if (float(f["pressure_hpa"]) - p_amb) >= press_thresh_hpa), base_n)
-    hold_start = next((i for i in range(press_start, n) if (float(frames[i]["pressure_hpa"]) - p_amb) >= hold_thresh_hpa), press_start)
+    hold_idx = next((i for i in range(press_start, n) if (float(frames[i]["pressure_hpa"]) - p_amb) >= hold_thresh_hpa), None)
+    if hold_idx is None:
+        # Match TrialFsm::step() press timeout where post-press windows collapse to frame_count
+        return {
+            "baseline_start": 0,
+            "baseline_end": press_start,
+            "press_start": press_start,
+            "hold_start": n,
+            "hold_end": n,
+            "release_onset": n,
+            "record_start": n,
+            "record_end": n,
+            "ambient_pressure_hpa": p_amb,
+        }
+    hold_start = hold_idx
     hold_end = hold_start
     while hold_end + 1 < n and (float(frames[hold_end]["pressure_hpa"]) - p_amb) >= press_thresh_hpa:
         hold_end += 1

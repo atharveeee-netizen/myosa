@@ -165,7 +165,20 @@ export function handleLiveFrame(frame) {
 }
 
 export function renderWaveformFromFrames(trial, frames) {
-  if (!frames || frames.length === 0) return;
+  const clearCurves = () => {
+    for (const ch of ['r', 'g', 'b', 'c']) {
+      const pathEl = document.getElementById(`curve-${ch}`);
+      if (pathEl) pathEl.setAttribute('d', '');
+    }
+    const lineEl = document.getElementById('t90-marker-line');
+    const txtEl = document.getElementById('t90-marker-text');
+    if (lineEl) lineEl.style.display = 'none';
+    if (txtEl) txtEl.textContent = '';
+  };
+  if (!frames || frames.length === 0) {
+    clearCurves();
+    return;
+  }
   const tOrigin = frames[0].timestamp_us;
   const t0 = trial.t0_s || 0;
   const darkFrames = frames.filter((f) => (f.flags & 0x01) === 0);
@@ -177,7 +190,10 @@ export function renderWaveformFromFrames(trial, frames) {
   }
   const baseFrames = frames.filter((f) => (f.flags & 0x01) !== 0 && (f.timestamp_us - tOrigin) * 1e-6 < 2.0);
   const recFrames = frames.filter((f) => (f.flags & 0x01) !== 0 && (f.timestamp_us - tOrigin) * 1e-6 >= t0);
-  if (baseFrames.length === 0 || recFrames.length < 4) return;
+  if (baseFrames.length === 0 || recFrames.length < 4) {
+    clearCurves();
+    return;
+  }
 
   const pkLower = (trial.primary_channel || 'C').toLowerCase();
   const styles = {

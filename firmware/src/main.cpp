@@ -131,6 +131,71 @@ void run_m3_analyse_benchmark() {
     xSemaphoreGive(g_fsm_mutex);
 }
 
+void run_m3_i2c_diagnostic() {
+    if (!g_fsm_mutex || xSemaphoreTake(g_fsm_mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
+        Serial.println("[I2C_DIAG] busy: g_fsm_mutex unavailable");
+        return;
+    }
+    if (g_fsm.state() != qcrt::FsmState::IDLE) {
+        Serial.println("[I2C_DIAG] busy: trial active");
+        xSemaphoreGive(g_fsm_mutex);
+        return;
+    }
+    qcrt::I2cDiagReport rep{};
+    const bool ran = g_hal.run_i2c_diagnostic(rep);
+    if (!ran) {
+        Serial.println("[I2C_DIAG] error=i2c_lock_failed");
+    } else {
+        Serial.printf(
+            "[I2C_DIAG] clock_hz=%lu apds=%d(id=0x%02X) bmp=%d(id=0x%02X) mpu=%d(0x%02X,who=0x%02X) oled=%d(0x3C) reads=%u nacks=%u read_min_us=%lu read_mean_us=%lu read_max_us=%lu cadence_frames=%u cadence_hz=%.2f cadence_missed=%u\n",
+            static_cast<unsigned long>(rep.clock_hz),
+            rep.apds_ack ? 1 : 0,
+            rep.apds_id,
+            rep.bmp_ack ? 1 : 0,
+            rep.bmp_id,
+            rep.mpu_ack ? 1 : 0,
+            rep.mpu_addr,
+            rep.mpu_who,
+            rep.oled_ack ? 1 : 0,
+            static_cast<unsigned>(rep.reads_attempted),
+            static_cast<unsigned>(rep.nacks),
+            static_cast<unsigned long>(rep.read_min_us),
+            static_cast<unsigned long>(rep.read_mean_us),
+            static_cast<unsigned long>(rep.read_max_us),
+            static_cast<unsigned>(rep.cadence_frames),
+            rep.cadence_hz,
+            static_cast<unsigned>(rep.cadence_missed)
+        );
+    }
+    g_fsm.init(g_cfg, &g_hal);
+    xSemaphoreGive(g_fsm_mutex);
+}
+
+void run_m3_dark_check() {
+    if (!g_fsm_mutex || xSemaphoreTake(g_fsm_mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
+        Serial.println("[BOOT_CHECK] busy: g_fsm_mutex unavailable");
+        return;
+    }
+    if (g_fsm.state() != qcrt::FsmState::IDLE) {
+        Serial.println("[BOOT_CHECK] busy: trial active");
+        xSemaphoreGive(g_fsm_mutex);
+        return;
+    }
+    const qcrt::StartupSelfCheckResult boot_chk = qcrt::run_startup_self_check(g_cfg, g_hal);
+    g_hal.set_boot_status(boot_chk.status);
+    Serial.printf(
+        "[BOOT_CHECK] device_status=%s nvs_loaded=%d nvs_saved=%d dark_c=%u dark_r=%u dark_g=%u dark_b=%u\n",
+        qcrt::device_health_status_name(boot_chk.status),
+        boot_chk.nvs_loaded ? 1 : 0,
+        boot_chk.nvs_saved ? 1 : 0,
+        static_cast<unsigned>(boot_chk.measured_dark_rgbc[3]),
+        static_cast<unsigned>(boot_chk.measured_dark_rgbc[0]),
+        static_cast<unsigned>(boot_chk.measured_dark_rgbc[1]),
+        static_cast<unsigned>(boot_chk.measured_dark_rgbc[2])
+    );
+    xSemaphoreGive(g_fsm_mutex);
+}
+
 void acq_fsm_task(void* arg) {
     (void)arg;
     TickType_t last_wake = xTaskGetTickCount();
@@ -378,11 +443,14 @@ void setup() {
     const qcrt::StartupSelfCheckResult boot_chk = qcrt::run_startup_self_check(g_cfg, g_hal);
     g_hal.set_boot_status(boot_chk.status);
     Serial.printf(
-        "[BOOT_CHECK] device_status=%s nvs_loaded=%d nvs_saved=%d dark_c=%u\n",
+        "[BOOT_CHECK] device_status=%s nvs_loaded=%d nvs_saved=%d dark_c=%u dark_r=%u dark_g=%u dark_b=%u\n",
         qcrt::device_health_status_name(boot_chk.status),
         boot_chk.nvs_loaded ? 1 : 0,
         boot_chk.nvs_saved ? 1 : 0,
-        static_cast<unsigned>(boot_chk.measured_dark_rgbc[3])
+        static_cast<unsigned>(boot_chk.measured_dark_rgbc[3]),
+        static_cast<unsigned>(boot_chk.measured_dark_rgbc[0]),
+        static_cast<unsigned>(boot_chk.measured_dark_rgbc[1]),
+        static_cast<unsigned>(boot_chk.measured_dark_rgbc[2])
     );
     g_fsm.init(g_cfg, &g_hal);
     Serial.println(qcrt::MANDATORY_DISCLAIMER);
@@ -404,6 +472,12 @@ void loop() {
         const int ch = Serial.read();
         if (ch == 'b' || ch == 'B') {
             run_m3_analyse_benchmark();
+        } else if (ch == 'i' || ch == 'I') {
+            run_m3_i2c_diagnostic();
+        } else if (ch == 'd' || ch == 'D') {
+            run_m3_dark_check();
+        } else if (ch == '?' || ch == 'h' || ch == 'H') {
+            Serial.println("[M3_HELP] commands: b=analyse_bench i=i2c_400k_1000reads_cadence d=boot_dark_check");
         }
     }
     vTaskDelay(pdMS_TO_TICKS(100));

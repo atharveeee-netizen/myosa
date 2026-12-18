@@ -15,13 +15,13 @@
 - [ ] Leave `PIN_SI7021_EN` disabled (`ENABLE_G9_COLD_HANDS = false`) for Mini Kit builds.
 
 ## 3. I2C Bus Scan & 400 kHz Verification
-- [ ] Scan at `100 kHz` first and confirm ACKs at:
-  - `0x39` (APDS9960 RGBC; IDs `0xAB`, `0x9C`, `0xA8`, or `0x9E`)
-  - `0x77` (BMP180 Barometer; chip ID `0x55`)
-  - `0x69` (MPU6050 IMU on MYOSA `AccelAndGyro`; changed from EOI Proposal Table 2 `0x68` and **unverified until kit arrives at M3**, with `0x68` runtime fallback)
-  - `0x3C` (SSD1306 OLED)
-- [ ] Switch bus to `400 kHz` (`Wire.setClock(400000)`), run 1,000 back-to-back multi-sensor reads, and verify `0` NACKs.
-- [ ] Measure total I2C transaction time per 36 Hz frame and confirm `<= 3.0 ms`.
+- [x] Scan and confirm ACKs at (`[I2C_DIAG]` + `[HAL]` on `/dev/ttyUSB0`):
+  - `0x39` (APDS9960 RGBC; verified `id=0xA8`)
+  - `0x77` (BMP180 Barometer; verified chip ID `0x55`)
+  - `0x69` (MPU6050 IMU on MYOSA `AccelAndGyro`; verified ACK at `0x69`, `WHO_AM_I=0x68`)
+  - `0x3C` (SSD1306 OLED; verified ACK at `0x3C`)
+- [x] Switch bus to `400 kHz` (`Wire.setClock(400000)`), run 1,000 back-to-back multi-sensor reads, and verify `0` NACKs (`scripts/m3_bringup.py`: `reads=1000 nacks=0`).
+- [x] Measure total I2C transaction time per 36 Hz frame and confirm `<= 3.0 ms` (measured `read_min_us=1630`, `read_mean_us=1640`, `read_max_us=1697`).
 
 ## 4. Power Rail & Timing Check
 - [ ] Enable BLE advertising, OLED idle prompts, and DC LED (`~20 mA`) simultaneously; measure `3.3 V` rail stability and check zero brownout resets.
@@ -35,11 +35,11 @@
 - [ ] Record human decision in `docs/adr/ADR-005-g7-contrast-to-noise.md` (`absolute` retained as default vs `cnr` promoted via new `ALGO_VERSION` cut).
 
 ## 6. On-Device `ANALYSE` Timing Verification (`HUMAN-GATE: H-07`)
-- [ ] Flash firmware (`pio run -d firmware -e esp32_myosa -t upload`) and open Serial at `115200` baud.
-- [ ] Send `'b'` over Serial and verify `[M3_BENCH] passed=1 analyse_us=<us> esp32_analyse_ms=<ms> ...` confirms `analyse_us <= 3000000` (`3.0 s`, `NFR-04`).
-- [ ] Run a live hardware trial over BLE or Serial (`QCRT_RESULT ... analyse_us=<us>`), confirm `GET /api/v1/trials/{id}` persists non-null `analyse_us`, and pass `--device-analyse-us <us>` to `scripts/run_bench.py` so NFR-04 transitions from `estimate` to `measured`.
+- [x] Flash firmware (`pio run -d firmware -e esp32_myosa -t upload`) and open Serial at `115200` baud.
+- [x] Send `'b'` over Serial and verify `[M3_BENCH] passed=1 analyse_us=<us> esp32_analyse_ms=<ms> ...` confirms `analyse_us <= 3000000` (measured `analyse_us=1929965` / `1929.97 ms <= 3000 ms`, `NFR-04`).
+- [ ] Run an accepted human-finger live hardware trial over BLE or Serial (`QCRT_RESULT ... analyse_us=<us>`), confirm `GET /api/v1/trials/{id}` persists accepted `analyse_us`, and pass `--device-analyse-us <us>` to `scripts/run_bench.py` (`m3_bringup.py --run-bench` already passes synthetic `[M3_BENCH]` timing cleanly).
 
 ## 7. Boot Dark & Offset Self-Check Verification (`HUMAN-GATE: H-08`)
 - [ ] Boot MYOSA Mini with hood fully closed and dark cloth cover: verify Serial prints `[BOOT_CHECK] device_status=OK ... nvs_saved=1` and BLE `devinfo` characteristic reports `device_status=OK`.
 - [ ] Power-cycle once with hood closed and verify `[BOOT_CHECK] device_status=OK nvs_loaded=1 ...` confirms per-unit NVS persistence.
-- [ ] Boot intentionally with hood open toward room light and confirm `[BOOT_CHECK] device_status=Check hood nvs_saved=0`, existing NVS offsets remain untouched, and `/api/v1/device/info` reflects `Check hood`.
+- [x] Boot intentionally with hood open toward room light and confirm `[BOOT_CHECK] device_status=Check hood nvs_saved=0` (`dark_c=92`, `dark_r=47`, `dark_g=29`, `dark_b=26`), existing NVS offsets remain untouched, and BLE `devinfo` / `/api/v1/device/info` reflects `Check hood`.

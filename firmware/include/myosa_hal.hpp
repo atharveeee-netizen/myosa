@@ -17,6 +17,26 @@ struct ControlCommand {
     bool has_config_payload = false;
 };
 
+struct I2cDiagReport {
+    uint32_t clock_hz = 400000u;
+    bool apds_ack = false;
+    uint8_t apds_id = 0;
+    bool bmp_ack = false;
+    uint8_t bmp_id = 0;
+    bool mpu_ack = false;
+    uint8_t mpu_addr = 0;
+    uint8_t mpu_who = 0;
+    bool oled_ack = false;
+    uint16_t reads_attempted = 1000u;
+    uint16_t nacks = 0u;
+    uint32_t read_min_us = 0u;
+    uint32_t read_mean_us = 0u;
+    uint32_t read_max_us = 0u;
+    uint16_t cadence_frames = 0u;
+    uint16_t cadence_missed = 0u;
+    float cadence_hz = 0.0f;
+};
+
 class MyosaHal final : public Hal {
 public:
     bool begin(const Config& cfg);
@@ -49,6 +69,7 @@ public:
     uint16_t ble_mtu() const;
     bool lock_i2c(uint32_t timeout_ms = 20);
     void unlock_i2c();
+    bool run_i2c_diagnostic(I2cDiagReport& out_report);
 
 private:
     enum class BmpStage : uint8_t { IDLE = 0, WAIT_TEMP = 1, WAIT_PRESS = 2 };

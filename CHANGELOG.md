@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **Hardware bring-up (`M3-01`..`M3-03`):** Added firmware Serial diagnostics `'i'` (`[I2C_DIAG]` 400 kHz sensor/ID probe, 1,000-read stress test, 2 s `AVALID` cadence check) and `'d'` (`[BOOT_CHECK]` on-demand dark self-check), host automation `scripts/m3_bringup.py` (`make m3-bringup`) + unit tests (`tests/python/test_m3_bringup.py`), and verified on physical MYOSA kit (`0` NACKs / `1.64 ms` mean @ `400 kHz`, `analyse_us = 1929965`, live NimBLE `WANTWO-qCRT` scan/connect/PING/604-frame stream).
+- **Parity fix:** Aligned `infer_windows_from_frames()` with firmware `TrialFsm` PRESS timeout when no hold threshold is crossed (`device_host_agree = true`), and cleared stale SVG recovery curves when a run fails before recording.
 - **Bench:** `scripts/bench_dead_weight.py` checks the force/chamber-pressure relation from a dead-weight run (mass to force, tare, effective piston area, linearity, worst residual and hysteresis in newtons, PASS/FAIL against PROVISIONAL criteria). It reuses the service calibration code and validation.
 - **Tests:** The axe-core accessibility test now pins the library version and skips visibly when the CDN is unreachable instead of failing offline.
 - **Browser smoke tests fix:** Removed a stray `urlopen("http://127.0.0.1:0")` call that made every `demo_server` fixture error, declared the missing `hw_server` fixture parameter in `test_demo_banner_only_in_demo_mode`, and skip the module cleanly when Chromium cannot launch.

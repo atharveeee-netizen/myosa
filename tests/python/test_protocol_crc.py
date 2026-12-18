@@ -769,3 +769,44 @@ def test_x06_firmware_serial_log_gating_and_zero_analyse_us_maps_to_null(tmp_pat
     st.close()
 
 
+def test_press_timeout_infer_windows_matches_firmware_gate_mask() -> None:
+    """When PRESS times out without reaching hold threshold, host windows match firmware FSM parity."""
+    from qcrt.core_bridge import CppCoreBridge
+    from qcrt.device import infer_windows_from_frames
+
+    cfg = QcrtConfig()
+    bridge = CppCoreBridge()
+    n = 160
+    frames = []
+    for i in range(n):
+        led_flag = 0 if i < 4 else 1
+        frames.append(
+            {
+                "seq_no": i,
+                "timestamp_us": i * 28000,
+                "pressure_hpa": 968.8 + (0.05 if (i % 3 == 0) else 0.0),
+                "temp_c": 27.8,
+                "r": 52,
+                "g": 32,
+                "b": 28,
+                "c": 100,
+                "accel_g": [0.0, 0.0, 1.0],
+                "gyro_dps": [0.0, 0.0, 0.0],
+                "flags": led_flag,
+            }
+        )
+
+    inferred = infer_windows_from_frames(frames, cfg)
+    assert inferred["hold_start"] == n
+    assert inferred["hold_end"] == n
+    assert inferred["release_onset"] == n
+    assert inferred["record_start"] == n
+    assert inferred["record_end"] == n
+
+    res_inferred = bridge.evaluate_trial(9, cfg, frames, inferred)
+    # G1 (1) | G2 (2) | G3 (4) | G7 (64) = 71, identical to firmware TrialFsm timeout
+    assert res_inferred["failed_gate_mask"] == 71
+    assert res_inferred["passed"] is False
+
+
+

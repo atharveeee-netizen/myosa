@@ -10,7 +10,7 @@ This document records known limitations, assumptions, and open questions in the 
 
 | Item | Status | Details |
 | --- | --- | --- |
-| ESP32 `ANALYSE` latency (`analyse_us`) | **UNMEASURED ESTIMATE** | Firmware instruments `esp_timer_get_time()` and stores bytes 104–107 in `QCRT_RESULT`, but the value is labeled `"estimate"` in bench reports. Host benchmark uses `host_ms × 25` multiplier. Physical capture requires `M3-02` / `H-07` hardware bring-up. |
+| ESP32 `ANALYSE` latency (`analyse_us`) | **BENCH-VERIFIED (`1.93 s`)** | Physical `esp_timer_get_time()` benchmark (`'b'` / `scripts/m3_bringup.py`) measured `analyse_us = 1929965` (`1.930 s <= 3.0 s` NFR-04 budget), retiring the `host_ms × 25` estimate in `m3_bringup.py --run-bench`. Accepted human-subject trial `analyse_us` over live BLE awaits physical enclosed-hood press capture (`trial 9` press-timeout measured `6523 us`). |
 | BLE frame drop tolerance | **SIMULATION** | Dump-recovery logic handles up to 3 dropped notification frames in simulator tests. Real-world RF interference patterns on the actual device are untested. |
 | Zero-allocation guarantee | **SIMULATION** | C++ core uses stack-only storage and static arrays; no `new`/`malloc` after init. Verified via static analysis and CI native build. ESP32 Flash/NVS writes use ESP-IDF APIs whose allocation behavior is outside our control. |
 
@@ -27,9 +27,9 @@ This document records known limitations, assumptions, and open questions in the 
 
 | Item | Status | Details |
 | --- | --- | --- |
-| ESP32 firmware on-target | **COMPILE-VERIFIED; NOT HARDWARE-TESTED** | Builds cleanly in CI (`pio run -e esp32_myosa`); boot NVS self-check verified against `SimHal`. Awaits physical MYOSA Mini Kit bring-up (`M3-01`..`M3-04`). |
-| NimBLE stack integration | **COMPILE-VERIFIED** | ESP32 NimBLE control callbacks compile but have not been tested on actual hardware. |
-| I2C sensor addresses | **UNVERIFIED ON HARDWARE** | MPU6050 address assumed to be `0x68` (AD0 low); some boards use `0x69`. `M3-01` bring-up checklist includes I2C scan to confirm. |
+| ESP32 firmware on-target | **BENCH-VERIFIED (ON-DESK)** | Flashed on physical `ESP32-WROOM-32E` MYOSA kit (`/dev/ttyUSB0`): `400 kHz` I²C `1,000` reads (`0` NACKs, `1.64 ms` mean / `1.70 ms` max), `43.68 Hz` APDS9960 cadence (`0` missed), `analyse_us = 1.930 s`. Closed-hood NVS dark persistence (`H-08`) and accepted finger-press capture remain pending enclosed-hood assembly. |
+| NimBLE stack integration | **HARDWARE-VERIFIED (BLE)** | Live discovery (`WANTWO-qCRT`, `EC:64:C9:6E:DD:82`), GATT `devinfo`/`PING`/`SET_CONFIG`/`START`, `604`-frame streaming, CRC verification, and result packets tested end-to-end against physical ESP32. |
+| I2C sensor addresses | **HARDWARE-VERIFIED @ 400 kHz** | Confirmed via `[I2C_DIAG]` on physical MYOSA kit: `APDS9960` at `0x39` (`id=0xA8`), `BMP180` at `0x77` (`id=0x55`), `MPU6050` at `0x69` (`WHO_AM_I=0x68`), `SSD1306` at `0x3C`. |
 | OLED reset pin (GPIO4) | **UNVERIFIED ON HARDWARE** | Pin mapping in `pins.hpp` assumes GPIO4 for SSD1306 RESET; physical board layout must confirm. |
 
 ## 4. Software & Testing

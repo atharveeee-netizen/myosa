@@ -45,6 +45,7 @@ constexpr uint8_t MPU_REG_GYRO_CONFIG  = 0x1B;
 constexpr uint8_t MPU_REG_ACCEL_CONFIG = 0x1C;
 constexpr uint8_t MPU_REG_PWR_MGMT_1   = 0x6B;
 constexpr uint8_t MPU_REG_ACCEL_OUT    = 0x3B;
+constexpr uint8_t MPU_REG_WHO_AM_I     = 0x75;
 
 Adafruit_SSD1306 g_oled(128, 64, &Wire, -1);
 bool g_oled_ready = false;
@@ -569,6 +570,116 @@ void MyosaHal::set_boot_status(DeviceHealthStatus status) {
         reinterpret_cast<const uint8_t*>(buf),
         std::strlen(buf)
     );
+}
+
+bool MyosaHal::run_i2c_diagnostic(I2cDiagReport& out) {
+    out = I2cDiagReport{};
+    out.clock_hz = 400000u;
+    set_led(LedMode::OFF, false);
+
+    if (!lock_i2c(100)) return false;
+    Wire.setClock(out.clock_hz);
+    uint8_t id = 0;
+    if (i2c_read8(hw::I2C_ADDR_APDS9960, APDS_REG_ID, id)) {
+        out.apds_ack = is_valid_apds_id(id);
+        out.apds_id = id;
+    }
+    id = 0;
+    if (i2c_read8(hw::I2C_ADDR_BMP180, BMP_REG_CHIP_ID, id)) {
+        out.bmp_ack = (id == BMP_CHIP_ID);
+        out.bmp_id = id;
+    }
+    if (i2c_probe(hw::I2C_ADDR_MPU6050)) {
+        out.mpu_ack = true;
+        out.mpu_addr = hw::I2C_ADDR_MPU6050;
+    } else if (i2c_probe(hw::I2C_ADDR_MPU6050_ALT)) {
+        out.mpu_ack = true;
+        out.mpu_addr = hw::I2C_ADDR_MPU6050_ALT;
+    }
+    if (out.mpu_ack) {
+        uint8_t who = 0;
+        if (i2c_read8(out.mpu_addr, MPU_REG_WHO_AM_I, who)) {
+            out.mpu_who = who;
+        }
+    }
+    out.oled_ack = i2c_probe(hw::I2C_ADDR_SSD1306);
+    unlock_i2c();
+
+    const uint8_t mpu_target = out.mpu_ack ? out.mpu_addr : mpu_addr_;
+    uint64_t sum_us = 0;
+    uint32_t min_us = 0xFFFFFFFFu;
+    uint32_t max_us = 0u;
+    uint16_t nacks = 0u;
+    constexpr uint16_t kReads = 1000u;
+    out.reads_attempted = kReads;
+
+    for (uint16_t i = 0; i < kReads; ++i) {
+        if (!lock_i2c(25)) {
+            ++nacks;
+            continue;
+        }
+        uint8_t st = 0;
+        uint8_t apds_raw[8] = {0};
+        uint8_t bmp_raw[3] = {0};
+        uint8_t imu_raw[14] = {0};
+
+        const uint64_t t0 = clock_us();
+        bool ok = i2c_read8(hw::I2C_ADDR_APDS9960, APDS_REG_STATUS, st);
+        if (ok) ok = i2c_read_bytes(hw::I2C_ADDR_APDS9960, APDS_REG_CDATAL, apds_raw, sizeof(apds_raw));
+        if (ok) ok = i2c_read_bytes(hw::I2C_ADDR_BMP180, BMP_REG_DATA, bmp_raw, sizeof(bmp_raw));
+        if (ok) ok = i2c_read_bytes(mpu_target, MPU_REG_ACCEL_OUT, imu_raw, sizeof(imu_raw));
+        const uint32_t dt = static_cast<uint32_t>(clock_us() - t0);
+        unlock_i2c();
+
+        if (!ok) {
+            ++nacks;
+        } else {
+            sum_us += dt;
+            if (dt < min_us) min_us = dt;
+            if (dt > max_us) max_us = dt;
+        }
+        if ((i & 0x3Fu) == 0x3Fu) {
+            vTaskDelay(1);
+        }
+    }
+
+    const uint16_t good = (kReads > nacks) ? static_cast<uint16_t>(kReads - nacks) : 0u;
+    out.nacks = nacks;
+    out.read_min_us = (good > 0u) ? min_us : 0u;
+    out.read_max_us = (good > 0u) ? max_us : 0u;
+    out.read_mean_us = (good > 0u) ? static_cast<uint32_t>(sum_us / good) : 0u;
+
+    // 2.0 s optical AVALID + multi-sensor cadence check at ~36 Hz (M3-01 / NFR-03)
+    const uint64_t cad_start = clock_us();
+    uint64_t first_sample_us = 0;
+    uint64_t prev_sample_us = 0;
+    uint64_t last_sample_us = 0;
+    uint16_t rgbc[NUM_CHANNELS] = {0};
+    float p = 0.0f, tc = 0.0f;
+    bool p_fresh = false;
+    float acc[3] = {0}, gyr[3] = {0};
+    while ((clock_us() - cad_start) < 2000000ull) {
+        bool valid = false;
+        if (read_optical_rgbc(rgbc, valid) && valid) {
+            const uint64_t sample_ts = clock_us();
+            read_pressure_temp(p, tc, p_fresh);
+            read_imu(acc, gyr);
+            if (out.cadence_frames == 0u) {
+                first_sample_us = sample_ts;
+            } else if ((sample_ts - prev_sample_us) > 41667ull) {
+                ++out.cadence_missed;
+            }
+            prev_sample_us = sample_ts;
+            last_sample_us = sample_ts;
+            ++out.cadence_frames;
+        }
+        vTaskDelay(pdMS_TO_TICKS(5));
+    }
+    if (out.cadence_frames > 1u && last_sample_us > first_sample_us) {
+        out.cadence_hz = static_cast<float>(out.cadence_frames - 1u) /
+                         (static_cast<float>(last_sample_us - first_sample_us) * 1e-6f);
+    }
+    return true;
 }
 
 }  // namespace qcrt
