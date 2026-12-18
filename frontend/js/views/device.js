@@ -241,7 +241,7 @@ export function bindDeviceEvents() {
   if (demoBtn) demoBtn.addEventListener('click', () => connectSelectedDevice('DEMO-VIRTUAL'));
 
   window.addEventListener('qcrt-settings-sync', () => {
-    renderSettingsPanel(state.deviceConfig, null);
+    renderSettingsPanel(null, null);
   });
 
   const newSessBtn = document.getElementById('new-session-btn');
