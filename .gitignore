@@ -18,3 +18,5 @@ lcov.info
 .venv/
 .DS_Store
 Thumbs.db
+firmware/release/
+hardware_logs/

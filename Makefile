@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: build-core cpp-test lint test cov bench e2e loop docs-sync trace verify ui-test m3-bringup
+.PHONY: build-core cpp-test lint test cov bench e2e loop docs-sync trace confirmations release flash bringup-capture verify ui-test m3-bringup
 
 build-core:
 	$(PYTHON) scripts/build_core.py
@@ -28,6 +28,20 @@ e2e:
 
 docs-sync:
 	$(PYTHON) scripts/sync_docs.py --check
+	$(PYTHON) scripts/check_confirmations.py
+
+confirmations:
+	$(PYTHON) scripts/check_confirmations.py --summary
+
+release:
+	pio run -d firmware -e esp32_myosa
+	$(PYTHON) scripts/make_release.py
+
+flash:
+	$(PYTHON) scripts/flash.py
+
+bringup-capture:
+	$(PYTHON) scripts/bringup_capture.py
 
 trace:
 	$(PYTHON) scripts/generate_trace.py

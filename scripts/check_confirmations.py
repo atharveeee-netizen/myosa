@@ -56,7 +56,12 @@ def check(data: Dict[str, Any], pins: Dict[str, int]) -> List[str]:
             if status == "CONFIRMED" and item.get("observed_value") != code:
                 problems.append(f"{iid}: observed {item.get('observed_value')} but pins.hpp has {code}")
         if status in ("CONFIRMED", "CORRECTED"):
-            for field in ("observed_value", "confirmed_by", "date"):
+            has_obs = item.get("observed_value") not in (None, "") or (
+                const is None and item.get("observed_text") not in (None, "")
+            )
+            if not has_obs:
+                problems.append(f"{iid}: {status} needs observed_value" + (" or observed_text" if const is None else ""))
+            for field in ("confirmed_by", "date"):
                 if item.get(field) in (None, ""):
                     problems.append(f"{iid}: {status} needs {field}")
     return problems

@@ -49,3 +49,8 @@ def test_check_catches_drift_and_missing_evidence() -> None:
     assert any("Update pins.hpp" in p for p in cc.check({"items": [{**ok, "status": "CORRECTED"}]}, pins))
     assert any("status must be" in p for p in cc.check({"items": [{**base, "status": "OK"}]}, pins))
     assert any("not found" in p for p in cc.check({"items": [{**base, "code_const": "NOPE"}]}, pins))
+
+    text_item = {"id": "bench", "what": "x", "expected_text": "ok", "status": "CONFIRMED",
+                 "observed_value": None, "observed_text": "nacks=0", "confirmed_by": "A. Tester", "date": "2026-12-20"}
+    assert cc.check({"items": [text_item]}, pins) == []
+    assert any("observed_text" in p for p in cc.check({"items": [{**text_item, "observed_text": None}]}, pins))

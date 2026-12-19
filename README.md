@@ -78,11 +78,12 @@ make verify
 # Individual steps:
 python scripts/sync_docs.py --check          # Docs & .spec/ sync
 python scripts/generate_trace.py --check     # Traceability matrix
+python scripts/check_confirmations.py        # Pins vs hardware/confirmations.yaml
 python -m ruff check python tests scripts    # Lint
 python -m mypy python/qcrt                   # Type checking
 python scripts/build_core.py                 # C++ core + tests
 python scripts/generate_golden.py            # Golden vector parity
-python -m pytest tests/python -q             # 91 unit + integration tests
+python -m pytest tests/python -q             # Unit + integration tests
 python scripts/run_bench.py --trials 500 --seeds 3  # NFR-01/02/04 benchmarks
 python scripts/run_e2e_demo.py               # End-to-end simulator demo
 python scripts/syzygy_loop.py                # Declarative backlog verification
@@ -163,6 +164,7 @@ Every requirement from the PRD and TRD is tracked in [docs/TRACE.md](docs/TRACE.
 - [Windows & Raspberry Pi Deployment Guide](docs/DEPLOYMENT.md)
 - [Clinical UI Design System](docs/UI.md)
 - [Competition & Demonstration Materials](docs/competition/README.md)
+- [Flashing Guide](docs/FLASHING.md) & [Hardware Handoff Checklist](docs/HARDWARE_HANDOFF.md)
 - [Milestone M3 Bring-Up Checklist](docs/M3_BRINGUP_CHECKLIST.md)
 - [Hardware-First Architecture & PRD/TRD](docs/PRD.md)
 - [ADR-005: Gate G7 Contrast-to-Noise Option](docs/adr/ADR-005-g7-contrast-to-noise.md)
