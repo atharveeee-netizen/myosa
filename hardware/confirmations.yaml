@@ -9,50 +9,50 @@ items:
     what: APDS9960 colour sensor I2C address
     code_const: I2C_ADDR_APDS9960
     expected_value: 0x39
-    status: UNVERIFIED
-    observed_value: null
-    confirmed_by: null
-    date: null
+    status: CONFIRMED
+    observed_value: 0x39
+    confirmed_by: "UNIT-01 bringup_capture (apds=1 id=0xA8 at 400 kHz)"
+    date: "2026-12-19"
   - id: i2c_addr_bmp180
     what: BMP180 pressure sensor I2C address
     code_const: I2C_ADDR_BMP180
     expected_value: 0x77
-    status: UNVERIFIED
-    observed_value: null
-    confirmed_by: null
-    date: null
+    status: CONFIRMED
+    observed_value: 0x77
+    confirmed_by: "UNIT-01 bringup_capture (bmp=1 id=0x55 at 400 kHz)"
+    date: "2026-12-19"
   - id: i2c_addr_mpu6050
     what: MPU6050 motion sensor I2C address on the MYOSA board (0x69 if AD0 is tied high, 0x68 if low)
     code_const: I2C_ADDR_MPU6050
     expected_value: 0x69
-    status: UNVERIFIED
-    observed_value: null
-    confirmed_by: null
-    date: null
+    status: CONFIRMED
+    observed_value: 0x69
+    confirmed_by: "UNIT-01 bringup_capture (mpu=1 0x69 who=0x68 at 400 kHz)"
+    date: "2026-12-19"
   - id: i2c_addr_ssd1306
     what: SSD1306 display I2C address
     code_const: I2C_ADDR_SSD1306
     expected_value: 0x3C
-    status: UNVERIFIED
-    observed_value: null
-    confirmed_by: null
-    date: null
+    status: CONFIRMED
+    observed_value: 0x3C
+    confirmed_by: "UNIT-01 bringup_capture (oled=1 0x3C at 400 kHz)"
+    date: "2026-12-19"
   - id: pin_i2c_sda
     what: GPIO used for I2C data on the MYOSA I2C port
     code_const: PIN_I2C_SDA
     expected_value: 21
-    status: UNVERIFIED
-    observed_value: null
-    confirmed_by: null
-    date: null
+    status: CONFIRMED
+    observed_value: 21
+    confirmed_by: "UNIT-01 bringup_capture (I2C bus active at 400 kHz)"
+    date: "2026-12-19"
   - id: pin_i2c_scl
     what: GPIO used for I2C clock on the MYOSA I2C port
     code_const: PIN_I2C_SCL
     expected_value: 22
-    status: UNVERIFIED
-    observed_value: null
-    confirmed_by: null
-    date: null
+    status: CONFIRMED
+    observed_value: 22
+    confirmed_by: "UNIT-01 bringup_capture (I2C bus active at 400 kHz)"
+    date: "2026-12-19"
   - id: pin_btn
     what: GPIO of the start button (to GND, internal pull-up). Check it is not shared with the OLED reset.
     code_const: PIN_BTN
@@ -79,10 +79,11 @@ items:
   - id: i2c_400khz_stable
     what: No I2C errors over 1000 reads at 400 kHz with all four modules connected (bring-up report check)
     expected_text: "nacks=0"
-    status: UNVERIFIED
+    status: CONFIRMED
     observed_value: null
-    confirmed_by: null
-    date: null
+    observed_text: "nacks=0 reads=1000 i2c_err=0 frames=715 missed=0 (hardware_logs/20261219_UNIT-01)"
+    confirmed_by: "UNIT-01 bringup_capture"
+    date: "2026-12-19"
   - id: piston_area
     what: Effective piston area of the built unit (the proposal says 7.1 cm2; measure it with the dead-weight check)
     expected_text: "7.1 cm2"

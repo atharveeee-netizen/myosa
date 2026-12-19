@@ -95,7 +95,12 @@ def test_serial_import_skips_corrupt_line_and_detects_mask_mismatch(tmp_path: Pa
             f"{f['temp_c']:.2f},{f['r']},{f['g']},{f['b']},{f['c']},{f['flags']},"
             f"{ax:.3f},{ay:.3f},{az:.3f},{gx:.2f},{gy:.2f},{gz:.2f}"
         )
-    # Report impossible mask=999 so device_host_discrepancy triggers cleanly
+    # Report impossible mask=999 so device_host_discrepancy triggers cleanly, also check hex firmware QCRT_RESULT
+    hex_parsed = parse_serial_log(
+        lines[10] + "\nQCRT_RESULT trial_id=42 passed=0 failed_gate_mask=0x004f t90_optical=0.0000 primary_channel=NONE algo_version=1.0.0\n"
+    )
+    assert hex_parsed["device_result"]["failed_gate_mask"] == 0x004F
+    assert hex_parsed["device_result"]["t90_optical_s"] == 0.0
     lines.append("QCRT_RESULT trial_id=7 passed=0 mask=999 t90_ms=0 primary=NONE analyse_us=1924436")
     log_text = "\n".join(lines) + "\n"
     parsed = parse_serial_log(log_text)

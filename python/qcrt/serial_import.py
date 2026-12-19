@@ -65,15 +65,21 @@ def parse_serial_log(log_text: str) -> Dict[str, Any]:
                 m_pass = re.search(r"\bpassed=(\d+)", line)
                 if m_pass:
                     meta["passed"] = m_pass.group(1) == "1"
-                m_mask = re.search(r"\bmask=(\d+)", line)
+                m_mask = re.search(r"\b(?:failed_gate_mask|mask)=(0x[0-9a-fA-F]+|\d+)", line)
                 if m_mask:
-                    meta["failed_gate_mask"] = int(m_mask.group(1))
+                    meta["failed_gate_mask"] = int(m_mask.group(1), 0)
+                m_t90s = re.search(r"\bt90_optical=([\d.]+)", line)
+                if m_t90s:
+                    meta["t90_optical_s"] = float(m_t90s.group(1))
                 m_t90 = re.search(r"\bt90_ms=(\d+)", line)
                 if m_t90:
                     meta["t90_ms"] = int(m_t90.group(1))
-                m_pri = re.search(r"\bprimary=(\w+)", line)
+                m_pri = re.search(r"\b(?:primary_channel|primary)=(\w+)", line)
                 if m_pri:
                     meta["primary_channel"] = m_pri.group(1)
+                m_algo = re.search(r"\balgo_version=([^\s]+)", line)
+                if m_algo:
+                    meta["algo_version"] = m_algo.group(1)
                 if meta:
                     device_result = meta
             continue
