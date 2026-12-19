@@ -85,7 +85,7 @@ jobs:
           ls -l firmware/release
 
       - name: Upload firmware release files
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: qcrt-firmware-${{ github.sha }}
           path: firmware/release/
