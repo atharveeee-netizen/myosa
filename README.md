@@ -1,7 +1,6 @@
 # WANTWO qCRT — Optical Capillary Refill Indicator & Platform
 
 [![WANTWO qCRT CI](https://github.com/atharveeee-netizen/myosa/actions/workflows/ci.yml/badge.svg)](https://github.com/atharveeee-netizen/myosa/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/tests-91%20passed%2C%203%20skipped-informational)](tests/python)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![License: CC--BY 4.0](https://img.shields.io/badge/docs-CC--BY%204.0-lightgrey.svg)](docs)
 

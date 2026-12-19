@@ -22,7 +22,8 @@ dependencies = [
 
 [project.optional-dependencies]
 ble = ["bleak>=0.21"]
-dev = ["pytest>=7.4", "pytest-cov>=5.0", "mypy>=1.10", "ruff>=0.4"]
+flash = ["esptool==4.8.1"]
+dev = ["pytest>=7.4", "pytest-cov>=5.0", "mypy>=1.10", "ruff>=0.4", "esptool==4.8.1"]
 
 [project.scripts]
 qcrt = "qcrt.cli:main"

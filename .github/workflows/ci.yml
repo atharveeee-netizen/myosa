@@ -20,12 +20,13 @@ jobs:
       - name: Install Python dependencies and coverage tools
         run: |
           python -m pip install --upgrade pip
-          pip install -e "./python[dev]" gcovr
+          pip install -c python/requirements-lock.txt -e "./python[dev]" gcovr
 
       - name: Check canonical doc sync and traceability matrix
         run: |
           python scripts/sync_docs.py --check
           python scripts/generate_trace.py --check
+          python scripts/check_confirmations.py
 
       - name: Lint Python sources and check types
         run: |
@@ -74,3 +75,52 @@ jobs:
           pio test -d firmware -e native
           pio run -d firmware -e esp32_myosa
           pio run -d firmware -e esp32_myosa_serial
+
+      - name: Build flashable release files (bootloader, partitions, app, manifest, checksums)
+        run: |
+          pip install -c python/requirements-lock.txt "esptool==4.8.1"
+          BOOT_APP0="$(find "$HOME/.platformio" -name boot_app0.bin | head -n 1)"
+          python scripts/make_release.py --build-dir firmware/.pio/build/esp32_myosa \
+            --boot-app0 "$BOOT_APP0" --out firmware/release
+          ls -l firmware/release
+
+      - name: Upload firmware release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: qcrt-firmware-${{ github.sha }}
+          path: firmware/release/
+          retention-days: 30
+
+  # Compatibility checks. They report problems early without blocking merges until they have a track record.
+  python-311-compat:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install, build the core and run the tests on Python 3.11
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e "./python[dev]"
+          python scripts/build_core.py
+          python scripts/generate_golden.py
+          pytest tests/python -q
+
+  windows-python:
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install, build the core and run the tests on Windows
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e "./python[dev]"
+          python scripts/build_core.py
+          python scripts/generate_golden.py
+          pytest tests/python -q

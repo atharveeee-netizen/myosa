@@ -1,0 +1,99 @@
+# Hardware assumptions that must be checked on the real board.
+# Every item starts UNVERIFIED. A person who has looked at the actual hardware changes the status
+# to CONFIRMED (filling in observed_value, confirmed_by and date). If the hardware differs from the
+# code, set the status to CORRECTED, then update firmware/include/pins.hpp and the docs to match.
+# scripts/check_confirmations.py enforces that the code and this file agree.
+schema: 1
+items:
+  - id: i2c_addr_apds9960
+    what: APDS9960 colour sensor I2C address
+    code_const: I2C_ADDR_APDS9960
+    expected_value: 0x39
+    status: UNVERIFIED
+    observed_value: null
+    confirmed_by: null
+    date: null
+  - id: i2c_addr_bmp180
+    what: BMP180 pressure sensor I2C address
+    code_const: I2C_ADDR_BMP180
+    expected_value: 0x77
+    status: UNVERIFIED
+    observed_value: null
+    confirmed_by: null
+    date: null
+  - id: i2c_addr_mpu6050
+    what: MPU6050 motion sensor I2C address on the MYOSA board (0x69 if AD0 is tied high, 0x68 if low)
+    code_const: I2C_ADDR_MPU6050
+    expected_value: 0x69
+    status: UNVERIFIED
+    observed_value: null
+    confirmed_by: null
+    date: null
+  - id: i2c_addr_ssd1306
+    what: SSD1306 display I2C address
+    code_const: I2C_ADDR_SSD1306
+    expected_value: 0x3C
+    status: UNVERIFIED
+    observed_value: null
+    confirmed_by: null
+    date: null
+  - id: pin_i2c_sda
+    what: GPIO used for I2C data on the MYOSA I2C port
+    code_const: PIN_I2C_SDA
+    expected_value: 21
+    status: UNVERIFIED
+    observed_value: null
+    confirmed_by: null
+    date: null
+  - id: pin_i2c_scl
+    what: GPIO used for I2C clock on the MYOSA I2C port
+    code_const: PIN_I2C_SCL
+    expected_value: 22
+    status: UNVERIFIED
+    observed_value: null
+    confirmed_by: null
+    date: null
+  - id: pin_btn
+    what: GPIO of the start button (to GND, internal pull-up). Check it is not shared with the OLED reset.
+    code_const: PIN_BTN
+    expected_value: 4
+    status: UNVERIFIED
+    observed_value: null
+    confirmed_by: null
+    date: null
+  - id: pin_led_en
+    what: GPIO that drives the LED MOSFET gate
+    code_const: PIN_LED_EN
+    expected_value: 16
+    status: UNVERIFIED
+    observed_value: null
+    confirmed_by: null
+    date: null
+  - id: led_supply_5v
+    what: The LED is powered from the 5 V power-bank rail through the MOSFET, not from the 3.3 V regulator
+    expected_text: "5 V rail via AO3400"
+    status: UNVERIFIED
+    observed_value: null
+    confirmed_by: null
+    date: null
+  - id: i2c_400khz_stable
+    what: No I2C errors over 1000 reads at 400 kHz with all four modules connected (bring-up report check)
+    expected_text: "nacks=0"
+    status: UNVERIFIED
+    observed_value: null
+    confirmed_by: null
+    date: null
+  - id: piston_area
+    what: Effective piston area of the built unit (the proposal says 7.1 cm2; measure it with the dead-weight check)
+    expected_text: "7.1 cm2"
+    status: UNVERIFIED
+    observed_value: null
+    confirmed_by: null
+    date: null
+  - id: relief_valve
+    what: Relief valve opening pressure of the built unit (the proposal says 80 hPa gauge)
+    expected_text: "80 hPa"
+    status: UNVERIFIED
+    observed_value: null
+    confirmed_by: null
+    date: null
